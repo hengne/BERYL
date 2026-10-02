@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ember-lhcb"
+version = "1.0.0"
+description = "EMBER: Electron Momentum from Brem-aware Encoder Regression - a learned electron momentum correction for LHCb"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "Apache-2.0"}
+authors = [{name = "Hengne Li", email = "Hengne.Li@cern.ch"}]
+dependencies = ["numpy>=1.24", "uproot>=5.0", "awkward>=2.0"]
+
+[project.optional-dependencies]
+onnx = ["onnxruntime>=1.17"]
+torch = ["torch>=2.1"]
+train = ["torch>=2.1", "onnx>=1.15", "onnxscript>=0.1"]
+root = []   # PyROOT (ROOT >= 6.26) is required for --mode merge; install ROOT separately
+
+[project.scripts]
+ember-correct = "ember.cli:main_correct"
+ember-validate = "ember.cli:main_validate"
+ember-export = "ember.cli:main_export"
+
+[tool.setuptools.packages.find]
+include = ["ember*"]
