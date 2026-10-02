@@ -77,3 +77,11 @@ def load_bundle(path, load_seeds=True, verify=False) -> Bundle:
         import torch
         seeds = [torch.load(os.path.join(path, s), map_location="cpu", weights_only=True) for s in man["seeds"]]
     return Bundle(path, man, stats, dict(man["hparams"]), cal, seeds, int(man.get("K", 4)))
+
+
+def write_sha256sums(path):
+    """(Re)write ``SHA256SUMS`` for every file of the bundle directory except itself."""
+    names = sorted(n for n in os.listdir(path) if n != "SHA256SUMS" and os.path.isfile(os.path.join(path, n)))
+    with open(os.path.join(path, "SHA256SUMS"), "w") as f:
+        for n in names:
+            f.write(f"{sha256_file(os.path.join(path, n))}  {n}\n")

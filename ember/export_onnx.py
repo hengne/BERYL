@@ -44,7 +44,25 @@ def _dummy(n=4, seed=0):
             torch.from_numpy(rng.normal(size=(n, 80)).astype(np.float32)))
 
 
-def export(bundle_path, out=None, opset=17, verbose=True) -> str:
+def _inline_weights(path):
+    """Store the weights inside the .onnx file (the dynamo exporter may write an external .data file)."""
+    import onnx
+    model = onnx.load(path, load_external_data=True)
+    onnx.save_model(model, path, save_as_external_data=False)
+    data = path + ".data"
+    if os.path.exists(data):
+        os.remove(data)
+
+
+def _check_dynamic(path):
+    import onnx
+    m = onnx.load(path, load_external_data=False)
+    for i in m.graph.input:
+        if not i.type.tensor_type.shape.dim[0].dim_param:
+            raise RuntimeError("batch axis of the exported graph is not dynamic")
+
+
+def export(bundle_path, out=None, opset=18, verbose=True) -> str:
     """Write ``ensemble.onnx`` into the bundle (or ``out``); returns the path. Tries the dynamo exporter first."""
     bundle = load_bundle(bundle_path)
     ens = build_ensemble(bundle)
@@ -57,10 +75,12 @@ def export(bundle_path, out=None, opset=17, verbose=True) -> str:
         try:
             kw = dict(input_names=INPUTS, output_names=OUTPUTS, opset_version=opset)
             if use_dynamo:
-                torch.onnx.export(ens, args, out, dynamic_shapes={k: {0: torch.export.Dim("N", min=1)} for k in INPUTS},
+                torch.onnx.export(ens, args, out, dynamic_shapes=tuple({0: torch.export.Dim("N", min=1, max=1 << 20)} for _ in INPUTS),
                                   dynamo=True, **kw)
             else:
                 torch.onnx.export(ens, args, out, dynamic_axes={**dyn, **dyn_out}, dynamo=False, **kw)
+            _inline_weights(out)
+            _check_dynamic(out)
             if verbose:
                 print(f"exported {out} (dynamo={use_dynamo})")
             return out
@@ -103,9 +123,12 @@ def main(argv=None):
     ap.add_argument("--model", required=True)
     ap.add_argument("--data", default="data_v4/test.npz")
     ap.add_argument("--n", type=int, default=2000)
-    ap.add_argument("--opset", type=int, default=17)
+    ap.add_argument("--opset", type=int, default=18)
     a = ap.parse_args(argv)
     export(a.model, opset=a.opset)
+    from .bundle import write_sha256sums
+    if os.path.exists(os.path.join(a.model, "SHA256SUMS")):
+        write_sha256sums(a.model)
     r = check_agreement(a.model, a.data, a.n)
     print(r)
     assert max(r["max_abs_logpi"], r["max_abs_mu"], r["max_abs_sig"]) < 1e-4, "torch/onnx outputs disagree"

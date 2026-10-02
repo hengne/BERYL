@@ -1,0 +1,56 @@
+{
+ "name": "EMBER",
+ "version": "1.0.0",
+ "spec_version": "1.0",
+ "spec_hash": "d332edbe7dd052eadb47100f569ea28301f39f78ebf5c22e892ee523e78fba8b",
+ "anchor": "reco",
+ "K": 4,
+ "hparams": {
+  "d_model": 64,
+  "n_heads": 4,
+  "n_layers": 3,
+  "d_ffn": 64,
+  "d_global": 32,
+  "d_head": 48
+ },
+ "seeds": [
+  "seed42.pt",
+  "seed7.pt",
+  "seed123.pt"
+ ],
+ "onnx": "ensemble.onnx",
+ "calibration": "calibration.json",
+ "readout": "median",
+ "ensemble": "mean_of_log_scale",
+ "training": {
+  "target": "u = log(p_true / p_reco) of the default reconstruction, Gaussian mixture (K = 4)",
+  "data": "Z -> ee simulation, ECAL cells (96) + neighbour clusters (8) + 80 globals",
+  "loss": "mixture NLL + 5 * per-cell log-cosh supervision (training only)",
+  "n_params_per_seed": 96174,
+  "epochs": 50,
+  "batch": 1024,
+  "lr": 0.0003,
+  "weight_decay": 0.0001,
+  "seeds": [
+   42,
+   7,
+   123
+  ],
+  "best_val_nll": [
+   -1.6455030891365683,
+   -1.6230109193914075,
+   -1.6279986863809282
+  ]
+ },
+ "metrics_test": {
+  "n_test": 46901,
+  "sigma68_reco": 0.13753471589756694,
+  "sigma68_single_seed": 0.04575524644454576,
+  "sigma68_ensemble": 0.04472745148174556,
+  "sigma68_ensemble_calibrated": 0.044504656675491694,
+  "median_ratio_ensemble_calibrated": 1.000193878513582,
+  "definition": "sigma68 = 0.5 * (P84 - P16) of exp(log_scale - target) = p_corr / p_true on the test split"
+ },
+ "created": "2026-10-02T06:46:38Z",
+ "author": "Hengne Li <Hengne.Li@cern.ch>"
+}

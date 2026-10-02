@@ -58,7 +58,7 @@ class PFMDN(nn.Module):
         return logpi, out[:, K:2 * K], Fn.softplus(out[:, 2 * K:]) + 0.004
 
     def forward(self, cells, mask, clus, kmask, glob):
-        B = len(glob)
+        B = glob.shape[0]
         g = self.glob_mlp(self.glob_norm(glob))
         m = mask.unsqueeze(-1).to(cells.dtype)
         km = kmask.unsqueeze(-1).to(clus.dtype)

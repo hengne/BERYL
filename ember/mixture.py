@@ -46,20 +46,36 @@ def erf(x) -> np.ndarray:
     return np.copysign(out, x)
 
 
-def quantiles(logpi, mu, sig, ps=(0.5, 0.16, 0.84), grid=GRID, chunk=2048) -> np.ndarray:
-    """Quantiles ``ps`` of the mixtures sum_k pi_k N(mu_k, sig_k); returns (N, len(ps)) float64."""
+def _cdf_at(pi, mu, sig, x):
+    """Mixture CDF at one point per row: x (n,), pi/mu/sig (n, K)."""
+    return (pi * 0.5 * (1 + erf((x[:, None] - mu) / sig / math.sqrt(2)))).sum(-1)
+
+
+def quantiles(logpi, mu, sig, ps=(0.5, 0.16, 0.84), grid=GRID) -> np.ndarray:
+    """Quantiles ``ps`` of the mixtures sum_k pi_k N(mu_k, sig_k); returns (N, len(ps)) float64.
+
+    Same result as ``train_pf_mdn.points``: with idx = #(grid points whose CDF < p) clipped to [1, G-1], the quantile
+    is linearly interpolated between grid[idx-1] and grid[idx]. Since the CDF is monotone, idx is found by bisection
+    on the grid (~11 CDF evaluations per electron instead of 1761), which is exactly equivalent and ~100x faster.
+    """
     logpi, mu, sig = (np.asarray(a, dtype=np.float64) for a in (logpi, mu, sig))
     grid = np.asarray(grid, dtype=np.float64)
     pi = np.exp(logpi)
+    G, n = len(grid), len(mu)
     dg = grid[1] - grid[0]
-    out = np.empty((len(mu), len(ps)), dtype=np.float64)
-    for i in range(0, len(mu), chunk):
-        sl = slice(i, i + chunk)
-        z = (grid[None, :, None] - mu[sl, None, :]) / sig[sl, None, :] / math.sqrt(2)
-        cdf = (pi[sl, None, :] * 0.5 * (1 + erf(z))).sum(-1)
-        for j, p in enumerate(ps):
-            idx = np.clip((cdf < p).sum(1), 1, len(grid) - 1)
-            c0 = np.take_along_axis(cdf, (idx - 1)[:, None], 1)[:, 0]
-            c1 = np.take_along_axis(cdf, idx[:, None], 1)[:, 0]
-            out[sl, j] = grid[idx - 1] + (p - c0) / np.maximum(c1 - c0, 1e-12) * dg
+    out = np.empty((n, len(ps)), dtype=np.float64)
+    nit = int(np.ceil(np.log2(G + 1))) + 1
+    for j, p in enumerate(ps):
+        lo = np.zeros(n, dtype=np.int64)
+        hi = np.full(n, G, dtype=np.int64)                      # invariant: answer in [lo, hi]
+        for _ in range(nit):
+            mid = np.minimum((lo + hi) // 2, G - 1)
+            below = _cdf_at(pi, mu, sig, grid[mid]) < p
+            active = lo < hi
+            lo = np.where(active & below, mid + 1, lo)
+            hi = np.where(active & ~below, mid, hi)
+        idx = np.clip(lo, 1, G - 1)
+        c0 = _cdf_at(pi, mu, sig, grid[idx - 1])
+        c1 = _cdf_at(pi, mu, sig, grid[idx])
+        out[:, j] = grid[idx - 1] + (p - c0) / np.maximum(c1 - c0, 1e-12) * dg
     return out

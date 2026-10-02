@@ -17,7 +17,7 @@ import numpy as np
 import torch
 
 from .. import calibration, mixture
-from ..bundle import sha256_file
+from ..bundle import sha256_file, write_sha256sums
 from ..model import DEFAULT_HPARAMS, load_seed, trim_type_emb
 
 VERSION = "1.0.0"
@@ -129,13 +129,6 @@ def build(runs, out, onnx=True):
         export_onnx.export(out)
     write_sha256sums(out)
     return manifest
-
-
-def write_sha256sums(out):
-    names = sorted(n for n in os.listdir(out) if n != "SHA256SUMS" and os.path.isfile(os.path.join(out, n)))
-    with open(os.path.join(out, "SHA256SUMS"), "w") as f:
-        for n in names:
-            f.write(f"{sha256_file(os.path.join(out, n))}  {n}\n")
 
 
 def main(argv=None):

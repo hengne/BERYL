@@ -1,0 +1,102 @@
+{
+ "runs": [
+  {
+   "run_dir": "pf_mdn_reco",
+   "sha256": {
+    "best.pt": "11f1f13dc30ac2252c587e5257e36fff0585f9f8f8314a73d7fd5a4e32497005",
+    "val_pred.npz": "b723d048557cf83b7db47909052ce0649b0c701f2f6b2a52111e352d360b5164",
+    "test_pred.npz": "0fc337a3df9a8878daa31a62ca5075f4f3f1600e4e80365ef15c4c552088202d",
+    "history.json": "578fd6d48b8343417e2abb26e67f2d484f74f0510f3a9fae44a79a563e1c8300"
+   },
+   "best_val": -1.6455030891365683,
+   "best_epoch": 43,
+   "n_params": 96174,
+   "train_time_s": 16111.184736013412,
+   "seed": 42,
+   "args": {
+    "out": "/Users/lihengne/local/ai/projects/20260929ElectronReco/runs_v2/pf_mdn_reco",
+    "anchor": "reco",
+    "K": 4,
+    "lam": 5.0,
+    "epochs": 50,
+    "batch": 1024,
+    "lr": 0.0003,
+    "wd": 0.0001,
+    "d_model": 64,
+    "n_heads": 4,
+    "n_layers": 3,
+    "d_ffn": 64,
+    "dropout": 0.1,
+    "seed": 42,
+    "max_train": 0
+   }
+  },
+  {
+   "run_dir": "pf_mdn_reco_s7",
+   "sha256": {
+    "best.pt": "f970168477cd4a836e4cf600960457006b9fbe9e548ff4bd1c697cfa50d4ca3e",
+    "val_pred.npz": "a5afa71f2b54e5a504de895dcbf6ab953debd1b31372e03caa14e20da6391583",
+    "test_pred.npz": "68e9a848b93bc20977c57b6febfb0cf8e3841951245462e987f8c6d9fe0b7575",
+    "history.json": "10886de08b82627fcf4239dbb991afbb444ec8ad78752e66dac99d1e9ff0d837"
+   },
+   "best_val": -1.6230109193914075,
+   "best_epoch": 34,
+   "n_params": 96238,
+   "train_time_s": 10841.548002004623,
+   "seed": 7,
+   "args": {
+    "out": "/Users/lihengne/local/ai/projects/20260929ElectronReco/runs_v2/pf_mdn_reco_s7",
+    "anchor": "reco",
+    "K": 4,
+    "lam": 5.0,
+    "epochs": 50,
+    "batch": 1024,
+    "lr": 0.0003,
+    "wd": 0.0001,
+    "d_model": 64,
+    "n_heads": 4,
+    "n_layers": 3,
+    "d_ffn": 64,
+    "dropout": 0.1,
+    "seed": 7,
+    "max_train": 0,
+    "hits": 0,
+    "seg": 0
+   }
+  },
+  {
+   "run_dir": "pf_mdn_reco_s123",
+   "sha256": {
+    "best.pt": "287eb24bcf6a39198301225aeb39e6011fcb6729d2f7f02c958481c43844808b",
+    "val_pred.npz": "8707bfe1257bc7c622b964c90823f8f9d8f5e0fa7a21a0f20c47f6135b69ef18",
+    "test_pred.npz": "52eecaef578656d33ff5184dfade24f0e50409d86bd7af7e3dec4475a91577d3",
+    "history.json": "ba59c79bb0f26f4c426574bfed5b0b6e9176d48d29bb638c2192b235b133585e"
+   },
+   "best_val": -1.6279986863809282,
+   "best_epoch": 45,
+   "n_params": 96238,
+   "train_time_s": 10865.65787601471,
+   "seed": 123,
+   "args": {
+    "out": "/Users/lihengne/local/ai/projects/20260929ElectronReco/runs_v2/pf_mdn_reco_s123",
+    "anchor": "reco",
+    "K": 4,
+    "lam": 5.0,
+    "epochs": 50,
+    "batch": 1024,
+    "lr": 0.0003,
+    "wd": 0.0001,
+    "d_model": 64,
+    "n_heads": 4,
+    "n_layers": 3,
+    "d_ffn": 64,
+    "dropout": 0.1,
+    "seed": 123,
+    "max_train": 0,
+    "hits": 0,
+    "seg": 0
+   }
+  }
+ ],
+ "test_data": null
+}
