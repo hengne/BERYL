@@ -1,0 +1,71 @@
+{
+ "n_electrons": 46901,
+ "n_pairs": 18600,
+ "n_muon_events": 573,
+ "status_counts_all_rows": {
+  "ok": 48679,
+  "missing_input": 6887,
+  "out_of_domain": 2776,
+  "truncated": 0,
+  "total": 58342
+ },
+ "recipe_comparison": {
+  "n": 46901,
+  "max_abs_dlog": 2.6643365058642843e-07,
+  "median_abs_dlog": 1.856796005839101e-08,
+  "sigma_match_max_abs": 1.3735464693409583e-07,
+  "status_nonzero": 0
+ },
+ "pt_response": {
+  "reco": {
+   "median_R": 0.9246778855045867,
+   "sigma68": 0.13753471589756694,
+   "within_2pct": 0.2520202127886399
+  },
+  "ember": {
+   "median_R": 1.0001938596753766,
+   "sigma68": 0.04450465503772966,
+   "within_2pct": 0.4156414575382188
+  }
+ },
+ "mass_fits": {
+  "true": {
+   "ok": true,
+   "mu": 91.06484005012828,
+   "mu_err": 0.036602238450588395,
+   "sigma": 1.2101866817293494,
+   "sigma_err": 0.05197079999527303
+  },
+  "reco": {
+   "ok": true,
+   "mu": 86.88695080864615,
+   "mu_err": Infinity,
+   "sigma": 3.710782509267306,
+   "sigma_err": Infinity
+  },
+  "ember": {
+   "ok": true,
+   "mu": 90.34283282492115,
+   "mu_err": 0.05485544461744096,
+   "sigma": 3.3286945225357063,
+   "sigma_err": 0.07837392305248074
+  },
+  "mu": {
+   "ok": true,
+   "mu": 90.75644646289791,
+   "mu_err": 0.124067051270447,
+   "sigma": 2.3721032438540925,
+   "sigma_err": 0.1570336567765897
+  }
+ },
+ "mass_sigma68": {
+  "true": 3.4431105658235595,
+  "reco": 10.52808147496198,
+  "ember": 4.578424636880783
+ },
+ "mass_sigma68_mu": 3.5450669628833964,
+ "versions": [
+  "EMBER-1.0.0 spec 1.0 d332edbe7dd0"
+ ],
+ "bundle": "1.0.0"
+}

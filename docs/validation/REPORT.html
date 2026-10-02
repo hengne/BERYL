@@ -1,0 +1,35 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>EMBER validation</title>
+<style>body{font-family:-apple-system,Helvetica,Arial,sans-serif;max-width:1200px;margin:0 auto;padding:24px;color:#1d1d1f;line-height:1.55}
+h1{font-size:24px;border-bottom:3px solid #8b1e1e;padding-bottom:8px} h2{font-size:19px;color:#8b1e1e;margin-top:30px;border-left:5px solid #8b1e1e;padding-left:10px}
+table{border-collapse:collapse;font-size:14px;margin:12px 0} th,td{border:1px solid #d5d5d5;padding:6px 10px;text-align:right} th:first-child,td:first-child{text-align:left} th{background:#f4ecec}
+img{width:100%;max-width:1160px;border:1px solid #e5e5e5;margin:6px 0} .meta{font-size:13px;color:#555} code{background:#f3f3f3;padding:1px 4px}</style></head><body>
+<h1>EMBER v1.0.0 — end-to-end validation on the Z→ee test ntuples</h1>
+<p class="meta">Author: Hengne Li &lt;Hengne.Li@cern.ch&gt; · generated 2026-10-02 14:57 · <code>scripts/validate_e2e.py</code> · model version string in the files: <code>EMBER-1.0.0 spec 1.0 d332edbe7dd0</code></p>
+<h2>0. Definitions</h2>
+<table><tr><th>Name</th><th>Meaning</th></tr>
+<tr><td>Default reconstruction</td><td>LHCb standard electron momentum from the ntuple (<code>ep_PX …</code>), including the standard bremsstrahlung recovery</td></tr>
+<tr><td>EMBER (P5-EC)</td><td>Default four-momentum × <code>&lt;P&gt;_EMBER_Scale</code>, where the scale factor is the ensemble of three seeds of the particle-flow mixture-density network (median read-out) followed by the width-binned calibration — the research recipe "P5-EC"</td></tr>
+<tr><td>MC truth</td><td>Generator-level electron four-momentum (<code>TRUEP_*</code>) after final-state radiation</td></tr>
+<tr><td>Z→μμ muons</td><td>Default reconstruction of truth-matched muons from Z decays, 60 &lt; M &lt; 120 GeV, both 2 &lt; η &lt; 4.5; the resolution reference, scaled to the electron count in the figures</td></tr>
+<tr><td>σ68</td><td>Half of the 16–84 % inter-quantile range</td></tr></table>
+<h2>1. What was run</h2>
+<p><code>ember-correct zeeroot/&lt;file&gt;.root work/e2e/&lt;file&gt;_ember.root --backend onnx --mode friend</code> on the 22 test-split files
+(29171 entries, 58342 electron candidates). Status bits over all rows: ok 48679, missing input 6887,
+outside training domain 2776, truncated 0. The four-vector branches equal the default four-vector × Scale for every row, and Scale = 1 for every missing-input row.</p>
+<h2>2. Agreement with the research recipe</h2>
+<p>All 46901 electrons of the research test sample (<code>data_v4/test.npz</code>) were found in the friend files by (file, entry, charge). The ROOT-path log scale factor
+(ONNX backend, features recomputed from the ntuple) differs from the P5-EC recipe recomputed from the stored research predictions by at most <b>2.66e-07</b>
+(median 1.9e-08); the predicted width differs by at most 1.4e-07. 0 of these electrons carry a non-zero status bit.</p>
+<h2>3. Resolution</h2>
+<table><tr><th>Quantity (test electrons, 46901)</th><th>Default reconstruction</th><th>EMBER</th><th>Z→μμ muons</th></tr>
+<tr><td>Median of p<sub>T</sub> / truth</td><td>0.9247</td><td><b>1.0002</b></td><td>—</td></tr>
+<tr><td>σ68 of p<sub>T</sub> / truth</td><td>0.1375</td><td><b>0.0445</b></td><td>0.0144 (from the muon study)</td></tr>
+<tr><td>Fraction within ±2 %</td><td>25.2%</td><td><b>41.6%</b></td><td>—</td></tr>
+<tr><td>m<sub>ll</sub> σ68 [GeV] (18600 pairs / 573 μμ events)</td><td>10.53</td><td><b>4.58</b></td><td>3.55</td></tr>
+<tr><td>m<sub>ll</sub> DSCB μ / σ [GeV]</td><td>86.89 / 3.71 (covariance not defined: the peak is not Crystal-Ball shaped)</td><td>90.34 ± 0.05 / <b>3.33</b> ± 0.08</td><td>90.76 ± 0.12 / <b>2.37</b> ± 0.16</td></tr>
+<tr><td>m<sub>ll</sub> DSCB μ / σ, MC truth</td><td colspan="3">91.06 ± 0.04 / <b>1.21</b> ± 0.05</td></tr></table>
+<table><tr><th>Variable</th><th>Default: median residual</th><th>Default: σ68</th><th>EMBER: median residual</th><th>EMBER: σ68</th></tr><tr><td>p_T</td><td>-3.10</td><td>5.92</td><td>0.01</td><td><b>1.88</b></td></tr><tr><td>p_x</td><td>0.00</td><td>3.88</td><td>-0.00</td><td><b>1.19</b></td></tr><tr><td>p_y</td><td>-0.00</td><td>3.61</td><td>0.00</td><td><b>1.06</b></td></tr><tr><td>p_z</td><td>-28.41</td><td>63.13</td><td>0.07</td><td><b>19.63</b></td></tr><tr><td>p</td><td>-28.66</td><td>63.45</td><td>0.07</td><td><b>19.75</b></td></tr><tr><td>E</td><td>-28.66</td><td>63.45</td><td>0.07</td><td><b>19.75</b></td></tr><tr><td>m_ll</td><td>-11.04</td><td>10.10</td><td>-0.12</td><td><b>3.47</b></td></tr></table>
+<p class="meta">Residuals are reconstructed − truth in GeV; the muon entry in the mass figure is m<sub>μμ</sub> − m<sub>Z</sub>.</p>
+<h2>4. Standard comparison figures</h2>
+<h3>p_T</h3><img src="ref_pT.png"><h3>p_x</h3><img src="ref_px.png"><h3>p_y</h3><img src="ref_py.png"><h3>p_z</h3><img src="ref_pz.png"><h3>p</h3><img src="ref_p.png"><h3>E</h3><img src="ref_E.png"><h3>m_ll</h3><img src="ref_mee.png">
+</body></html>
