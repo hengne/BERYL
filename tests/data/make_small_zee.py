@@ -1,25 +1,39 @@
 # Author: Hengne Li <Hengne.Li@cern.ch>
-"""Regenerate tests/data/small_zee.root: first 40 entries of zee_mc_subjob_0105.root, restricted to the branches used by
-EMBER (features.REQUIRED_*/OPTIONAL_* for ep/em) plus Z0_M and the scalar bookkeeping branches (non-jagged).  All other
-branches (truth, PF, per-cell truth, ...) are dropped to keep the file small.  Written with mktree+extend (uproot's plain
-``f[name] = dict`` would create an RNTuple)."""
+"""Regenerate tests/data/small_zee.root: the first 40 entries of zee_mc_subjob_0105.root, restricted to the branches used by
+ember.features (required event and particle branches, the optional *Truncated branches) plus Z0_M.
+
+Uses PyROOT (TTree::CloneTree) so the output keeps ROOT's native branch types and compression; writing the same arrays
+with uproot produced a file with large unused allocations.  Run from the repository root:
+    PYTHONPATH=. python3 tests/data/make_small_zee.py [output.root]
+"""
 import sys
-
-import awkward as ak
-import uproot
-
+import ROOT
 from ember.features import OPTIONAL_PARTICLE_BRANCHES, REQUIRED_EVENT_BRANCHES, REQUIRED_PARTICLE_BRANCHES
 
 SRC = "/Users/lihengne/local/ai/projects/20260929ElectronReco/zeeroot/zee_mc_subjob_0105.root"
 OUT = sys.argv[1] if len(sys.argv) > 1 else "tests/data/small_zee.root"
-t = uproot.open(SRC)["zee/DecayTree"]
+N = 40
+
+fin = ROOT.TFile.Open(SRC)
+t = fin.Get("zee/DecayTree")
+have = {b.GetName() for b in t.GetListOfBranches()}
 want = list(REQUIRED_EVENT_BRANCHES) + ["Z0_M"]
 for p in ("ep", "em"):
     want += [f"{p}_{b}" for b in REQUIRED_PARTICLE_BRANCHES + OPTIONAL_PARTICLE_BRANCHES]
-want = [b for b in want if b in t.keys()]
-arr = t.arrays(want, entry_stop=40, library="ak")
-d = {k: arr[k] for k in arr.fields}
-with uproot.recreate(OUT, compression=uproot.LZMA(6)) as f:
-    f.mktree("zee/DecayTree", {k: ak.type(v) for k, v in d.items()})
-    f["zee/DecayTree"].extend(d)
-print(len(want), "branches written to", OUT)
+want = [b for b in want if b in have]
+t.SetBranchStatus("*", 0)
+for b in want:
+    t.SetBranchStatus(b, 1)
+    for leaf in t.GetBranch(b).GetListOfLeaves():          # keep the length branches of variable-size arrays
+        lc = leaf.GetLeafCount()
+        if lc:
+            t.SetBranchStatus(lc.GetBranch().GetName(), 1)
+fout = ROOT.TFile(OUT, "RECREATE")
+fout.mkdir("zee").cd()
+nt = t.CloneTree(0)
+for i in range(N):
+    t.GetEntry(i)
+    nt.Fill()
+nt.Write()
+fout.Close()
+print(f"{len(want)} branches, {N} entries written to {OUT}")
