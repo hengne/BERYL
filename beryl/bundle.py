@@ -1,5 +1,5 @@
 # Author: Hengne Li <Hengne.Li@cern.ch>
-"""Reading and verifying EMBER model bundles (see docs/INTERFACES.md section 4). Torch is imported lazily."""
+"""Reading and verifying BERYL model bundles (see docs/INTERFACES.md section 4). Torch is imported lazily."""
 from __future__ import annotations
 
 import hashlib

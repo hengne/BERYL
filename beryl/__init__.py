@@ -1,4 +1,4 @@
-"""EMBER - Electron Momentum from Brem-aware Encoder Regression.
+"""BERYL - Bremsstrahlung-aware Electron Regression Yielding Likelihoods.
 
 A learned correction of the reconstructed electron momentum for LHCb, trained on Z -> ee simulation.
 The network sees the ECAL cells of the electron's clusters, the neighbouring reconstructed clusters and a set of

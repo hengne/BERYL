@@ -15,14 +15,14 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, ROOT)
-BASE = os.environ.get("EMBER_RESEARCH_DIR", os.path.dirname(ROOT))
+BASE = os.environ.get("BERYL_RESEARCH_DIR", os.path.dirname(ROOT))
 RUNS = [os.path.join(BASE, "runs_v2", r) for r in ("pf_mdn_reco", "pf_mdn_reco_s7", "pf_mdn_reco_s123")]
 TEST_NPZ = os.path.join(BASE, "data_v4", "test.npz")
-BUNDLE = os.environ.get("EMBER_MODEL_PATH") or os.path.join(ROOT, "models", "EMBER-v1.0.0")
+BUNDLE = os.environ.get("BERYL_MODEL_PATH") or os.path.join(ROOT, "models", "BERYL-v1.0.0")
 
-from ember import calibration  # noqa: E402
-from ember.corrector import Corrector  # noqa: E402
-from ember.featurespec import STATUS_MISSING_INPUT  # noqa: E402
+from beryl import calibration  # noqa: E402
+from beryl.corrector import Corrector  # noqa: E402
+from beryl.featurespec import STATUS_MISSING_INPUT  # noqa: E402
 
 _CACHE: dict = {}
 

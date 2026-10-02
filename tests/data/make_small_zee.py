@@ -1,6 +1,6 @@
 # Author: Hengne Li <Hengne.Li@cern.ch>
 """Regenerate tests/data/small_zee.root: the first 40 entries of zee_mc_subjob_0105.root, restricted to the branches used by
-ember.features (required event and particle branches, the optional *Truncated branches) plus Z0_M.
+beryl.features (required event and particle branches, the optional *Truncated branches) plus Z0_M.
 
 Uses PyROOT (TTree::CloneTree) so the output keeps ROOT's native branch types and compression; writing the same arrays
 with uproot produced a file with large unused allocations.  Run from the repository root:
@@ -8,7 +8,7 @@ with uproot produced a file with large unused allocations.  Run from the reposit
 """
 import sys
 import ROOT
-from ember.features import OPTIONAL_PARTICLE_BRANCHES, REQUIRED_EVENT_BRANCHES, REQUIRED_PARTICLE_BRANCHES
+from beryl.features import OPTIONAL_PARTICLE_BRANCHES, REQUIRED_EVENT_BRANCHES, REQUIRED_PARTICLE_BRANCHES
 
 SRC = "/Users/lihengne/local/ai/projects/20260929ElectronReco/zeeroot/zee_mc_subjob_0105.root"
 OUT = sys.argv[1] if len(sys.argv) > 1 else "tests/data/small_zee.root"

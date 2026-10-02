@@ -1,5 +1,5 @@
 # Author: Hengne Li <Hengne.Li@cern.ch>
-"""Smoke test of ``ember.train.train``: 1 epoch on 3000 electrons of data_v4, then strict load with ``ember.model.load_seed``."""
+"""Smoke test of ``beryl.train.train``: 1 epoch on 3000 electrons of data_v4, then strict load with ``beryl.model.load_seed``."""
 from __future__ import annotations
 
 import os
@@ -11,8 +11,8 @@ import pytest
 import torch
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from ember import model as M  # noqa: E402
-from ember.train import train as T  # noqa: E402
+from beryl import model as M  # noqa: E402
+from beryl.train import train as T  # noqa: E402
 
 DATA = "/Users/lihengne/local/ai/projects/20260929ElectronReco/data_v4"
 pytestmark = pytest.mark.skipif(not os.path.isfile(os.path.join(DATA, "pf_train.npz")), reason="data_v4 not available")

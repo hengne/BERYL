@@ -1,5 +1,5 @@
 # Author: Hengne Li <Hengne.Li@cern.ch>
-"""Inference-only EMBER network: a cell/cluster/global transformer with a Gaussian-mixture head.
+"""Inference-only BERYL network: a cell/cluster/global transformer with a Gaussian-mixture head.
 
 Architecture of ``train_pf_mdn.PFMDN`` for the reco anchor (``pin = False``, no track-hit / window tokens). The
 state_dict keys are identical to those of the released checkpoints, so they load with ``strict=True``.

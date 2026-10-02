@@ -32,6 +32,6 @@ def validate_bundle(model=None, data="data_v4/test.npz", backend="auto", n=None,
     ratio = np.exp(ls - d["target"][:total].astype(np.float64))
     res = {"n": int(total), "sigma68": sigma68(ratio), "median": float(np.median(ratio)), "version": cor.version}
     if verbose:
-        print(f"EMBER-{cor.version}: n={res['n']}  sigma68(exp(log_scale - target)) = {res['sigma68']:.5f}  "
+        print(f"BERYL-{cor.version}: n={res['n']}  sigma68(exp(log_scale - target)) = {res['sigma68']:.5f}  "
               f"median = {res['median']:.5f}")
     return res

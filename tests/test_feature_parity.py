@@ -1,5 +1,5 @@
 # Author: Hengne Li <Hengne.Li@cern.ch>
-"""Parity of ember.features.compute_features with the reference training arrays (data_v4/{test,train}.npz).
+"""Parity of beryl.features.compute_features with the reference training arrays (data_v4/{test,train}.npz).
 
 Runnable with pytest or as a script: ``python3 tests/test_feature_parity.py``.
 """
@@ -14,8 +14,8 @@ import numpy as np
 import uproot
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from ember import features as F  # noqa: E402
-from ember.featurespec import STATUS_MISSING_INPUT  # noqa: E402
+from beryl import features as F  # noqa: E402
+from beryl.featurespec import STATUS_MISSING_INPUT  # noqa: E402
 
 BASE = "/Users/lihengne/local/ai/projects/20260929ElectronReco"
 FILES = sorted(glob.glob(os.path.join(BASE, "zeeroot", "*.root")))

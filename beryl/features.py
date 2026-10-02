@@ -1,5 +1,5 @@
 # Author: Hengne Li <Hengne.Li@cern.ch>
-"""Feature computation of EMBER: a pure-numpy port of the per-electron logic of the research extraction code
+"""Feature computation of BERYL: a pure-numpy port of the per-electron logic of the research extraction code
 (``extract_v4.process_file`` and its helpers), without any truth information and without dropping rows.
 
 ``compute_features(ev, prefix)`` takes the dict of arrays returned by ``uproot`` ``TTree.arrays(..., library="np")``
@@ -230,7 +230,7 @@ def _trunc(ev, prefix, i):
 
 
 def compute_features(ev: dict, prefix: str) -> FeatureBatch:
-    """Compute the EMBER input features for every entry of the chunk ``ev`` for particle ``prefix`` ("ep" or "em")."""
+    """Compute the BERYL input features for every entry of the chunk ``ev`` for particle ``prefix`` ("ep" or "em")."""
     n = len(ev[f"{prefix}_PT"])
     charge = +1 if prefix == "ep" else -1
     cells = np.zeros((n, MAX_CELLS, N_CELL_F), dtype=np.float32)

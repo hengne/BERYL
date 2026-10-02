@@ -1,17 +1,17 @@
 # Author: Hengne Li <Hengne.Li@cern.ch>
-"""ROOT file I/O for EMBER (docs/INTERFACES.md section 6).
+"""ROOT file I/O for BERYL (docs/INTERFACES.md section 6).
 
-``correct_file`` reads a tree with uproot in chunks, computes the EMBER features of every requested particle, applies the
-:class:`ember.corrector.Corrector` and writes the new branches with uproot.
+``correct_file`` reads a tree with uproot in chunks, computes the BERYL features of every requested particle, applies the
+:class:`beryl.corrector.Corrector` and writes the new branches with uproot.
 
-Output branches per particle ``<P>``: ``<P>_EMBER_PX, _PY, _PZ, _PE, _PT, _P, _Scale, _Sigma, _Q16, _Q84, _BremFrac``
-(float64) and ``<P>_EMBER_Status`` (int32).  The version string is stored as a per-entry **string branch**
-``EMBER_Version`` (``"EMBER-<version> spec <SPEC_VERSION> <spec_hash[:12]>"``); uproot 5 writes string branches
-efficiently, so the TObjString fallback / ``EMBER_ModelId`` branch is not needed.
+Output branches per particle ``<P>``: ``<P>_BERYL_PX, _PY, _PZ, _PE, _PT, _P, _Scale, _Sigma, _Q16, _Q84, _BremFrac``
+(float64) and ``<P>_BERYL_Status`` (int32).  The version string is stored as a per-entry **string branch**
+``BERYL_Version`` (``"BERYL-<version> spec <SPEC_VERSION> <spec_hash[:12]>"``); uproot 5 writes string branches
+efficiently, so the TObjString fallback / ``BERYL_ModelId`` branch is not needed.
 
 ``mode="friend"`` writes only the new branches (same directory/tree name and entry count as the input), usable with
 ``TTree::AddFriend``.  ``mode="merge"`` additionally copies all original branches plus the new ones into ``output_path``
-using PyROOT ``AddFriend`` + ``RDataFrame.Snapshot``; this step runs in a subprocess (``ember._merge_root``) so ROOT never
+using PyROOT ``AddFriend`` + ``RDataFrame.Snapshot``; this step runs in a subprocess (``beryl._merge_root``) so ROOT never
 shares a process with torch / onnxruntime.
 """
 from __future__ import annotations
@@ -35,12 +35,12 @@ def _split_tree(tree: str):
 
 
 def version_string(corrector) -> str:
-    return f"EMBER-{corrector.version} spec {SPEC_VERSION} {spec_hash()[:12]}"
+    return f"BERYL-{corrector.version} spec {SPEC_VERSION} {spec_hash()[:12]}"
 
 
 def correct_file(input_path, output_path, tree="zee/DecayTree", particles=("ep", "em"), mode="friend",
-                 corrector=None, chunk=5000, branch_prefix="EMBER") -> dict:
-    """Write EMBER-corrected electron momenta for ``particles`` of ``input_path:tree`` to ``output_path``.
+                 corrector=None, chunk=5000, branch_prefix="BERYL") -> dict:
+    """Write BERYL-corrected electron momenta for ``particles`` of ``input_path:tree`` to ``output_path``.
 
     Returns a summary dict: ``n_entries``, ``status_counts`` (per particle: ``ok``, ``missing_input``, ``out_of_domain``,
     ``truncated`` counts of the individual status bits), ``output``, ``elapsed_s``.
@@ -107,7 +107,7 @@ def correct_file(input_path, output_path, tree="zee/DecayTree", particles=("ep",
 
     if mode == "merge":
         try:
-            proc = subprocess.run([sys.executable, "-m", "ember._merge_root", input_path, tree, friend_path, output_path],
+            proc = subprocess.run([sys.executable, "-m", "beryl._merge_root", input_path, tree, friend_path, output_path],
                                   capture_output=True, text=True, cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
             if proc.returncode != 0:
                 tail = (proc.stderr or proc.stdout).strip().splitlines()[-5:]

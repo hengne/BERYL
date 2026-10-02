@@ -1,5 +1,5 @@
 # Author: Hengne Li <Hengne.Li@cern.ch>
-"""Command-line entry points: ``ember-correct``, ``ember-validate``, ``ember-export`` (docs/INTERFACES.md section 7)."""
+"""Command-line entry points: ``beryl-correct``, ``beryl-validate``, ``beryl-export`` (docs/INTERFACES.md section 7)."""
 from __future__ import annotations
 
 import argparse
@@ -8,7 +8,7 @@ import sys
 
 
 def main_correct(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="ember-correct", description="Write EMBER-corrected electron momenta for a ROOT file.")
+    ap = argparse.ArgumentParser(prog="beryl-correct", description="Write BERYL-corrected electron momenta for a ROOT file.")
     ap.add_argument("input", help="input ROOT file")
     ap.add_argument("output", help="output ROOT file")
     ap.add_argument("--tree", default="zee/DecayTree", help="tree path inside the file (default: %(default)s)")
@@ -16,7 +16,7 @@ def main_correct(argv=None) -> int:
     ap.add_argument("--mode", choices=["friend", "merge"], default="friend",
                     help="friend: write only the new branches (use with TTree::AddFriend); "
                          "merge: write original + new branches (needs PyROOT)")
-    ap.add_argument("--model", default=None, help="model bundle directory (default: $EMBER_MODEL_PATH or the shipped bundle)")
+    ap.add_argument("--model", default=None, help="model bundle directory (default: $BERYL_MODEL_PATH or the shipped bundle)")
     ap.add_argument("--backend", choices=["auto", "onnx", "torch"], default="auto", help="inference backend")
     ap.add_argument("--chunk", type=int, default=5000, help="entries per processing chunk (default: %(default)s)")
     a = ap.parse_args(argv)
@@ -27,14 +27,14 @@ def main_correct(argv=None) -> int:
         s = correct_file(a.input, a.output, tree=a.tree, particles=tuple(a.particles), mode=a.mode, corrector=cor,
                          chunk=a.chunk)
     except Exception as e:  # noqa: BLE001
-        print(f"ember-correct: error: {e}", file=sys.stderr)
+        print(f"beryl-correct: error: {e}", file=sys.stderr)
         return 1
     print(json.dumps(s, indent=2))
     return 0
 
 
 def main_validate(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="ember-validate", description="Reproduce the test-set metric of a model bundle.")
+    ap = argparse.ArgumentParser(prog="beryl-validate", description="Reproduce the test-set metric of a model bundle.")
     ap.add_argument("--model", default=None, help="model bundle directory (default: shipped bundle)")
     ap.add_argument("--data", default="data_v4/test.npz", help="data_v4-style npz file (default: %(default)s)")
     ap.add_argument("--preds", default=None, help="optional reference predictions npz (reserved)")
@@ -45,13 +45,13 @@ def main_validate(argv=None) -> int:
         from .validate import validate_bundle
         validate_bundle(a.model, a.data, backend=a.backend, n=a.n)
     except Exception as e:  # noqa: BLE001
-        print(f"ember-validate: error: {e}", file=sys.stderr)
+        print(f"beryl-validate: error: {e}", file=sys.stderr)
         return 1
     return 0
 
 
 def main_export(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="ember-export",
+    ap = argparse.ArgumentParser(prog="beryl-export",
                                  description="(Re)create ensemble.onnx from the seed .pt files and check torch/onnx agreement.")
     ap.add_argument("--model", required=True, help="model bundle directory")
     ap.add_argument("--data", default="data_v4/test.npz", help="npz used for the agreement check (default: %(default)s)")
@@ -62,7 +62,7 @@ def main_export(argv=None) -> int:
         from .export_onnx import main as export_main
         export_main(["--model", a.model, "--data", a.data, "--n", str(a.n), "--opset", str(a.opset)])
     except Exception as e:  # noqa: BLE001
-        print(f"ember-export: error: {e}", file=sys.stderr)
+        print(f"beryl-export: error: {e}", file=sys.stderr)
         return 1
     return 0
 

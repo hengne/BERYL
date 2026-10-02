@@ -1,7 +1,7 @@
 # Author: Hengne Li <Hengne.Li@cern.ch>
 """Build the training arrays from simulated Z -> ee ntuples (port of the research ``extract_v4`` + ``extract_pf``).
 
-  python3 -m ember.train.extract_training --root-dir DIR_WITH_ROOT_FILES --out DATA_DIR [--workers 12] [--seed 42]
+  python3 -m beryl.train.extract_training --root-dir DIR_WITH_ROOT_FILES --out DATA_DIR [--workers 12] [--seed 42]
 
 Output (same layout as the research ``data_v4/``):
 
@@ -11,7 +11,7 @@ Output (same layout as the research ``data_v4/``):
   pf_{split}.npz           per-cell truth from the CaloMCTruth links: w_e, w_up (N,96) [GeV], scal (N,8), trkfit (N,14)
                            and the name lists scal_names / trk_names
 
-The features come from ``ember.features.compute_features`` (the same code as inference); the truth-based electron
+The features come from ``beryl.features.compute_features`` (the same code as inference); the truth-based electron
 selection of the research code is applied on top: TRUEID == -11 * charge, MC_MOTHER_ID == 23, pT > 20 GeV,
 2 < eta < 4.5, E/p > 0.1, hasCalo, a main ECAL cluster, no missing input (STATUS_MISSING_INPUT) and pT_true > 0.
 Files are split 80/10/10 with ``numpy.random.default_rng(seed).permutation`` over the sorted file list.

@@ -1,5 +1,5 @@
 # Author: Hengne Li <Hengne.Li@cern.ch>
-"""Feature specification of EMBER: geometry constants, feature names, status bits and the spec hash.
+"""Feature specification of BERYL: geometry constants, feature names, status bits and the spec hash.
 
 The name lists are copied verbatim from the research extraction code (extract_v4 / extract_trk / extract.py).
 """

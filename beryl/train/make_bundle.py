@@ -1,8 +1,8 @@
 # Author: Hengne Li <Hengne.Li@cern.ch>
 """Assemble a model bundle (docs/INTERFACES.md section 4) from three training-run directories.
 
-  python3 -m ember.train.make_bundle --runs runs_v2/pf_mdn_reco runs_v2/pf_mdn_reco_s7 runs_v2/pf_mdn_reco_s123 \\
-        --out models/EMBER-v1.0.0
+  python3 -m beryl.train.make_bundle --runs runs_v2/pf_mdn_reco runs_v2/pf_mdn_reco_s7 runs_v2/pf_mdn_reco_s123 \\
+        --out models/BERYL-v1.0.0
 
 Each run directory must contain best.pt, val_pred.npz, test_pred.npz and history.json (output of train_pf_mdn.py).
 """
@@ -108,7 +108,7 @@ def build(runs, out, onnx=True):
     with open(os.path.join(out, "provenance.json"), "w") as f:
         json.dump(prov, f, indent=1)
 
-    manifest = {"name": "EMBER", "version": VERSION, "spec_version": SPEC_VERSION, "spec_hash": _spec_hash(),
+    manifest = {"name": "BERYL", "version": VERSION, "spec_version": SPEC_VERSION, "spec_hash": _spec_hash(),
                 "anchor": "reco", "K": 4, "hparams": dict(DEFAULT_HPARAMS), "seeds": seed_files, "onnx": "ensemble.onnx",
                 "calibration": "calibration.json", "readout": "median", "ensemble": "mean_of_log_scale",
                 "training": {"target": "u = log(p_true / p_reco) of the default reconstruction, Gaussian mixture (K = 4)",

@@ -1,5 +1,5 @@
 # Author: Hengne Li <Hengne.Li@cern.ch>
-"""Parity of ``ember.train.extract_training`` with the research arrays data_v4/test.npz and data_v4/pf_test.npz.
+"""Parity of ``beryl.train.extract_training`` with the research arrays data_v4/test.npz and data_v4/pf_test.npz.
 
 Runs the extraction on the 22 test-split files only (a few tens of seconds with 12 workers).
 """
@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from ember.train import extract_training as X  # noqa: E402
+from beryl.train import extract_training as X  # noqa: E402
 
 BASE = "/Users/lihengne/local/ai/projects/20260929ElectronReco"
 ROOT_DIR = os.path.join(BASE, "zeeroot")

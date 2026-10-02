@@ -1,16 +1,16 @@
 # Author: Hengne Li <Hengne.Li@cern.ch>
-"""Train one EMBER seed (port of the research ``train_pf_mdn.py``, restricted to the released configuration).
+"""Train one BERYL seed (port of the research ``train_pf_mdn.py``, restricted to the released configuration).
 
 Configuration: anchor = default reconstruction (u = log(p_true / p_reco)), no pinned mixture component, no track-hit /
 window tokens. Loss = Gaussian-mixture NLL + lam * dense per-cell log-cosh supervision of the photon energy t_up and the
 total true energy t_tot of every input cell (training only; the released network keeps only the mixture output).
 
-  python3 -m ember.train.train --data DATA_DIR --out RUN_DIR --seed 42 [--epochs 50]
+  python3 -m beryl.train.train --data DATA_DIR --out RUN_DIR --seed 42 [--epochs 50]
 
-DATA_DIR is the output of ``ember.train.extract_training`` ({train,val,test}.npz and pf_{split}.npz). RUN_DIR receives
-best.pt (best validation NLL), val_pred.npz, test_pred.npz and history.json, the inputs of ``ember.train.make_bundle``.
-The network is ``ember.model.PFMDN`` itself; ``PFMDNTrainer`` only adds the forward pass that also returns the per-cell
-head outputs, so the state_dict keys are exactly those of the inference model (``ember.model.load_seed`` loads best.pt).
+DATA_DIR is the output of ``beryl.train.extract_training`` ({train,val,test}.npz and pf_{split}.npz). RUN_DIR receives
+best.pt (best validation NLL), val_pred.npz, test_pred.npz and history.json, the inputs of ``beryl.train.make_bundle``.
+The network is ``beryl.model.PFMDN`` itself; ``PFMDNTrainer`` only adds the forward pass that also returns the per-cell
+head outputs, so the state_dict keys are exactly those of the inference model (``beryl.model.load_seed`` loads best.pt).
 """
 from __future__ import annotations
 

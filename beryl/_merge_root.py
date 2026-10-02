@@ -1,7 +1,7 @@
 # Author: Hengne Li <Hengne.Li@cern.ch>
-"""PyROOT helper for ``ember.io_root.correct_file(mode="merge")``.
+"""PyROOT helper for ``beryl.io_root.correct_file(mode="merge")``.
 
-Run as a subprocess (``python -m ember._merge_root IN TREE FRIEND_FILE OUT``) so that ROOT never shares a process with
+Run as a subprocess (``python -m beryl._merge_root IN TREE FRIEND_FILE OUT``) so that ROOT never shares a process with
 torch / onnxruntime / scipy.  Opens the input tree, adds the friend tree and snapshots all columns of both.
 """
 from __future__ import annotations
@@ -23,7 +23,7 @@ def merge(input_path: str, tree: str, friend_path: str, output_path: str) -> int
         raise RuntimeError(f"tree {tree!r} not found in input or friend file")
     if t.GetEntries() != tf.GetEntries():
         raise RuntimeError("input and friend trees have different numbers of entries")
-    t.AddFriend(tf, "emberfriend")
+    t.AddFriend(tf, "berylfriend")
     cols = [str(c) for c in ROOT.RDataFrame(t).GetColumnNames()]
     own = {b.GetName() for b in t.GetListOfBranches()}
     fr = [b.GetName() for b in tf.GetListOfBranches()]

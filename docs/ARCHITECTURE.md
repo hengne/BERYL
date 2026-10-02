@@ -1,21 +1,21 @@
-# EMBER architecture
+# BERYL architecture
 
 Author: Hengne Li <Hengne.Li@cern.ch>
 
 ## 1. Purpose
 
-EMBER (Electron Momentum from Brem-aware Encoder Regression) corrects the reconstructed momentum of electrons in LHCb. It reads an existing ntuple and adds, for each electron, a corrected four-momentum together with a per-electron uncertainty estimate. The corrected four-momentum is the default-reconstruction four-momentum multiplied by a scale factor F predicted by a neural network. The direction is unchanged.
+BERYL (Bremsstrahlung-aware Electron Regression Yielding Likelihoods) corrects the reconstructed momentum of electrons in LHCb. It reads an existing ntuple and adds, for each electron, a corrected four-momentum together with a per-electron uncertainty estimate. The corrected four-momentum is the default-reconstruction four-momentum multiplied by a scale factor F predicted by a neural network. The direction is unchanged.
 
-The algorithm is the research model called P5 (three-seed ensemble with width-binned post-calibration, "P5-EC"). EMBER packages it as a standalone software package. The exact binding interface of each module is in `docs/INTERFACES.md`; the LHCb framework integration is described in `docs/INTEGRATION_LHCB.md`.
+The algorithm is the research model called P5 (three-seed ensemble with width-binned post-calibration, "P5-EC"). BERYL packages it as a standalone software package. The exact binding interface of each module is in `docs/INTERFACES.md`; the LHCb framework integration is described in `docs/INTEGRATION_LHCB.md`.
 
 Design decisions fixed for v1.0:
 
 | Item | Decision |
 |---|---|
-| Package name | EMBER (Python package `ember`, branch prefix `EMBER_`, model version `EMBER-v1.0.0`, entry point `ember-correct`) |
+| Package name | BERYL (Python package `beryl`, branch prefix `BERYL_`, model version `BERYL-v1.0.0`, entry point `beryl-correct`) |
 | Default output mode | friend tree |
 | ONNX | delivered (`ensemble.onnx` in the model bundle) |
-| Training code | lives in the package, in `ember/train` (optional extra) |
+| Training code | lives in the package, in `beryl/train` (optional extra) |
 | DaVinci integration | documented as an interface only (`docs/INTEGRATION_LHCB.md`), not implemented |
 
 ## 2. Glossary of algorithm code names
@@ -33,7 +33,7 @@ sigma68 is the test-set resolution figure of merit of the research study (`eval_
 | Width | Half-width between the 16% and 84% quantiles of the predicted mixture distribution (in log space); a per-electron uncertainty estimate | n/a | n/a |
 | Estimated brem fraction f̂ | f̂ = 1 - p_trk / p̂, with p̂ the corrected momentum; a reconstructible quantity usable for analysis-side selection | n/a | n/a |
 
-EMBER-v1.0.0 delivers P5-EC.
+BERYL-v1.0.0 delivers P5-EC.
 
 ## 3. Algorithm summary
 
@@ -59,7 +59,7 @@ Per event:
 |---|---|
 | `RecoEcalCluster_{Seed,Size,E,ET,X,Y,ChargedAssocCount}` | All reconstructed clusters of the event, used to select the (at most) 8 neighbouring clusters |
 
-Three truncation flags, `CaloDigitTruncated`, `CaloClusterTruncated`, `Track_MeasTruncated`, feed the status bits. Geometry constants (cell sizes 122.1 / 61.24 / 40.9 mm, z = 12650 / 12658 mm, grid centre 31.5) are held in `ember.featurespec`; they describe the idealised Run 2 ECAL grid.
+Three truncation flags, `CaloDigitTruncated`, `CaloClusterTruncated`, `Track_MeasTruncated`, feed the status bits. Geometry constants (cell sizes 122.1 / 61.24 / 40.9 mm, z = 12650 / 12658 mm, grid centre 31.5) are held in `beryl.featurespec`; they describe the idealised Run 2 ECAL grid.
 
 ### 3.2 Feature groups
 
@@ -86,14 +86,14 @@ Written for each particle `<P>` in {`ep`, `em`}:
 
 | Branch | Type | Meaning |
 |---|---|---|
-| `<P>_EMBER_PX/PY/PZ/PE` | double | Corrected four-momentum = default-reconstruction four-momentum x F (direction unchanged) |
-| `<P>_EMBER_PT/P` | double | Convenience quantities |
-| `<P>_EMBER_Scale` | double | F |
-| `<P>_EMBER_Sigma` | double | Width (half-width in log space); per-electron uncertainty |
-| `<P>_EMBER_Q16/Q84` | double | Scale factors at the 16% / 84% quantiles, for asymmetric errors on the analysis side |
-| `<P>_EMBER_BremFrac` | double | f̂ = 1 - p_trk / p̂ |
-| `<P>_EMBER_Status` | int32 | Bit field, see below |
-| `EMBER_Version` | string | Model bundle version, feature-spec version and hash, e.g. `EMBER-1.0.0 spec 1.0 <spec_hash[:12]>` |
+| `<P>_BERYL_PX/PY/PZ/PE` | double | Corrected four-momentum = default-reconstruction four-momentum x F (direction unchanged) |
+| `<P>_BERYL_PT/P` | double | Convenience quantities |
+| `<P>_BERYL_Scale` | double | F |
+| `<P>_BERYL_Sigma` | double | Width (half-width in log space); per-electron uncertainty |
+| `<P>_BERYL_Q16/Q84` | double | Scale factors at the 16% / 84% quantiles, for asymmetric errors on the analysis side |
+| `<P>_BERYL_BremFrac` | double | f̂ = 1 - p_trk / p̂ |
+| `<P>_BERYL_Status` | int32 | Bit field, see below |
+| `BERYL_Version` | string | Model bundle version, feature-spec version and hash, e.g. `BERYL-1.0.0 spec 1.0 <spec_hash[:12]>` |
 
 Status bits (OR-ed):
 
@@ -111,7 +111,7 @@ The direction is taken from the default reconstruction (which is the track direc
 ### 5.1 Package layout
 
 ```
-ember/                        Python package (inference + tools); depends on numpy / uproot / awkward / onnxruntime (or torch)
+beryl/                        Python package (inference + tools); depends on numpy / uproot / awkward / onnxruntime (or torch)
   features.py                 ntuple branches -> (cells 96x23, mask, clus 8x12, kmask, glob 80); pure numpy, shared with training
   featurespec.py              feature names, geometry constants, selection thresholds, version and hash
   model.py                    PFMDN definition (no training code), load_seed()
@@ -119,12 +119,12 @@ ember/                        Python package (inference + tools); depends on num
   calibration.py              look-up calibration
   corrector.py                Corrector class: from_bundle(path) -> predict / correct
   io_root.py                  read tree, write friend tree / merged copy (uproot, RDataFrame)
-  cli.py                      ember-correct / ember-validate / ember-export
+  cli.py                      beryl-correct / beryl-validate / beryl-export
   train/                      training and packaging (optional install)
     extract_training.py       truth-bearing training-sample extraction
     train.py                  training loop (port of train_pf_mdn.py)
     make_bundle.py            three run directories -> model bundle
-models/EMBER-v1.0.0/          model bundle (section 6)
+models/BERYL-v1.0.0/          model bundle (section 6)
 tests/                        parity tests (section 11)
 docs/                         ARCHITECTURE.md, INTERFACES.md, INTEGRATION_LHCB.md
 ```
@@ -136,7 +136,7 @@ docs/                         ARCHITECTURE.md, INTERFACES.md, INTEGRATION_LHCB.m
 ## 6. Model bundle specification
 
 ```
-EMBER-v1.0.0/
+BERYL-v1.0.0/
   manifest.json      name, version, spec version and hash, anchor, K, hyper-parameters, seeds, calibration file, read-out, ensemble rule, training description, test metrics, creation date, author
   stats.npz          cell/clus/glob normalisation mean and std (training-set statistics)
   seed42.pt  seed7.pt  seed123.pt     three state_dicts (396 KB each)
@@ -161,9 +161,9 @@ Storage:
 | Phase | Location | Reason |
 |---|---|---|
 | Development / local | `models/` inside the repository, under version control (about 2 MB in total) | Small enough not to need separate management; reproducible |
-| Collaboration / production | LHCb data package (ParamFiles or a dedicated `EmberModels` package) distributed via CVMFS, one directory per version | Standard LHCb practice for weight files; identical on all machines |
+| Collaboration / production | LHCb data package (ParamFiles or a dedicated `BerylModels` package) distributed via CVMFS, one directory per version | Standard LHCb practice for weight files; identical on all machines |
 
-The bundle is located through the `EMBER_MODEL_PATH` environment variable or the `--model` argument; if neither is given, the `models/EMBER-<latest>` directory shipped with the package is used.
+The bundle is located through the `BERYL_MODEL_PATH` environment variable or the `--model` argument; if neither is given, the `models/BERYL-<latest>` directory shipped with the package is used.
 
 ## 7. Training inputs and outputs
 
@@ -175,10 +175,10 @@ The bundle is located through the `EMBER_MODEL_PATH` environment variable or the
 
 | Mode | Method | Advantages | Drawbacks |
 |---|---|---|---|
-| `friend` (default) | New file `xxx_ember.root` with a tree of the same name and the same entry order, containing only the new branches; use `TTree::AddFriend` in the analysis | Original file untouched; fast; uproot suffices | Two files to keep paired |
+| `friend` (default) | New file `xxx_beryl.root` with a tree of the same name and the same entry order, containing only the new branches; use `TTree::AddFriend` in the analysis | Original file untouched; fast; uproot suffices | Two files to keep paired |
 | `merge` | PyROOT `AddFriend` + RDataFrame `Snapshot` of all original plus new columns into one file | Single file; no change downstream | All branches are rewritten (one file is of the order of 56 GB, slow); needs PyROOT |
 
-ROOT cannot add branches to an existing tree in place without rewriting the file, so "adding in the original file" is in practice the merge mode. Selected with `--mode friend|merge` in `ember-correct`.
+ROOT cannot add branches to an existing tree in place without rewriting the file, so "adding in the original file" is in practice the merge mode. Selected with `--mode friend|merge` in `beryl-correct`.
 
 ## 9. Runtime
 
@@ -189,10 +189,10 @@ ROOT cannot add branches to an existing tree in place without rewriting the file
 ## 10. Command line
 
 ```
-ember-correct  INPUT.root OUTPUT.root [--tree zee/DecayTree] [--particles ep em] [--mode friend|merge]
+beryl-correct  INPUT.root OUTPUT.root [--tree zee/DecayTree] [--particles ep em] [--mode friend|merge]
                [--model PATH] [--backend auto|onnx|torch] [--chunk 5000]
-ember-validate --model PATH [--data data_v4/test.npz --preds runs_v2/...]
-ember-export   --model PATH
+beryl-validate --model PATH [--data data_v4/test.npz --preds runs_v2/...]
+beryl-export   --model PATH
 ```
 
 ## 11. Validation and parity tests
@@ -202,7 +202,7 @@ ember-export   --model PATH
 | Feature parity | For every electron of the research test set (and a 20k sample of train), `compute_features` reproduces `cell_feats`, `cell_mask`, `clus_feats`, `clus_mask`, `glob_feats` with `np.allclose(atol=1e-6, rtol=1e-5)` and status 0 |
 | ONNX vs torch | Difference of the predicted log scale ŷ below 1e-5 on the same electrons |
 | Metric reproduction | Test-set sigma68 of the full recipe reproduces 0.0445 |
-| End to end | `ember-correct` on the Z->ee MC file; output branches agree with P5-EC |
+| End to end | `beryl-correct` on the Z->ee MC file; output branches agree with P5-EC |
 
 ## 12. Limitations
 

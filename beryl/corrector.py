@@ -17,18 +17,18 @@ _FIELDS = ("cells", "mask", "clus", "kmask", "glob")
 
 
 def default_bundle_path() -> str:
-    """``$EMBER_MODEL_PATH`` or the newest ``models/EMBER-v*`` directory next to the package root."""
-    env = os.environ.get("EMBER_MODEL_PATH")
+    """``$BERYL_MODEL_PATH`` or the newest ``models/BERYL-v*`` directory next to the package root."""
+    env = os.environ.get("BERYL_MODEL_PATH")
     if env:
         return env
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     cands = []
-    for d in glob.glob(os.path.join(root, "models", "EMBER-v*")):
-        m = re.fullmatch(r"EMBER-v(\d+(?:\.\d+)*)", os.path.basename(d))
+    for d in glob.glob(os.path.join(root, "models", "BERYL-v*")):
+        m = re.fullmatch(r"BERYL-v(\d+(?:\.\d+)*)", os.path.basename(d))
         if m and os.path.isfile(os.path.join(d, "manifest.json")):
             cands.append((tuple(int(x) for x in m.group(1).split(".")), d))
     if not cands:
-        raise FileNotFoundError("no EMBER model bundle found: set $EMBER_MODEL_PATH or pass a path")
+        raise FileNotFoundError("no BERYL model bundle found: set $BERYL_MODEL_PATH or pass a path")
     return max(cands)[1]
 
 

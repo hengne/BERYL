@@ -1,6 +1,6 @@
-# EMBER interface contract (v1.0)
+# BERYL interface contract (v1.0)
 
-This file is the binding contract between the modules of the `ember` package. Implementations must follow it exactly;
+This file is the binding contract between the modules of the `beryl` package. Implementations must follow it exactly;
 change it only together with the code and the tests. Author: Hengne Li <Hengne.Li@cern.ch>.
 
 Reference implementation of the feature definitions (research code, read-only, used only to verify parity):
@@ -11,7 +11,7 @@ Parity data: `/Users/lihengne/local/ai/projects/20260929ElectronReco/data_v4/{tr
 clus_feats, clus_mask, glob_feats, target, target_trk, meta, *_names). `meta[:, 0]` = index into the sorted list of
 `/Users/lihengne/local/ai/projects/20260929ElectronReco/zeeroot/*.root`, `meta[:, 1]` = entry index in `zee/DecayTree`, `meta[:, 2]` = charge (+1 -> `ep_`, -1 -> `em_`).
 
-## 1. `ember.featurespec`
+## 1. `beryl.featurespec`
 
 Pure constants, no numpy arrays of data.
 
@@ -39,7 +39,7 @@ STATUS_OUT_OF_DOMAIN = 2     # predicted, but pT / eta / E/p outside the trainin
 STATUS_TRUNCATED = 4         # CaloDigitTruncated or CaloClusterTruncated or Track_MeasTruncated was true
 ```
 
-## 2. `ember.features`
+## 2. `beryl.features`
 
 ```python
 REQUIRED_PARTICLE_BRANCHES: list[str]   # suffixes without the "ep_" prefix, e.g. "P", "CaloDigit_CellID", ...
@@ -68,7 +68,7 @@ Parity requirement (test `tests/test_feature_parity.py`): for every electron of 
 train), `compute_features` on the same file/entry/charge reproduces `cell_feats`, `cell_mask`, `clus_feats`, `clus_mask`,
 `glob_feats` with `np.allclose(atol=1e-6, rtol=1e-5)` (float32 round-off only) and `status == 0` for all of them.
 
-## 3. `ember.model`, `ember.mixture`, `ember.calibration`
+## 3. `beryl.model`, `beryl.mixture`, `beryl.calibration`
 
 ```python
 class PFMDN(torch.nn.Module)   # same architecture as train_pf_mdn.PFMDN with nh = nw = 0, pin = False (reco anchor),
@@ -83,10 +83,10 @@ def quantiles(logpi, mu, sig, ps=(0.5, 0.16, 0.84), grid=np.linspace(-1.0, 3.4, 
 def apply(log_scale, key, edges, corr) -> np.ndarray    # log_scale - corr[np.digitize(key, edges)]
 ```
 
-## 4. Model bundle `models/EMBER-v1.0.0/`
+## 4. Model bundle `models/BERYL-v1.0.0/`
 
 ```
-manifest.json      {"name": "EMBER", "version": "1.0.0", "spec_version": "1.0", "spec_hash": "...", "anchor": "reco",
+manifest.json      {"name": "BERYL", "version": "1.0.0", "spec_version": "1.0", "spec_hash": "...", "anchor": "reco",
                     "K": 4, "hparams": {"d_model": 64, "n_heads": 4, "n_layers": 3, "d_ffn": 64, "d_global": 32, "d_head": 48},
                     "seeds": ["seed42.pt", "seed7.pt", "seed123.pt"], "onnx": "ensemble.onnx",
                     "calibration": "calibration.json", "readout": "median", "ensemble": "mean_of_log_scale",
@@ -109,13 +109,13 @@ Prediction recipe (must reproduce `eval_v2/p6_study` "p5ec": test-set sigma68 = 
 Calibration table: `edges = np.quantile(width_val, linspace(0,1,11)[1:-1])`, `corr[b] = median(log_scale_raw_val - y_val)` per bin
 (bins with <= 30 entries get 0), computed on the validation set of the three seeds exactly as `pipeline/p6_page.py::calib_table`.
 
-## 5. `ember.corrector`
+## 5. `beryl.corrector`
 
 ```python
 class Corrector:
     @classmethod
     def from_bundle(cls, path: str | None = None, backend: str = "auto") -> "Corrector"
-        # path None -> $EMBER_MODEL_PATH or the models/EMBER-<latest> directory shipped with the package
+        # path None -> $BERYL_MODEL_PATH or the models/BERYL-<latest> directory shipped with the package
         # backend "onnx" | "torch" | "auto" (onnx if onnxruntime importable, else torch)
     def predict(self, fb: FeatureBatch) -> dict[str, np.ndarray]
         # keys: log_scale, scale, sigma (= width), q16, q84, brem_frac, status  (all (N,), float64 except status int32)
@@ -125,31 +125,31 @@ class Corrector:
     version: str; spec_hash: str
 ```
 
-## 6. `ember.io_root`
+## 6. `beryl.io_root`
 
 ```python
 def correct_file(input_path, output_path, tree="zee/DecayTree", particles=("ep", "em"), mode="friend",
-                 corrector=None, chunk=5000, branch_prefix="EMBER") -> dict   # summary: n_entries, per-particle status counts
+                 corrector=None, chunk=5000, branch_prefix="BERYL") -> dict   # summary: n_entries, per-particle status counts
 ```
 * `mode="friend"`: writes `output_path` with a tree of the same name (directory + tree) and the same number of entries,
-  containing only the new branches, so that `TTree::AddFriend` works, plus a `EMBER_Version` string branch
-  (`"EMBER-1.0.0 spec 1.0 <spec_hash[:12]>"`). Written with uproot in chunks.
+  containing only the new branches, so that `TTree::AddFriend` works, plus a `BERYL_Version` string branch
+  (`"BERYL-1.0.0 spec 1.0 <spec_hash[:12]>"`). Written with uproot in chunks.
 * `mode="merge"`: writes the friend tree to a temporary file, then with PyROOT `TFile/TTree::AddFriend` + `RDataFrame.Snapshot`
   writes all original branches plus the new ones to `output_path`. Raises a clear error if `import ROOT` fails.
-New branches per particle `<P>`: `<P>_EMBER_PX, _PY, _PZ, _PE, _PT, _P, _Scale, _Sigma, _Q16, _Q84, _BremFrac` (float64) and
-`<P>_EMBER_Status` (int32).
+New branches per particle `<P>`: `<P>_BERYL_PX, _PY, _PZ, _PE, _PT, _P, _Scale, _Sigma, _Q16, _Q84, _BremFrac` (float64) and
+`<P>_BERYL_Status` (int32).
 
-## 7. CLI (`ember.cli`)
+## 7. CLI (`beryl.cli`)
 
 ```
-ember-correct  INPUT.root OUTPUT.root [--tree zee/DecayTree] [--particles ep em] [--mode friend|merge]
+beryl-correct  INPUT.root OUTPUT.root [--tree zee/DecayTree] [--particles ep em] [--mode friend|merge]
                [--model PATH] [--backend auto|onnx|torch] [--chunk 5000]
-ember-validate --model PATH [--data data_v4/test.npz --preds runs_v2/...]   # reproduce the test-set metrics of the bundle
-ember-export   --model PATH          # (re)create ensemble.onnx from the seed .pt files and check torch/onnx agreement
+beryl-validate --model PATH [--data data_v4/test.npz --preds runs_v2/...]   # reproduce the test-set metrics of the bundle
+beryl-export   --model PATH          # (re)create ensemble.onnx from the seed .pt files and check torch/onnx agreement
 ```
 
-## 8. `ember.train` (optional extra)
+## 8. `beryl.train` (optional extra)
 
-`extract_training.py` (uses `ember.features.compute_features` + truth branches + the per-cell truth of `extract_pf.process`),
-`train.py` (port of `train_pf_mdn.py` using `ember.model.PFMDN`), `make_bundle.py` (3 run directories -> bundle, computing the
+`extract_training.py` (uses `beryl.features.compute_features` + truth branches + the per-cell truth of `extract_pf.process`),
+`train.py` (port of `train_pf_mdn.py` using `beryl.model.PFMDN`), `make_bundle.py` (3 run directories -> bundle, computing the
 calibration table and provenance). The research `pipeline/` directory is never imported by the package at run time.
