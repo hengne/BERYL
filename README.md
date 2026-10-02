@@ -34,7 +34,8 @@ per-electron uncertainty and the estimated radiated fraction are all read off.
 ## Installation
 
 ```bash
-git clone https://github.com/hengne/BERYL.git
+git clone ssh://git@gitlab.cern.ch:7999/SCNU/BERYL.git    # CERN GitLab (primary)
+# git clone https://github.com/hengne/BERYL.git            # GitHub mirror
 cd BERYL
 pip install -e ".[onnx]"          # inference with ONNX Runtime (no torch needed)
 # pip install -e ".[torch]"       # torch backend
@@ -159,4 +160,4 @@ a 40-entry ntuple shipped in `tests/data/`. `scripts/validate_e2e.py` regenerate
 
 ## Citation
 
-Hengne Li, *BERYL: Bremsstrahlung-aware Electron Regression Yielding Likelihoods*, 2026, https://github.com/hengne/BERYL
+Hengne Li, *BERYL: Bremsstrahlung-aware Electron Regression Yielding Likelihoods*, 2026, https://gitlab.cern.ch/SCNU/BERYL (mirror: https://github.com/hengne/BERYL)
