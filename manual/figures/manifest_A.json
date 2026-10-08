@@ -1,0 +1,1801 @@
+[
+ {
+  "id": "cmp_repro_pT",
+  "file_zh": "figures/zh/cmp_repro_pT.png",
+  "file_en": "figures/en/cmp_repro_pT.png",
+  "caption_zh": "标准对比图“repro”，变量 p_T：复现幻灯片：默认重建与只用量能器的 Cell Transformer（CT-S 小网络约 3 万参数，CT 大网络约 8 万参数）。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 5.92、CT-S 2.88、CT 2.69、缪子 0.62。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'repro' for p_T: slide reproduction: default reconstruction versus the calorimeter-only Cell Transformer (CT-S small, ~31k parameters; CT large, ~81k). Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 5.92, CT-S 2.88, CT 2.69, muons 0.62. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 5.921088682175942,
+    "CT-S": 2.8781976228959447,
+    "CT": 2.6853227410064555,
+    "MU": 0.6181323654626434
+   },
+   "median_GeV": {
+    "RECO": -3.099538830403681,
+    "CT-S": 0.5639889923186345,
+    "CT": 0.027702292272486773,
+    "MU": 0.014375173408826214
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{cellT_seed42,cellT_big_seed42}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_repro_px",
+  "file_zh": "figures/zh/cmp_repro_px.png",
+  "file_en": "figures/en/cmp_repro_px.png",
+  "caption_zh": "标准对比图“repro”，变量 p_x：复现幻灯片：默认重建与只用量能器的 Cell Transformer（CT-S 小网络约 3 万参数，CT 大网络约 8 万参数）。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 3.88、CT-S 1.89、CT 1.71、缪子 0.36。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'repro' for p_x: slide reproduction: default reconstruction versus the calorimeter-only Cell Transformer (CT-S small, ~31k parameters; CT large, ~81k). Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 3.88, CT-S 1.89, CT 1.71, muons 0.36. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 3.8804831185150146,
+    "CT-S": 1.8939523658924422,
+    "CT": 1.712777181135312,
+    "MU": 0.35740174672418573
+   },
+   "median_GeV": {
+    "RECO": 0.0007987104797368971,
+    "CT-S": 0.005859315172390467,
+    "CT": 0.05536472004399151,
+    "MU": -0.0024058279119809622
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{cellT_seed42,cellT_big_seed42}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_repro_py",
+  "file_zh": "figures/zh/cmp_repro_py.png",
+  "file_en": "figures/en/cmp_repro_py.png",
+  "caption_zh": "标准对比图“repro”，变量 p_y：复现幻灯片：默认重建与只用量能器的 Cell Transformer（CT-S 小网络约 3 万参数，CT 大网络约 8 万参数）。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 3.61、CT-S 1.64、CT 1.48、缪子 0.35。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'repro' for p_y: slide reproduction: default reconstruction versus the calorimeter-only Cell Transformer (CT-S small, ~31k parameters; CT large, ~81k). Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 3.61, CT-S 1.64, CT 1.48, muons 0.35. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 3.611645705108641,
+    "CT-S": 1.6381281803242747,
+    "CT": 1.4847198925695517,
+    "MU": 0.3509518756025126
+   },
+   "median_GeV": {
+    "RECO": -0.0013234791564942228,
+    "CT-S": -0.003051836008516773,
+    "CT": 0.00962323500710216,
+    "MU": 0.0035905663734592252
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{cellT_seed42,cellT_big_seed42}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_repro_pz",
+  "file_zh": "figures/zh/cmp_repro_pz.png",
+  "file_en": "figures/en/cmp_repro_pz.png",
+  "caption_zh": "标准对比图“repro”，变量 p_z：复现幻灯片：默认重建与只用量能器的 Cell Transformer（CT-S 小网络约 3 万参数，CT 大网络约 8 万参数）。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 63.13、CT-S 29.31、CT 27.52、缪子 8.22。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'repro' for p_z: slide reproduction: default reconstruction versus the calorimeter-only Cell Transformer (CT-S small, ~31k parameters; CT large, ~81k). Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 63.13, CT-S 29.31, CT 27.52, muons 8.22. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 63.12704617187502,
+    "CT-S": 29.307137857694784,
+    "CT": 27.515996683013512,
+    "MU": 8.21618834619154
+   },
+   "median_GeV": {
+    "RECO": -28.41057227539062,
+    "CT-S": 4.75462530894697,
+    "CT": 0.24146687359211683,
+    "MU": 0.11280555350461441
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{cellT_seed42,cellT_big_seed42}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_repro_p",
+  "file_zh": "figures/zh/cmp_repro_p.png",
+  "file_en": "figures/en/cmp_repro_p.png",
+  "caption_zh": "标准对比图“repro”，变量 p：复现幻灯片：默认重建与只用量能器的 Cell Transformer（CT-S 小网络约 3 万参数，CT 大网络约 8 万参数）。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 63.45、CT-S 29.53、CT 27.76、缪子 8.24。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'repro' for p: slide reproduction: default reconstruction versus the calorimeter-only Cell Transformer (CT-S small, ~31k parameters; CT large, ~81k). Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 63.45, CT-S 29.53, CT 27.76, muons 8.24. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 63.45318921626233,
+    "CT-S": 29.532073570946437,
+    "CT": 27.757496107559632,
+    "MU": 8.243789561988521
+   },
+   "median_GeV": {
+    "RECO": -28.65746870414148,
+    "CT-S": 4.8170400944674725,
+    "CT": 0.244139535761974,
+    "MU": 0.11455653865174042
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{cellT_seed42,cellT_big_seed42}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_repro_E",
+  "file_zh": "figures/zh/cmp_repro_E.png",
+  "file_en": "figures/en/cmp_repro_E.png",
+  "caption_zh": "标准对比图“repro”，变量 E：复现幻灯片：默认重建与只用量能器的 Cell Transformer（CT-S 小网络约 3 万参数，CT 大网络约 8 万参数）。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 63.45、CT-S 29.53、CT 27.76、缪子 8.24。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'repro' for E: slide reproduction: default reconstruction versus the calorimeter-only Cell Transformer (CT-S small, ~31k parameters; CT large, ~81k). Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 63.45, CT-S 29.53, CT 27.76, muons 8.24. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 63.45318921614577,
+    "CT-S": 29.532073570757987,
+    "CT": 27.757496107710438,
+    "MU": 8.243789453994097
+   },
+   "median_GeV": {
+    "RECO": -28.65746870439625,
+    "CT-S": 4.817040094093613,
+    "CT": 0.24413953557996138,
+    "MU": 0.11455652283382278
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{cellT_seed42,cellT_big_seed42}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_repro_mee",
+  "file_zh": "figures/zh/cmp_repro_mee.png",
+  "file_en": "figures/en/cmp_repro_mee.png",
+  "caption_zh": "标准对比图“repro”，变量 m_ee：复现幻灯片：默认重建与只用量能器的 Cell Transformer（CT-S 小网络约 3 万参数，CT 大网络约 8 万参数）。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 10.10、CT-S 5.08、CT 4.74、缪子 1.10。 m_ee 来自同一事件的两个电子；缪子曲线为 Z→μμ 的 m_μμ，右图为 m_μμ − m_μμ,真值。",
+  "caption_en": "Standard comparison 'repro' for m_ee: slide reproduction: default reconstruction versus the calorimeter-only Cell Transformer (CT-S small, ~31k parameters; CT large, ~81k). Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 10.10, CT-S 5.08, CT 4.74, muons 1.10. The m_ee panel uses electron pairs of one event; the muon curve is m_μμ of Z→μμ events and its residual is m_μμ − m_μμ,true.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 10.10445207289959,
+    "CT-S": 5.079582471040476,
+    "CT": 4.737096561799098,
+    "MU": 1.104358698366261
+   },
+   "median_GeV": {
+    "RECO": -11.035505959554975,
+    "CT-S": 0.7226258944246595,
+    "CT": -0.5172662508801835,
+    "MU": 0.07205114537832458
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{cellT_seed42,cellT_big_seed42}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_trk_pT",
+  "file_zh": "figures/zh/cmp_trk_pT.png",
+  "file_en": "figures/en/cmp_trk_pT.png",
+  "caption_zh": "标准对比图“trk”，变量 p_T：加入径迹后的几种读出方式：CT 只用量能器，T6 单值回归，T8 门控双头，T9 混合密度输出。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 5.92、CT 2.69、T6 2.20、T8 2.24、T9 2.05、缪子 0.62。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'trk' for p_T: the readouts after adding the track: CT calorimeter only, T6 single-value regression, T8 gated two-head, T9 mixture-density output. Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 5.92, CT 2.69, T6 2.20, T8 2.24, T9 2.05, muons 0.62. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 5.921088682175942,
+    "CT": 2.6853227410064555,
+    "T6": 2.1976776700643867,
+    "T8": 2.2353557680123224,
+    "T9": 2.0460491744646063,
+    "MU": 0.6181323654626434
+   },
+   "median_GeV": {
+    "RECO": -3.099538830403681,
+    "CT": 0.027702292272486773,
+    "T6": 0.4074888664094445,
+    "T8": 0.22577677911607452,
+    "T9": 0.2749566042157099,
+    "MU": 0.014375173408826214
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{cellT_big_seed42,trk_T6_feat_big,trk_T8_gate_big,trk_T9_mdn_big}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_trk_px",
+  "file_zh": "figures/zh/cmp_trk_px.png",
+  "file_en": "figures/en/cmp_trk_px.png",
+  "caption_zh": "标准对比图“trk”，变量 p_x：加入径迹后的几种读出方式：CT 只用量能器，T6 单值回归，T8 门控双头，T9 混合密度输出。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 3.88、CT 1.71、T6 1.43、T8 1.42、T9 1.30、缪子 0.36。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'trk' for p_x: the readouts after adding the track: CT calorimeter only, T6 single-value regression, T8 gated two-head, T9 mixture-density output. Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 3.88, CT 1.71, T6 1.43, T8 1.42, T9 1.30, muons 0.36. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 3.8804831185150146,
+    "CT": 1.712777181135312,
+    "T6": 1.4318612765728957,
+    "T8": 1.4218639445878871,
+    "T9": 1.3027654764348817,
+    "MU": 0.35740174672418573
+   },
+   "median_GeV": {
+    "RECO": 0.0007987104797368971,
+    "CT": 0.05536472004399151,
+    "T6": -0.0035592429236059875,
+    "T8": 0.001943866631414437,
+    "T9": 0.002870456634727958,
+    "MU": -0.0024058279119809622
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{cellT_big_seed42,trk_T6_feat_big,trk_T8_gate_big,trk_T9_mdn_big}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_trk_py",
+  "file_zh": "figures/zh/cmp_trk_py.png",
+  "file_en": "figures/en/cmp_trk_py.png",
+  "caption_zh": "标准对比图“trk”，变量 p_y：加入径迹后的几种读出方式：CT 只用量能器，T6 单值回归，T8 门控双头，T9 混合密度输出。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 3.61、CT 1.48、T6 1.27、T8 1.26、T9 1.15、缪子 0.35。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'trk' for p_y: the readouts after adding the track: CT calorimeter only, T6 single-value regression, T8 gated two-head, T9 mixture-density output. Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 3.61, CT 1.48, T6 1.27, T8 1.26, T9 1.15, muons 0.35. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 3.611645705108641,
+    "CT": 1.4847198925695517,
+    "T6": 1.267150161333257,
+    "T8": 1.2574820859016569,
+    "T9": 1.1501422896401368,
+    "MU": 0.3509518756025126
+   },
+   "median_GeV": {
+    "RECO": -0.0013234791564942228,
+    "CT": 0.00962323500710216,
+    "T6": -0.012921682162115644,
+    "T8": 0.005829686407437862,
+    "T9": -0.006739562313753833,
+    "MU": 0.0035905663734592252
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{cellT_big_seed42,trk_T6_feat_big,trk_T8_gate_big,trk_T9_mdn_big}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_trk_pz",
+  "file_zh": "figures/zh/cmp_trk_pz.png",
+  "file_en": "figures/en/cmp_trk_pz.png",
+  "caption_zh": "标准对比图“trk”，变量 p_z：加入径迹后的几种读出方式：CT 只用量能器，T6 单值回归，T8 门控双头，T9 混合密度输出。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 63.13、CT 27.52、T6 22.92、T8 23.36、T9 21.47、缪子 8.22。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'trk' for p_z: the readouts after adding the track: CT calorimeter only, T6 single-value regression, T8 gated two-head, T9 mixture-density output. Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 63.13, CT 27.52, T6 22.92, T8 23.36, T9 21.47, muons 8.22. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 63.12704617187502,
+    "CT": 27.515996683013512,
+    "T6": 22.91591125381143,
+    "T8": 23.359986868445944,
+    "T9": 21.46602603891597,
+    "MU": 8.21618834619154
+   },
+   "median_GeV": {
+    "RECO": -28.41057227539062,
+    "CT": 0.24146687359211683,
+    "T6": 3.3616055554964532,
+    "T8": 1.8413378728744192,
+    "T9": 2.2752170903968363,
+    "MU": 0.11280555350461441
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{cellT_big_seed42,trk_T6_feat_big,trk_T8_gate_big,trk_T9_mdn_big}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_trk_p",
+  "file_zh": "figures/zh/cmp_trk_p.png",
+  "file_en": "figures/en/cmp_trk_p.png",
+  "caption_zh": "标准对比图“trk”，变量 p：加入径迹后的几种读出方式：CT 只用量能器，T6 单值回归，T8 门控双头，T9 混合密度输出。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 63.45、CT 27.76、T6 23.12、T8 23.53、T9 21.62、缪子 8.24。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'trk' for p: the readouts after adding the track: CT calorimeter only, T6 single-value regression, T8 gated two-head, T9 mixture-density output. Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 63.45, CT 27.76, T6 23.12, T8 23.53, T9 21.62, muons 8.24. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 63.45318921626233,
+    "CT": 27.757496107559632,
+    "T6": 23.117688999702807,
+    "T8": 23.528259782575503,
+    "T9": 21.615865494275027,
+    "MU": 8.243789561988521
+   },
+   "median_GeV": {
+    "RECO": -28.65746870414148,
+    "CT": 0.244139535761974,
+    "T6": 3.4033687407687125,
+    "T8": 1.8682499954333025,
+    "T9": 2.305356221838622,
+    "MU": 0.11455653865174042
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{cellT_big_seed42,trk_T6_feat_big,trk_T8_gate_big,trk_T9_mdn_big}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_trk_E",
+  "file_zh": "figures/zh/cmp_trk_E.png",
+  "file_en": "figures/en/cmp_trk_E.png",
+  "caption_zh": "标准对比图“trk”，变量 E：加入径迹后的几种读出方式：CT 只用量能器，T6 单值回归，T8 门控双头，T9 混合密度输出。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 63.45、CT 27.76、T6 23.12、T8 23.53、T9 21.62、缪子 8.24。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'trk' for E: the readouts after adding the track: CT calorimeter only, T6 single-value regression, T8 gated two-head, T9 mixture-density output. Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 63.45, CT 27.76, T6 23.12, T8 23.53, T9 21.62, muons 8.24. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 63.45318921614577,
+    "CT": 27.757496107710438,
+    "T6": 23.117688999672907,
+    "T8": 23.528259782572036,
+    "T9": 21.61586549416299,
+    "MU": 8.243789453994097
+   },
+   "median_GeV": {
+    "RECO": -28.65746870439625,
+    "CT": 0.24413953557996138,
+    "T6": 3.4033687403392605,
+    "T8": 1.8682499951504496,
+    "T9": 2.3053562211451037,
+    "MU": 0.11455652283382278
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{cellT_big_seed42,trk_T6_feat_big,trk_T8_gate_big,trk_T9_mdn_big}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_trk_mee",
+  "file_zh": "figures/zh/cmp_trk_mee.png",
+  "file_en": "figures/en/cmp_trk_mee.png",
+  "caption_zh": "标准对比图“trk”，变量 m_ee：加入径迹后的几种读出方式：CT 只用量能器，T6 单值回归，T8 门控双头，T9 混合密度输出。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 10.10、CT 4.74、T6 3.96、T8 4.06、T9 3.90、缪子 1.10。 m_ee 来自同一事件的两个电子；缪子曲线为 Z→μμ 的 m_μμ，右图为 m_μμ − m_μμ,真值。",
+  "caption_en": "Standard comparison 'trk' for m_ee: the readouts after adding the track: CT calorimeter only, T6 single-value regression, T8 gated two-head, T9 mixture-density output. Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 10.10, CT 4.74, T6 3.96, T8 4.06, T9 3.90, muons 1.10. The m_ee panel uses electron pairs of one event; the muon curve is m_μμ of Z→μμ events and its residual is m_μμ − m_μμ,true.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 10.10445207289959,
+    "CT": 4.737096561799098,
+    "T6": 3.956464531134806,
+    "T8": 4.05760611328799,
+    "T9": 3.901954263720983,
+    "MU": 1.104358698366261
+   },
+   "median_GeV": {
+    "RECO": -11.035505959554975,
+    "CT": -0.5172662508801835,
+    "T6": 0.5971206764982071,
+    "T8": 0.6213579932760851,
+    "T9": 0.5932722196831435,
+    "MU": 0.07205114537832458
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{cellT_big_seed42,trk_T6_feat_big,trk_T8_gate_big,trk_T9_mdn_big}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_pf_pT",
+  "file_zh": "figures/zh/cmp_pf_pT.png",
+  "file_en": "figures/en/cmp_pf_pT.png",
+  "caption_zh": "标准对比图“pf”，变量 p_T：粒子流家族：T9 与粒子流 P1（小网络）、P3（大网络）和两级算法 S1。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 5.92、T9 2.05、P1 2.38、P3 2.12、S1 2.26、缪子 0.62。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'pf' for p_T: the particle-flow family: T9 versus particle flow P1 (small), P3 (large) and the two-stage algorithm S1. Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 5.92, T9 2.05, P1 2.38, P3 2.12, S1 2.26, muons 0.62. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 5.921088682175942,
+    "T9": 2.0460491744646063,
+    "P1": 2.3819440614400165,
+    "P3": 2.11734979635359,
+    "S1": 2.259639073921708,
+    "MU": 0.6181323654626434
+   },
+   "median_GeV": {
+    "RECO": -3.099538830403681,
+    "T9": 0.2749566042157099,
+    "P1": 0.05856863173752913,
+    "P3": 0.22662948494541268,
+    "S1": -0.1159380381548587,
+    "MU": 0.014375173408826214
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{trk_T9_mdn_big,pf_small,pf_big,pf2_full}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_pf_px",
+  "file_zh": "figures/zh/cmp_pf_px.png",
+  "file_en": "figures/en/cmp_pf_px.png",
+  "caption_zh": "标准对比图“pf”，变量 p_x：粒子流家族：T9 与粒子流 P1（小网络）、P3（大网络）和两级算法 S1。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 3.88、T9 1.30、P1 1.50、P3 1.36、S1 1.42、缪子 0.36。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'pf' for p_x: the particle-flow family: T9 versus particle flow P1 (small), P3 (large) and the two-stage algorithm S1. Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 3.88, T9 1.30, P1 1.50, P3 1.36, S1 1.42, muons 0.36. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 3.8804831185150146,
+    "T9": 1.3027654764348817,
+    "P1": 1.496678532184088,
+    "P3": 1.3620139909702385,
+    "S1": 1.419937006003492,
+    "MU": 0.35740174672418573
+   },
+   "median_GeV": {
+    "RECO": 0.0007987104797368971,
+    "T9": 0.002870456634727958,
+    "P1": 0.009634846368040684,
+    "P3": 0.0053942375008197985,
+    "S1": 0.06174174252269182,
+    "MU": -0.0024058279119809622
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{trk_T9_mdn_big,pf_small,pf_big,pf2_full}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_pf_py",
+  "file_zh": "figures/zh/cmp_pf_py.png",
+  "file_en": "figures/en/cmp_pf_py.png",
+  "caption_zh": "标准对比图“pf”，变量 p_y：粒子流家族：T9 与粒子流 P1（小网络）、P3（大网络）和两级算法 S1。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 3.61、T9 1.15、P1 1.32、P3 1.20、S1 1.25、缪子 0.35。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'pf' for p_y: the particle-flow family: T9 versus particle flow P1 (small), P3 (large) and the two-stage algorithm S1. Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 3.61, T9 1.15, P1 1.32, P3 1.20, S1 1.25, muons 0.35. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 3.611645705108641,
+    "T9": 1.1501422896401368,
+    "P1": 1.3190652363450681,
+    "P3": 1.2031815384200826,
+    "S1": 1.2469769073748433,
+    "MU": 0.3509518756025126
+   },
+   "median_GeV": {
+    "RECO": -0.0013234791564942228,
+    "T9": -0.006739562313753833,
+    "P1": -0.004222211212136173,
+    "P3": -0.001207066826666825,
+    "S1": 0.012311730952536237,
+    "MU": 0.0035905663734592252
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{trk_T9_mdn_big,pf_small,pf_big,pf2_full}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_pf_pz",
+  "file_zh": "figures/zh/cmp_pf_pz.png",
+  "file_en": "figures/en/cmp_pf_pz.png",
+  "caption_zh": "标准对比图“pf”，变量 p_z：粒子流家族：T9 与粒子流 P1（小网络）、P3（大网络）和两级算法 S1。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 63.13、T9 21.47、P1 24.24、P3 22.15、S1 23.61、缪子 8.22。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'pf' for p_z: the particle-flow family: T9 versus particle flow P1 (small), P3 (large) and the two-stage algorithm S1. Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 63.13, T9 21.47, P1 24.24, P3 22.15, S1 23.61, muons 8.22. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 63.12704617187502,
+    "T9": 21.46602603891597,
+    "P1": 24.240429867439786,
+    "P3": 22.14830510520551,
+    "S1": 23.607920328272314,
+    "MU": 8.21618834619154
+   },
+   "median_GeV": {
+    "RECO": -28.41057227539062,
+    "T9": 2.2752170903968363,
+    "P1": 0.4515552364068185,
+    "P3": 1.7969339044120716,
+    "S1": -0.9625410479852405,
+    "MU": 0.11280555350461441
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{trk_T9_mdn_big,pf_small,pf_big,pf2_full}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_pf_p",
+  "file_zh": "figures/zh/cmp_pf_p.png",
+  "file_en": "figures/en/cmp_pf_p.png",
+  "caption_zh": "标准对比图“pf”，变量 p：粒子流家族：T9 与粒子流 P1（小网络）、P3（大网络）和两级算法 S1。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 63.45、T9 21.62、P1 24.43、P3 22.30、S1 23.75、缪子 8.24。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'pf' for p: the particle-flow family: T9 versus particle flow P1 (small), P3 (large) and the two-stage algorithm S1. Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 63.45, T9 21.62, P1 24.43, P3 22.30, S1 23.75, muons 8.24. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 63.45318921626233,
+    "T9": 21.615865494275027,
+    "P1": 24.427544074196362,
+    "P3": 22.300145483932965,
+    "S1": 23.752361347346948,
+    "MU": 8.243789561988521
+   },
+   "median_GeV": {
+    "RECO": -28.65746870414148,
+    "T9": 2.305356221838622,
+    "P1": 0.4593122244733081,
+    "P3": 1.8239814594444113,
+    "S1": -0.9761334115181057,
+    "MU": 0.11455653865174042
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{trk_T9_mdn_big,pf_small,pf_big,pf2_full}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_pf_E",
+  "file_zh": "figures/zh/cmp_pf_E.png",
+  "file_en": "figures/en/cmp_pf_E.png",
+  "caption_zh": "标准对比图“pf”，变量 E：粒子流家族：T9 与粒子流 P1（小网络）、P3（大网络）和两级算法 S1。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 63.45、T9 21.62、P1 24.43、P3 22.30、S1 23.75、缪子 8.24。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'pf' for E: the particle-flow family: T9 versus particle flow P1 (small), P3 (large) and the two-stage algorithm S1. Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 63.45, T9 21.62, P1 24.43, P3 22.30, S1 23.75, muons 8.24. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 63.45318921614577,
+    "T9": 21.61586549416299,
+    "P1": 24.427544074066418,
+    "P3": 22.30014548373488,
+    "S1": 23.752361347419793,
+    "MU": 8.243789453994097
+   },
+   "median_GeV": {
+    "RECO": -28.65746870439625,
+    "T9": 2.3053562211451037,
+    "P1": 0.45931222405090466,
+    "P3": 1.8239814588543197,
+    "S1": -0.9761334119767184,
+    "MU": 0.11455652283382278
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{trk_T9_mdn_big,pf_small,pf_big,pf2_full}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_pf_mee",
+  "file_zh": "figures/zh/cmp_pf_mee.png",
+  "file_en": "figures/en/cmp_pf_mee.png",
+  "caption_zh": "标准对比图“pf”，变量 m_ee：粒子流家族：T9 与粒子流 P1（小网络）、P3（大网络）和两级算法 S1。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 10.10、T9 3.90、P1 4.32、P3 3.87、S1 4.09、缪子 1.10。 m_ee 来自同一事件的两个电子；缪子曲线为 Z→μμ 的 m_μμ，右图为 m_μμ − m_μμ,真值。",
+  "caption_en": "Standard comparison 'pf' for m_ee: the particle-flow family: T9 versus particle flow P1 (small), P3 (large) and the two-stage algorithm S1. Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 10.10, T9 3.90, P1 4.32, P3 3.87, S1 4.09, muons 1.10. The m_ee panel uses electron pairs of one event; the muon curve is m_μμ of Z→μμ events and its residual is m_μμ − m_μμ,true.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 10.10445207289959,
+    "T9": 3.901954263720983,
+    "P1": 4.321912289845011,
+    "P3": 3.8655293548230327,
+    "S1": 4.092384235855574,
+    "MU": 1.104358698366261
+   },
+   "median_GeV": {
+    "RECO": -11.035505959554975,
+    "T9": 0.5932722196831435,
+    "P1": -0.06063948734600899,
+    "P3": 0.4931515731385403,
+    "S1": -0.7793855508583079,
+    "MU": 0.07205114537832458
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{trk_T9_mdn_big,pf_small,pf_big,pf2_full}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_best_pT",
+  "file_zh": "figures/zh/cmp_best_pT.png",
+  "file_en": "figures/en/cmp_best_pT.png",
+  "caption_zh": "标准对比图“best”，变量 p_T：最佳算法一览：T9、P5（粒子流输入 + 混合密度输出）与 BERYL v1.0.0（P5-EC，三种子集成加后校准）。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 5.92、CT 2.69、T9 2.05、P5 1.93、P5-EC 1.88、缪子 0.62。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'best' for p_T: the best algorithms: T9, P5 (particle-flow inputs + mixture-density output) and BERYL v1.0.0 (P5-EC, three-seed ensemble + post-calibration). Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 5.92, CT 2.69, T9 2.05, P5 1.93, P5-EC 1.88, muons 0.62. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 5.921088682175942,
+    "CT": 2.6853227410064555,
+    "T9": 2.0460491744646063,
+    "P5": 1.9250463986465292,
+    "P5-EC": 1.8835663945499412,
+    "MU": 0.6181323654626434
+   },
+   "median_GeV": {
+    "RECO": -3.099538830403681,
+    "CT": 0.027702292272486773,
+    "T9": 0.2749566042157099,
+    "P5": 0.24272317353734252,
+    "P5-EC": 0.008327799727503304,
+    "MU": 0.014375173408826214
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{cellT_big_seed42,trk_T9_mdn_big,pf_mdn_reco}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_best_px",
+  "file_zh": "figures/zh/cmp_best_px.png",
+  "file_en": "figures/en/cmp_best_px.png",
+  "caption_zh": "标准对比图“best”，变量 p_x：最佳算法一览：T9、P5（粒子流输入 + 混合密度输出）与 BERYL v1.0.0（P5-EC，三种子集成加后校准）。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 3.88、CT 1.71、T9 1.30、P5 1.23、P5-EC 1.19、缪子 0.36。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'best' for p_x: the best algorithms: T9, P5 (particle-flow inputs + mixture-density output) and BERYL v1.0.0 (P5-EC, three-seed ensemble + post-calibration). Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 3.88, CT 1.71, T9 1.30, P5 1.23, P5-EC 1.19, muons 0.36. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 3.8804831185150146,
+    "CT": 1.712777181135312,
+    "T9": 1.3027654764348817,
+    "P5": 1.2250774612913133,
+    "P5-EC": 1.1930788939738468,
+    "MU": 0.35740174672418573
+   },
+   "median_GeV": {
+    "RECO": 0.0007987104797368971,
+    "CT": 0.05536472004399151,
+    "T9": 0.002870456634727958,
+    "P5": 0.001757246571415294,
+    "P5-EC": -0.0022484987157099096,
+    "MU": -0.0024058279119809622
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{cellT_big_seed42,trk_T9_mdn_big,pf_mdn_reco}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_best_py",
+  "file_zh": "figures/zh/cmp_best_py.png",
+  "file_en": "figures/en/cmp_best_py.png",
+  "caption_zh": "标准对比图“best”，变量 p_y：最佳算法一览：T9、P5（粒子流输入 + 混合密度输出）与 BERYL v1.0.0（P5-EC，三种子集成加后校准）。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 3.61、CT 1.48、T9 1.15、P5 1.08、P5-EC 1.06、缪子 0.35。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'best' for p_y: the best algorithms: T9, P5 (particle-flow inputs + mixture-density output) and BERYL v1.0.0 (P5-EC, three-seed ensemble + post-calibration). Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 3.61, CT 1.48, T9 1.15, P5 1.08, P5-EC 1.06, muons 0.35. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 3.611645705108641,
+    "CT": 1.4847198925695517,
+    "T9": 1.1501422896401368,
+    "P5": 1.083932836730682,
+    "P5-EC": 1.0609262726339068,
+    "MU": 0.3509518756025126
+   },
+   "median_GeV": {
+    "RECO": -0.0013234791564942228,
+    "CT": 0.00962323500710216,
+    "T9": -0.006739562313753833,
+    "P5": 0.008749003515301376,
+    "P5-EC": 0.004724917878242252,
+    "MU": 0.0035905663734592252
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{cellT_big_seed42,trk_T9_mdn_big,pf_mdn_reco}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_best_pz",
+  "file_zh": "figures/zh/cmp_best_pz.png",
+  "file_en": "figures/en/cmp_best_pz.png",
+  "caption_zh": "标准对比图“best”，变量 p_z：最佳算法一览：T9、P5（粒子流输入 + 混合密度输出）与 BERYL v1.0.0（P5-EC，三种子集成加后校准）。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 63.13、CT 27.52、T9 21.47、P5 20.34、P5-EC 19.63、缪子 8.22。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'best' for p_z: the best algorithms: T9, P5 (particle-flow inputs + mixture-density output) and BERYL v1.0.0 (P5-EC, three-seed ensemble + post-calibration). Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 63.13, CT 27.52, T9 21.47, P5 20.34, P5-EC 19.63, muons 8.22. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 63.12704617187502,
+    "CT": 27.515996683013512,
+    "T9": 21.46602603891597,
+    "P5": 20.342417088222845,
+    "P5-EC": 19.62783369294243,
+    "MU": 8.21618834619154
+   },
+   "median_GeV": {
+    "RECO": -28.41057227539062,
+    "CT": 0.24146687359211683,
+    "T9": 2.2752170903968363,
+    "P5": 1.9944481827981235,
+    "P5-EC": 0.07340008609116921,
+    "MU": 0.11280555350461441
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{cellT_big_seed42,trk_T9_mdn_big,pf_mdn_reco}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_best_p",
+  "file_zh": "figures/zh/cmp_best_p.png",
+  "file_en": "figures/en/cmp_best_p.png",
+  "caption_zh": "标准对比图“best”，变量 p：最佳算法一览：T9、P5（粒子流输入 + 混合密度输出）与 BERYL v1.0.0（P5-EC，三种子集成加后校准）。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 63.45、CT 27.76、T9 21.62、P5 20.51、P5-EC 19.75、缪子 8.24。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'best' for p: the best algorithms: T9, P5 (particle-flow inputs + mixture-density output) and BERYL v1.0.0 (P5-EC, three-seed ensemble + post-calibration). Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 63.45, CT 27.76, T9 21.62, P5 20.51, P5-EC 19.75, muons 8.24. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 63.45318921626233,
+    "CT": 27.757496107559632,
+    "T9": 21.615865494275027,
+    "P5": 20.507869477307537,
+    "P5-EC": 19.74877705942211,
+    "MU": 8.243789561988521
+   },
+   "median_GeV": {
+    "RECO": -28.65746870414148,
+    "CT": 0.244139535761974,
+    "T9": 2.305356221838622,
+    "P5": 2.016947194547356,
+    "P5-EC": 0.07468243264858643,
+    "MU": 0.11455653865174042
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{cellT_big_seed42,trk_T9_mdn_big,pf_mdn_reco}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_best_E",
+  "file_zh": "figures/zh/cmp_best_E.png",
+  "file_en": "figures/en/cmp_best_E.png",
+  "caption_zh": "标准对比图“best”，变量 E：最佳算法一览：T9、P5（粒子流输入 + 混合密度输出）与 BERYL v1.0.0（P5-EC，三种子集成加后校准）。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 63.45、CT 27.76、T9 21.62、P5 20.51、P5-EC 19.75、缪子 8.24。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'best' for E: the best algorithms: T9, P5 (particle-flow inputs + mixture-density output) and BERYL v1.0.0 (P5-EC, three-seed ensemble + post-calibration). Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 63.45, CT 27.76, T9 21.62, P5 20.51, P5-EC 19.75, muons 8.24. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 63.45318921614577,
+    "CT": 27.757496107710438,
+    "T9": 21.61586549416299,
+    "P5": 20.507869477484547,
+    "P5-EC": 19.748777059425805,
+    "MU": 8.243789453994097
+   },
+   "median_GeV": {
+    "RECO": -28.65746870439625,
+    "CT": 0.24413953557996138,
+    "T9": 2.3053562211451037,
+    "P5": 2.0169471944363977,
+    "P5-EC": 0.07468243205485692,
+    "MU": 0.11455652283382278
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{cellT_big_seed42,trk_T9_mdn_big,pf_mdn_reco}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_best_mee",
+  "file_zh": "figures/zh/cmp_best_mee.png",
+  "file_en": "figures/en/cmp_best_mee.png",
+  "caption_zh": "标准对比图“best”，变量 m_ee：最佳算法一览：T9、P5（粒子流输入 + 混合密度输出）与 BERYL v1.0.0（P5-EC，三种子集成加后校准）。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 10.10、CT 4.74、T9 3.90、P5 3.59、P5-EC 3.47、缪子 1.10。 m_ee 来自同一事件的两个电子；缪子曲线为 Z→μμ 的 m_μμ，右图为 m_μμ − m_μμ,真值。",
+  "caption_en": "Standard comparison 'best' for m_ee: the best algorithms: T9, P5 (particle-flow inputs + mixture-density output) and BERYL v1.0.0 (P5-EC, three-seed ensemble + post-calibration). Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 10.10, CT 4.74, T9 3.90, P5 3.59, P5-EC 3.47, muons 1.10. The m_ee panel uses electron pairs of one event; the muon curve is m_μμ of Z→μμ events and its residual is m_μμ − m_μμ,true.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 10.10445207289959,
+    "CT": 4.737096561799098,
+    "T9": 3.901954263720983,
+    "P5": 3.585043849916847,
+    "P5-EC": 3.467548234282164,
+    "MU": 1.104358698366261
+   },
+   "median_GeV": {
+    "RECO": -11.035505959554975,
+    "CT": -0.5172662508801835,
+    "T9": 0.5932722196831435,
+    "P5": 0.4715752637974475,
+    "P5-EC": -0.11930636837561082,
+    "MU": 0.07205114537832458
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{cellT_big_seed42,trk_T9_mdn_big,pf_mdn_reco}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_closure_pT",
+  "file_zh": "figures/zh/cmp_closure_pT.png",
+  "file_en": "figures/en/cmp_closure_pT.png",
+  "caption_zh": "标准对比图“closure”，变量 p_T：“了断”实验：给 P5 再加径迹击中 token 和分段拟合量（P6）、给 T9 加同样的东西（T10）、给 P5 加 7×7 ECAL digit（P7a）及经典去饱和输入（P7b）。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 5.92、P5 1.93、P6 1.94、T10 2.03、P7a 2.19、P7b 2.10、缪子 0.62。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'closure' for p_T: the closure tests: P5 plus track-hit tokens and segment refit quantities (P6), the same additions to T9 (T10), P5 plus 7x7 ECAL digits (P7a) and classical desaturation inputs (P7b). Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 5.92, P5 1.93, P6 1.94, T10 2.03, P7a 2.19, P7b 2.10, muons 0.62. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 5.921088682175942,
+    "P5": 1.9250463986465292,
+    "P6": 1.9375714861702917,
+    "T10": 2.0296883807995663,
+    "P7a": 2.192643606633453,
+    "P7b": 2.0956427993670346,
+    "MU": 0.6181323654626434
+   },
+   "median_GeV": {
+    "RECO": -3.099538830403681,
+    "P5": 0.24272317353734252,
+    "P6": 0.16181643900681308,
+    "T10": 0.28362746281904805,
+    "P7a": 0.006504725662892952,
+    "P7b": 0.1952673851592479,
+    "MU": 0.014375173408826214
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{pf_mdn_reco,pf_mdn_hitseg,trk_T10_hits_seg,pf_mdn_win,pf_mdn_desat}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_closure_px",
+  "file_zh": "figures/zh/cmp_closure_px.png",
+  "file_en": "figures/en/cmp_closure_px.png",
+  "caption_zh": "标准对比图“closure”，变量 p_x：“了断”实验：给 P5 再加径迹击中 token 和分段拟合量（P6）、给 T9 加同样的东西（T10）、给 P5 加 7×7 ECAL digit（P7a）及经典去饱和输入（P7b）。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 3.88、P5 1.23、P6 1.21、T10 1.30、P7a 1.38、P7b 1.31、缪子 0.36。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'closure' for p_x: the closure tests: P5 plus track-hit tokens and segment refit quantities (P6), the same additions to T9 (T10), P5 plus 7x7 ECAL digits (P7a) and classical desaturation inputs (P7b). Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 3.88, P5 1.23, P6 1.21, T10 1.30, P7a 1.38, P7b 1.31, muons 0.36. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 3.8804831185150146,
+    "P5": 1.2250774612913133,
+    "P6": 1.2111735965324337,
+    "T10": 1.297178452961905,
+    "P7a": 1.3754946010697138,
+    "P7b": 1.314209627297629,
+    "MU": 0.35740174672418573
+   },
+   "median_GeV": {
+    "RECO": 0.0007987104797368971,
+    "P5": 0.001757246571415294,
+    "P6": -0.007571750239009134,
+    "T10": 0.0018670794207054087,
+    "P7a": 0.014758374498196503,
+    "P7b": -0.007948879195921792,
+    "MU": -0.0024058279119809622
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{pf_mdn_reco,pf_mdn_hitseg,trk_T10_hits_seg,pf_mdn_win,pf_mdn_desat}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_closure_py",
+  "file_zh": "figures/zh/cmp_closure_py.png",
+  "file_en": "figures/en/cmp_closure_py.png",
+  "caption_zh": "标准对比图“closure”，变量 p_y：“了断”实验：给 P5 再加径迹击中 token 和分段拟合量（P6）、给 T9 加同样的东西（T10）、给 P5 加 7×7 ECAL digit（P7a）及经典去饱和输入（P7b）。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 3.61、P5 1.08、P6 1.07、T10 1.15、P7a 1.22、P7b 1.17、缪子 0.35。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'closure' for p_y: the closure tests: P5 plus track-hit tokens and segment refit quantities (P6), the same additions to T9 (T10), P5 plus 7x7 ECAL digits (P7a) and classical desaturation inputs (P7b). Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 3.61, P5 1.08, P6 1.07, T10 1.15, P7a 1.22, P7b 1.17, muons 0.35. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 3.611645705108641,
+    "P5": 1.083932836730682,
+    "P6": 1.0739656816550198,
+    "T10": 1.1529584593271016,
+    "P7a": 1.2187584535242841,
+    "P7b": 1.173107618160527,
+    "MU": 0.3509518756025126
+   },
+   "median_GeV": {
+    "RECO": -0.0013234791564942228,
+    "P5": 0.008749003515301376,
+    "P6": 0.019043580409354943,
+    "T10": 0.003793521595877536,
+    "P7a": -0.005198708882085512,
+    "P7b": 0.002336832108730036,
+    "MU": 0.0035905663734592252
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{pf_mdn_reco,pf_mdn_hitseg,trk_T10_hits_seg,pf_mdn_win,pf_mdn_desat}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_closure_pz",
+  "file_zh": "figures/zh/cmp_closure_pz.png",
+  "file_en": "figures/en/cmp_closure_pz.png",
+  "caption_zh": "标准对比图“closure”，变量 p_z：“了断”实验：给 P5 再加径迹击中 token 和分段拟合量（P6）、给 T9 加同样的东西（T10）、给 P5 加 7×7 ECAL digit（P7a）及经典去饱和输入（P7b）。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 63.13、P5 20.34、P6 20.17、T10 21.51、P7a 22.08、P7b 21.66、缪子 8.22。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'closure' for p_z: the closure tests: P5 plus track-hit tokens and segment refit quantities (P6), the same additions to T9 (T10), P5 plus 7x7 ECAL digits (P7a) and classical desaturation inputs (P7b). Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 63.13, P5 20.34, P6 20.17, T10 21.51, P7a 22.08, P7b 21.66, muons 8.22. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 63.12704617187502,
+    "P5": 20.342417088222845,
+    "P6": 20.166525632292405,
+    "T10": 21.506308002864884,
+    "P7a": 22.076408023631984,
+    "P7b": 21.65581989894055,
+    "MU": 8.21618834619154
+   },
+   "median_GeV": {
+    "RECO": -28.41057227539062,
+    "P5": 1.9944481827981235,
+    "P6": 1.297733142197103,
+    "T10": 2.300759356489067,
+    "P7a": 0.05247924068748944,
+    "P7b": 1.5982659505122,
+    "MU": 0.11280555350461441
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{pf_mdn_reco,pf_mdn_hitseg,trk_T10_hits_seg,pf_mdn_win,pf_mdn_desat}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_closure_p",
+  "file_zh": "figures/zh/cmp_closure_p.png",
+  "file_en": "figures/en/cmp_closure_p.png",
+  "caption_zh": "标准对比图“closure”，变量 p：“了断”实验：给 P5 再加径迹击中 token 和分段拟合量（P6）、给 T9 加同样的东西（T10）、给 P5 加 7×7 ECAL digit（P7a）及经典去饱和输入（P7b）。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 63.45、P5 20.51、P6 20.34、T10 21.65、P7a 22.25、P7b 21.81、缪子 8.24。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'closure' for p: the closure tests: P5 plus track-hit tokens and segment refit quantities (P6), the same additions to T9 (T10), P5 plus 7x7 ECAL digits (P7a) and classical desaturation inputs (P7b). Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 63.45, P5 20.51, P6 20.34, T10 21.65, P7a 22.25, P7b 21.81, muons 8.24. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 63.45318921626233,
+    "P5": 20.507869477307537,
+    "P6": 20.340432700306522,
+    "T10": 21.650613093549197,
+    "P7a": 22.252694162440832,
+    "P7b": 21.81411952348641,
+    "MU": 8.243789561988521
+   },
+   "median_GeV": {
+    "RECO": -28.65746870414148,
+    "P5": 2.016947194547356,
+    "P6": 1.3197990757523712,
+    "T10": 2.3306495773397558,
+    "P7a": 0.05347227228938323,
+    "P7b": 1.6227014580315426,
+    "MU": 0.11455653865174042
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{pf_mdn_reco,pf_mdn_hitseg,trk_T10_hits_seg,pf_mdn_win,pf_mdn_desat}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_closure_E",
+  "file_zh": "figures/zh/cmp_closure_E.png",
+  "file_en": "figures/en/cmp_closure_E.png",
+  "caption_zh": "标准对比图“closure”，变量 E：“了断”实验：给 P5 再加径迹击中 token 和分段拟合量（P6）、给 T9 加同样的东西（T10）、给 P5 加 7×7 ECAL digit（P7a）及经典去饱和输入（P7b）。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 63.45、P5 20.51、P6 20.34、T10 21.65、P7a 22.25、P7b 21.81、缪子 8.24。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'closure' for E: the closure tests: P5 plus track-hit tokens and segment refit quantities (P6), the same additions to T9 (T10), P5 plus 7x7 ECAL digits (P7a) and classical desaturation inputs (P7b). Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 63.45, P5 20.51, P6 20.34, T10 21.65, P7a 22.25, P7b 21.81, muons 8.24. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 63.45318921614577,
+    "P5": 20.507869477484547,
+    "P6": 20.34043270039531,
+    "T10": 21.650613093602942,
+    "P7a": 22.252694162386206,
+    "P7b": 21.814119523769463,
+    "MU": 8.243789453994097
+   },
+   "median_GeV": {
+    "RECO": -28.65746870439625,
+    "P5": 2.0169471944363977,
+    "P6": 1.3197990754625835,
+    "T10": 2.3306495766686908,
+    "P7a": 0.05347227152876144,
+    "P7b": 1.622701457238179,
+    "MU": 0.11455652283382278
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{pf_mdn_reco,pf_mdn_hitseg,trk_T10_hits_seg,pf_mdn_win,pf_mdn_desat}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_closure_mee",
+  "file_zh": "figures/zh/cmp_closure_mee.png",
+  "file_en": "figures/en/cmp_closure_mee.png",
+  "caption_zh": "标准对比图“closure”，变量 m_ee：“了断”实验：给 P5 再加径迹击中 token 和分段拟合量（P6）、给 T9 加同样的东西（T10）、给 P5 加 7×7 ECAL digit（P7a）及经典去饱和输入（P7b）。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 10.10、P5 3.59、P6 3.58、T10 3.83、P7a 4.02、P7b 3.84、缪子 1.10。 m_ee 来自同一事件的两个电子；缪子曲线为 Z→μμ 的 m_μμ，右图为 m_μμ − m_μμ,真值。",
+  "caption_en": "Standard comparison 'closure' for m_ee: the closure tests: P5 plus track-hit tokens and segment refit quantities (P6), the same additions to T9 (T10), P5 plus 7x7 ECAL digits (P7a) and classical desaturation inputs (P7b). Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 10.10, P5 3.59, P6 3.58, T10 3.83, P7a 4.02, P7b 3.84, muons 1.10. The m_ee panel uses electron pairs of one event; the muon curve is m_μμ of Z→μμ events and its residual is m_μμ − m_μμ,true.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 10.10445207289959,
+    "P5": 3.585043849916847,
+    "P6": 3.58232678401401,
+    "T10": 3.8304930730676396,
+    "P7a": 4.01586587955658,
+    "P7b": 3.8428521428857403,
+    "MU": 1.104358698366261
+   },
+   "median_GeV": {
+    "RECO": -11.035505959554975,
+    "P5": 0.4715752637974475,
+    "P6": 0.3200083445423232,
+    "T10": 0.5719361111081014,
+    "P7a": -0.11780158302508426,
+    "P7b": 0.2636953875582293,
+    "MU": 0.07205114537832458
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{pf_mdn_reco,pf_mdn_hitseg,trk_T10_hits_seg,pf_mdn_win,pf_mdn_desat}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_seeds_pT",
+  "file_zh": "figures/zh/cmp_seeds_pT.png",
+  "file_en": "figures/en/cmp_seeds_pT.png",
+  "caption_zh": "标准对比图“seeds”，变量 p_T：P5 的三个种子（42、7、123）、三种子集成 P5-E 以及集成加后校准 P5-EC。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 5.92、P5 1.93、P5-s7 1.99、P5-s123 1.98、P5-E 1.89、P5-EC 1.88、缪子 0.62。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'seeds' for p_T: the three seeds of P5 (42, 7, 123), the three-seed ensemble P5-E and the ensemble with post-calibration P5-EC. Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 5.92, P5 1.93, P5-s7 1.99, P5-s123 1.98, P5-E 1.89, P5-EC 1.88, muons 0.62. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 5.921088682175942,
+    "P5": 1.9250463986465292,
+    "P5-s7": 1.9902799268398237,
+    "P5-s123": 1.9846551834864226,
+    "P5-E": 1.8884833941752284,
+    "P5-EC": 1.8835663945499412,
+    "MU": 0.6181323654626434
+   },
+   "median_GeV": {
+    "RECO": -3.099538830403681,
+    "P5": 0.24272317353734252,
+    "P5-s7": 0.15278689390151357,
+    "P5-s123": 0.19425504834468654,
+    "P5-E": 0.19763689891927072,
+    "P5-EC": 0.008327799727503304,
+    "MU": 0.014375173408826214
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{pf_mdn_reco,pf_mdn_reco_s7,pf_mdn_reco_s123}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_seeds_px",
+  "file_zh": "figures/zh/cmp_seeds_px.png",
+  "file_en": "figures/en/cmp_seeds_px.png",
+  "caption_zh": "标准对比图“seeds”，变量 p_x：P5 的三个种子（42、7、123）、三种子集成 P5-E 以及集成加后校准 P5-EC。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 3.88、P5 1.23、P5-s7 1.24、P5-s123 1.25、P5-E 1.20、P5-EC 1.19、缪子 0.36。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'seeds' for p_x: the three seeds of P5 (42, 7, 123), the three-seed ensemble P5-E and the ensemble with post-calibration P5-EC. Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 3.88, P5 1.23, P5-s7 1.24, P5-s123 1.25, P5-E 1.20, P5-EC 1.19, muons 0.36. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 3.8804831185150146,
+    "P5": 1.2250774612913133,
+    "P5-s7": 1.2449330580511528,
+    "P5-s123": 1.2483327212636723,
+    "P5-E": 1.201163091442936,
+    "P5-EC": 1.1930788939738468,
+    "MU": 0.35740174672418573
+   },
+   "median_GeV": {
+    "RECO": 0.0007987104797368971,
+    "P5": 0.001757246571415294,
+    "P5-s7": -0.004156985938351454,
+    "P5-s123": 0.0033185268678579405,
+    "P5-E": -0.0010963404850024006,
+    "P5-EC": -0.0022484987157099096,
+    "MU": -0.0024058279119809622
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{pf_mdn_reco,pf_mdn_reco_s7,pf_mdn_reco_s123}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_seeds_py",
+  "file_zh": "figures/zh/cmp_seeds_py.png",
+  "file_en": "figures/en/cmp_seeds_py.png",
+  "caption_zh": "标准对比图“seeds”，变量 p_y：P5 的三个种子（42、7、123）、三种子集成 P5-E 以及集成加后校准 P5-EC。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 3.61、P5 1.08、P5-s7 1.11、P5-s123 1.11、P5-E 1.07、P5-EC 1.06、缪子 0.35。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'seeds' for p_y: the three seeds of P5 (42, 7, 123), the three-seed ensemble P5-E and the ensemble with post-calibration P5-EC. Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 3.61, P5 1.08, P5-s7 1.11, P5-s123 1.11, P5-E 1.07, P5-EC 1.06, muons 0.35. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 3.611645705108641,
+    "P5": 1.083932836730682,
+    "P5-s7": 1.1120459890983767,
+    "P5-s123": 1.1066106492516017,
+    "P5-E": 1.069293282129875,
+    "P5-EC": 1.0609262726339068,
+    "MU": 0.3509518756025126
+   },
+   "median_GeV": {
+    "RECO": -0.0013234791564942228,
+    "P5": 0.008749003515301376,
+    "P5-s7": -0.002520591973834474,
+    "P5-s123": 0.005609635889125997,
+    "P5-E": 0.003667793512290185,
+    "P5-EC": 0.004724917878242252,
+    "MU": 0.0035905663734592252
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{pf_mdn_reco,pf_mdn_reco_s7,pf_mdn_reco_s123}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_seeds_pz",
+  "file_zh": "figures/zh/cmp_seeds_pz.png",
+  "file_en": "figures/en/cmp_seeds_pz.png",
+  "caption_zh": "标准对比图“seeds”，变量 p_z：P5 的三个种子（42、7、123）、三种子集成 P5-E 以及集成加后校准 P5-EC。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 63.13、P5 20.34、P5-s7 21.11、P5-s123 20.40、P5-E 19.81、P5-EC 19.63、缪子 8.22。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'seeds' for p_z: the three seeds of P5 (42, 7, 123), the three-seed ensemble P5-E and the ensemble with post-calibration P5-EC. Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 63.13, P5 20.34, P5-s7 21.11, P5-s123 20.40, P5-E 19.81, P5-EC 19.63, muons 8.22. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 63.12704617187502,
+    "P5": 20.342417088222845,
+    "P5-s7": 21.109352669021206,
+    "P5-s123": 20.40283036208423,
+    "P5-E": 19.81157677780969,
+    "P5-EC": 19.62783369294243,
+    "MU": 8.21618834619154
+   },
+   "median_GeV": {
+    "RECO": -28.41057227539062,
+    "P5": 1.9944481827981235,
+    "P5-s7": 1.1816834691801432,
+    "P5-s123": 1.5877912970314014,
+    "P5-E": 1.5957439489374678,
+    "P5-EC": 0.07340008609116921,
+    "MU": 0.11280555350461441
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{pf_mdn_reco,pf_mdn_reco_s7,pf_mdn_reco_s123}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_seeds_p",
+  "file_zh": "figures/zh/cmp_seeds_p.png",
+  "file_en": "figures/en/cmp_seeds_p.png",
+  "caption_zh": "标准对比图“seeds”，变量 p：P5 的三个种子（42、7、123）、三种子集成 P5-E 以及集成加后校准 P5-EC。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 63.45、P5 20.51、P5-s7 21.26、P5-s123 20.55、P5-E 19.96、P5-EC 19.75、缪子 8.24。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'seeds' for p: the three seeds of P5 (42, 7, 123), the three-seed ensemble P5-E and the ensemble with post-calibration P5-EC. Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 63.45, P5 20.51, P5-s7 21.26, P5-s123 20.55, P5-E 19.96, P5-EC 19.75, muons 8.24. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 63.45318921626233,
+    "P5": 20.507869477307537,
+    "P5-s7": 21.263495497431904,
+    "P5-s123": 20.545289277334547,
+    "P5-E": 19.964815100648934,
+    "P5-EC": 19.74877705942211,
+    "MU": 8.243789561988521
+   },
+   "median_GeV": {
+    "RECO": -28.65746870414148,
+    "P5": 2.016947194547356,
+    "P5-s7": 1.2018858235244068,
+    "P5-s123": 1.608657431273116,
+    "P5-E": 1.6171527879358791,
+    "P5-EC": 0.07468243264858643,
+    "MU": 0.11455653865174042
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{pf_mdn_reco,pf_mdn_reco_s7,pf_mdn_reco_s123}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_seeds_E",
+  "file_zh": "figures/zh/cmp_seeds_E.png",
+  "file_en": "figures/en/cmp_seeds_E.png",
+  "caption_zh": "标准对比图“seeds”，变量 E：P5 的三个种子（42、7、123）、三种子集成 P5-E 以及集成加后校准 P5-EC。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 63.45、P5 20.51、P5-s7 21.26、P5-s123 20.55、P5-E 19.96、P5-EC 19.75、缪子 8.24。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。",
+  "caption_en": "Standard comparison 'seeds' for E: the three seeds of P5 (42, 7, 123), the three-seed ensemble P5-E and the ensemble with post-calibration P5-EC. Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 63.45, P5 20.51, P5-s7 21.26, P5-s123 20.55, P5-E 19.96, P5-EC 19.75, muons 8.24. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 63.45318921614577,
+    "P5": 20.507869477484547,
+    "P5-s7": 21.2634954974896,
+    "P5-s123": 20.545289277284013,
+    "P5-E": 19.964815100568018,
+    "P5-EC": 19.748777059425805,
+    "MU": 8.243789453994097
+   },
+   "median_GeV": {
+    "RECO": -28.65746870439625,
+    "P5": 2.0169471944363977,
+    "P5-s7": 1.2018858229869522,
+    "P5-s123": 1.6086574309967432,
+    "P5-E": 1.6171527875027323,
+    "P5-EC": 0.07468243205485692,
+    "MU": 0.11455652283382278
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{pf_mdn_reco,pf_mdn_reco_s7,pf_mdn_reco_s123}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_seeds_mee",
+  "file_zh": "figures/zh/cmp_seeds_mee.png",
+  "file_en": "figures/en/cmp_seeds_mee.png",
+  "caption_zh": "标准对比图“seeds”，变量 m_ee：P5 的三个种子（42、7、123）、三种子集成 P5-E 以及集成加后校准 P5-EC。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 10.10、P5 3.59、P5-s7 3.68、P5-s123 3.67、P5-E 3.47、P5-EC 3.47、缪子 1.10。 m_ee 来自同一事件的两个电子；缪子曲线为 Z→μμ 的 m_μμ，右图为 m_μμ − m_μμ,真值。",
+  "caption_en": "Standard comparison 'seeds' for m_ee: the three seeds of P5 (42, 7, 123), the three-seed ensemble P5-E and the ensemble with post-calibration P5-EC. Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 10.10, P5 3.59, P5-s7 3.68, P5-s123 3.67, P5-E 3.47, P5-EC 3.47, muons 1.10. The m_ee panel uses electron pairs of one event; the muon curve is m_μμ of Z→μμ events and its residual is m_μμ − m_μμ,true.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 10.10445207289959,
+    "P5": 3.585043849916847,
+    "P5-s7": 3.679511823276511,
+    "P5-s123": 3.6664805996914813,
+    "P5-E": 3.472244665260291,
+    "P5-EC": 3.467548234282164,
+    "MU": 1.104358698366261
+   },
+   "median_GeV": {
+    "RECO": -11.035505959554975,
+    "P5": 0.4715752637974475,
+    "P5-s7": 0.15399473129978247,
+    "P5-s123": 0.36737113741620675,
+    "P5-E": 0.3230387348044559,
+    "P5-EC": -0.11930636837561082,
+    "MU": 0.07205114537832458
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{pf_mdn_reco,pf_mdn_reco_s7,pf_mdn_reco_s123}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_control_pT",
+  "file_zh": "figures/zh/cmp_control_pT.png",
+  "file_en": "figures/en/cmp_control_pT.png",
+  "caption_zh": "标准对比图“control”，变量 p_T：对照：P1 与 P1c；P1c 把饱和 cell 换成 MC 真值能量，不是可用算法，只用来衡量饱和造成的损失。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 5.92、P1 2.38、P1c（对照） 1.10、缪子 0.62。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。 P1c 是对照（饱和 cell 用 MC 真值能量），不是可用算法。",
+  "caption_en": "Standard comparison 'control' for p_T: control: P1 versus P1c; P1c uses MC-truth energies in saturated cells, is not a usable algorithm, and only measures the cost of saturation. Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 5.92, P1 2.38, P1c (control) 1.10, muons 0.62. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result. P1c is a control (saturated cells filled with MC-truth energy), not a usable algorithm.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 5.921088682175942,
+    "P1": 2.3819440614400165,
+    "P1c": 1.0975788665678152,
+    "MU": 0.6181323654626434
+   },
+   "median_GeV": {
+    "RECO": -3.099538830403681,
+    "P1": 0.05856863173752913,
+    "P1c": 0.0808781311025939,
+    "MU": 0.014375173408826214
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{pf_small,pf_small_unsat}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_control_px",
+  "file_zh": "figures/zh/cmp_control_px.png",
+  "file_en": "figures/en/cmp_control_px.png",
+  "caption_zh": "标准对比图“control”，变量 p_x：对照：P1 与 P1c；P1c 把饱和 cell 换成 MC 真值能量，不是可用算法，只用来衡量饱和造成的损失。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 3.88、P1 1.50、P1c（对照） 0.71、缪子 0.36。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。 P1c 是对照（饱和 cell 用 MC 真值能量），不是可用算法。",
+  "caption_en": "Standard comparison 'control' for p_x: control: P1 versus P1c; P1c uses MC-truth energies in saturated cells, is not a usable algorithm, and only measures the cost of saturation. Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 3.88, P1 1.50, P1c (control) 0.71, muons 0.36. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result. P1c is a control (saturated cells filled with MC-truth energy), not a usable algorithm.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 3.8804831185150146,
+    "P1": 1.496678532184088,
+    "P1c": 0.7077006396901666,
+    "MU": 0.35740174672418573
+   },
+   "median_GeV": {
+    "RECO": 0.0007987104797368971,
+    "P1": 0.009634846368040684,
+    "P1c": 0.001827979181520334,
+    "MU": -0.0024058279119809622
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{pf_small,pf_small_unsat}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_control_py",
+  "file_zh": "figures/zh/cmp_control_py.png",
+  "file_en": "figures/en/cmp_control_py.png",
+  "caption_zh": "标准对比图“control”，变量 p_y：对照：P1 与 P1c；P1c 把饱和 cell 换成 MC 真值能量，不是可用算法，只用来衡量饱和造成的损失。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 3.61、P1 1.32、P1c（对照） 0.64、缪子 0.35。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。 P1c 是对照（饱和 cell 用 MC 真值能量），不是可用算法。",
+  "caption_en": "Standard comparison 'control' for p_y: control: P1 versus P1c; P1c uses MC-truth energies in saturated cells, is not a usable algorithm, and only measures the cost of saturation. Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 3.61, P1 1.32, P1c (control) 0.64, muons 0.35. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result. P1c is a control (saturated cells filled with MC-truth energy), not a usable algorithm.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 3.611645705108641,
+    "P1": 1.3190652363450681,
+    "P1c": 0.6355007284679983,
+    "MU": 0.3509518756025126
+   },
+   "median_GeV": {
+    "RECO": -0.0013234791564942228,
+    "P1": -0.004222211212136173,
+    "P1c": 0.008197135000296285,
+    "MU": 0.0035905663734592252
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{pf_small,pf_small_unsat}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_control_pz",
+  "file_zh": "figures/zh/cmp_control_pz.png",
+  "file_en": "figures/en/cmp_control_pz.png",
+  "caption_zh": "标准对比图“control”，变量 p_z：对照：P1 与 P1c；P1c 把饱和 cell 换成 MC 真值能量，不是可用算法，只用来衡量饱和造成的损失。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 63.13、P1 24.24、P1c（对照） 11.57、缪子 8.22。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。 P1c 是对照（饱和 cell 用 MC 真值能量），不是可用算法。",
+  "caption_en": "Standard comparison 'control' for p_z: control: P1 versus P1c; P1c uses MC-truth energies in saturated cells, is not a usable algorithm, and only measures the cost of saturation. Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 63.13, P1 24.24, P1c (control) 11.57, muons 8.22. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result. P1c is a control (saturated cells filled with MC-truth energy), not a usable algorithm.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 63.12704617187502,
+    "P1": 24.240429867439786,
+    "P1c": 11.567592851238174,
+    "MU": 8.21618834619154
+   },
+   "median_GeV": {
+    "RECO": -28.41057227539062,
+    "P1": 0.4515552364068185,
+    "P1c": 0.6598186746988404,
+    "MU": 0.11280555350461441
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{pf_small,pf_small_unsat}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_control_p",
+  "file_zh": "figures/zh/cmp_control_p.png",
+  "file_en": "figures/en/cmp_control_p.png",
+  "caption_zh": "标准对比图“control”，变量 p：对照：P1 与 P1c；P1c 把饱和 cell 换成 MC 真值能量，不是可用算法，只用来衡量饱和造成的损失。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 63.45、P1 24.43、P1c（对照） 11.65、缪子 8.24。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。 P1c 是对照（饱和 cell 用 MC 真值能量），不是可用算法。",
+  "caption_en": "Standard comparison 'control' for p: control: P1 versus P1c; P1c uses MC-truth energies in saturated cells, is not a usable algorithm, and only measures the cost of saturation. Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 63.45, P1 24.43, P1c (control) 11.65, muons 8.24. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result. P1c is a control (saturated cells filled with MC-truth energy), not a usable algorithm.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 63.45318921626233,
+    "P1": 24.427544074196362,
+    "P1c": 11.652139607115942,
+    "MU": 8.243789561988521
+   },
+   "median_GeV": {
+    "RECO": -28.65746870414148,
+    "P1": 0.4593122244733081,
+    "P1c": 0.6708754530559986,
+    "MU": 0.11455653865174042
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{pf_small,pf_small_unsat}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_control_E",
+  "file_zh": "figures/zh/cmp_control_E.png",
+  "file_en": "figures/en/cmp_control_E.png",
+  "caption_zh": "标准对比图“control”，变量 E：对照：P1 与 P1c；P1c 把饱和 cell 换成 MC 真值能量，不是可用算法，只用来衡量饱和造成的损失。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 63.45、P1 24.43、P1c（对照） 11.65、缪子 8.24。 缪子曲线是 Z→μμ MC 的默认缪子重建，按电子条目数归一，只作分辨率参考而不是电子结果。 P1c 是对照（饱和 cell 用 MC 真值能量），不是可用算法。",
+  "caption_en": "Standard comparison 'control' for E: control: P1 versus P1c; P1c uses MC-truth energies in saturated cells, is not a usable algorithm, and only measures the cost of saturation. Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 63.45, P1 24.43, P1c (control) 11.65, muons 8.24. The muon curve is the default muon reconstruction (Z→μμ MC), scaled to the electron entry count; it is a resolution reference, not an electron result. P1c is a control (saturated cells filled with MC-truth energy), not a usable algorithm.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 63.45318921614577,
+    "P1": 24.427544074066418,
+    "P1c": 11.652139607524433,
+    "MU": 8.243789453994097
+   },
+   "median_GeV": {
+    "RECO": -28.65746870439625,
+    "P1": 0.45931222405090466,
+    "P1c": 0.6708754522786649,
+    "MU": 0.11455652283382278
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{pf_small,pf_small_unsat}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "cmp_control_mee",
+  "file_zh": "figures/zh/cmp_control_mee.png",
+  "file_en": "figures/en/cmp_control_mee.png",
+  "caption_zh": "标准对比图“control”，变量 m_ee：对照：P1 与 P1c；P1c 把饱和 cell 换成 MC 真值能量，不是可用算法，只用来衡量饱和造成的损失。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差，各曲线 σ68 [GeV]：RECO 10.10、P1 4.32、P1c（对照） 2.11、缪子 1.10。 m_ee 来自同一事件的两个电子；缪子曲线为 Z→μμ 的 m_μμ，右图为 m_μμ − m_μμ,真值。 P1c 是对照（饱和 cell 用 MC 真值能量），不是可用算法。",
+  "caption_en": "Standard comparison 'control' for m_ee: control: P1 versus P1c; P1c uses MC-truth energies in saturated cells, is not a usable algorithm, and only measures the cost of saturation. Left: distributions with MC truth (grey fill); right: residual reco − truth, σ68 [GeV] of the curves: RECO 10.10, P1 4.32, P1c (control) 2.11, muons 1.10. The m_ee panel uses electron pairs of one event; the muon curve is m_μμ of Z→μμ events and its residual is m_μμ − m_μμ,true. P1c is a control (saturated cells filled with MC-truth energy), not a usable algorithm.",
+  "numbers": {
+   "sigma68_GeV": {
+    "RECO": 10.10445207289959,
+    "P1": 4.321912289845011,
+    "P1c": 2.1067582739363537,
+    "MU": 1.104358698366261
+   },
+   "median_GeV": {
+    "RECO": -11.035505959554975,
+    "P1": -0.06063948734600899,
+    "P1c": 0.058160235943674365,
+    "MU": 0.07205114537832458
+   }
+  },
+  "source": "scripts/figs_A.py; data_v4/test.npz, runs_v2/{pf_small,pf_small_unsat}/test_pred.npz; zmumu_mc_cell_tracker_subjob_0000.root via load_mu()"
+ },
+ {
+  "id": "summary_s68_bar",
+  "file_zh": "figures/zh/summary_s68_bar.png",
+  "file_en": "figures/en/summary_s68_bar.png",
+  "caption_zh": "全部算法的响应 σ68，按从好到坏排序，虚线为 Z→μμ 缪子的参考值 0.0144。默认重建 RECO 为 0.1375；可用算法中最好的是 P5-EC（0.0445），其次 P5-E（0.0447）；最好的算法仍是缪子参考的 3.1 倍。斜线填充的 P1c（0.0261，把饱和 cell 换成真值的对照）和 Z1（0.0428，用了 Z 质量约束）不能与其他算法直接比较。",
+  "caption_en": "Response σ68 of all algorithms, sorted from best to worst; the dashed line is the Z→μμ muon reference, 0.0144. The default reconstruction RECO has 0.1375; among usable algorithms the best is P5-EC (0.0445) followed by P5-E (0.0447), still 3.1 times the muon reference. The hatched bars P1c (0.0261, control with MC-truth energies in saturated cells) and Z1 (0.0428, Z-mass constrained) are not comparable with the others.",
+  "numbers": {
+   "RECO": 0.13753471589756694,
+   "CT-S": 0.06888278461869374,
+   "CT": 0.06334863422128695,
+   "T1": 0.05758669844977776,
+   "T2": 0.059961504911420604,
+   "T3": 0.06040899361837376,
+   "T4": 0.06024603675306811,
+   "T5": 0.056971463646993015,
+   "T6": 0.052149253131617,
+   "T7": 0.05754842981480174,
+   "T8": 0.053353593184792436,
+   "T9": 0.04850001892051248,
+   "T10": 0.0480661564385636,
+   "T11": 0.0485692075226013,
+   "T12": 0.049048173490760294,
+   "P1": 0.05659439564094115,
+   "P2": 0.05800369864760818,
+   "P3": 0.05013280710815393,
+   "P1c": 0.026077631599809803,
+   "S1": 0.05284988302357624,
+   "S2": 0.05953774675652512,
+   "S3": 0.07338969376034193,
+   "S4": 0.05838809777654963,
+   "P4": 0.04666015268778745,
+   "P5": 0.04575524782279311,
+   "P5-s7": 0.04679348722383403,
+   "P5-s123": 0.04734084727955146,
+   "P5-E": 0.044727450610479835,
+   "P5-C": 0.04498070028490275,
+   "P5-EC": 0.044504668427669036,
+   "P6": 0.04563543298567413,
+   "P7a": 0.052320018731583484,
+   "P7b": 0.049825657528343725,
+   "Z1": 0.042819134567369244,
+   "MU": 0.01438247378028873
+  },
+  "source": "scripts/figs_A.py; facts_A.json codes.*.metrics"
+ },
+ {
+  "id": "summary_in2_bar",
+  "file_zh": "figures/zh/summary_in2_bar.png",
+  "file_en": "figures/en/summary_in2_bar.png",
+  "caption_zh": "落在真值 ±2% 以内的电子比例（越大越好），按从好到坏排序，虚线为缪子参考 76.8%。RECO 为 25.2%，T9 为 39.5%，P5 为 40.3%，P5-EC 为 41.6%。P1c 与 Z1 用斜线标出，不可直接比较。",
+  "caption_en": "Fraction of electrons within ±2% of the true pT (larger is better), sorted from best to worst; the dashed line is the muon reference, 76.8%. RECO reaches 25.2%, T9 39.5%, P5 40.3% and P5-EC 41.6%. P1c and Z1 are hatched and not directly comparable.",
+  "numbers": {
+   "RECO": 0.2520202127886399,
+   "CT-S": 0.24698833713566876,
+   "CT": 0.2904202469030511,
+   "T1": 0.2997803884778576,
+   "T2": 0.29577194516108396,
+   "T3": 0.32289290207031834,
+   "T4": 0.33647470203193963,
+   "T5": 0.34781774375812885,
+   "T6": 0.326346986204985,
+   "T7": 0.34061107439073796,
+   "T8": 0.37566363190550306,
+   "T9": 0.39468241615317373,
+   "T10": 0.3893093963881367,
+   "T11": 0.39001300611927253,
+   "T12": 0.38973582652821903,
+   "P1": 0.35621841751775013,
+   "P2": 0.34299908317519884,
+   "P3": 0.380098505362359,
+   "P1c": 0.5853606532909746,
+   "S1": 0.3647683418264003,
+   "S2": 0.3331698684463018,
+   "S3": 0.26641223001641756,
+   "S4": 0.3418477217969766,
+   "P4": 0.38892560926206265,
+   "P5": 0.40278458881473744,
+   "P5-s7": 0.3966653163045564,
+   "P5-s123": 0.399927506876186,
+   "P5-E": 0.40822157310078677,
+   "P5-C": 0.4127843755996674,
+   "P5-EC": 0.4156414575382188,
+   "P6": 0.40986332914010365,
+   "P7a": 0.37683631479072943,
+   "P7b": 0.38031172043240014,
+   "Z1": 0.4258544593931899,
+   "MU": 0.7678883071553229
+  },
+  "source": "scripts/figs_A.py; facts_A.json codes.*.metrics"
+ },
+ {
+  "id": "summary_mee_sigma_bar",
+  "file_zh": "figures/zh/summary_mee_sigma_bar.png",
+  "file_en": "figures/en/summary_mee_sigma_bar.png",
+  "caption_zh": "m_ee 双侧 Crystal Ball（DSCB）拟合的 σ [GeV]，按从小到大排序，虚线为缪子 m_μμ 的参考值 2.37 GeV。RECO 为 5.45 GeV，T9 为 3.44 GeV，P5 为 3.46 GeV，P5-EC 为 3.33 GeV。Z1 的 m_ee 被质量约束，P1c 是对照，均用斜线标出且不能比较。",
+  "caption_en": "σ of the double-sided Crystal Ball (DSCB) fit of m_ee in GeV, sorted from smallest to largest; the dashed line is the muon m_μμ reference, 2.37 GeV. RECO has 5.45 GeV, T9 3.44 GeV, P5 3.46 GeV and P5-EC 3.33 GeV. Z1 constrains m_ee and P1c is a control; both are hatched and not comparable.",
+  "numbers": {
+   "RECO": 5.44818236434764,
+   "CT-S": 5.022562896952781,
+   "CT": 4.752665931827449,
+   "T1": 4.3188180217967815,
+   "T2": 4.297168821999457,
+   "T3": 4.036262801223362,
+   "T4": 3.8653647388991486,
+   "T5": 3.973445546196727,
+   "T6": 3.7522823055296817,
+   "T7": 3.955948163177072,
+   "T8": 3.795451630440649,
+   "T9": 3.4381063383245616,
+   "T10": 3.3151076848944867,
+   "T11": 3.392615351331869,
+   "T12": 3.442233846369224,
+   "P1": 3.9422217158345942,
+   "P2": 4.140824878809333,
+   "P3": 3.4827798358279476,
+   "P1c": 2.40461444520121,
+   "S1": 3.649962619512066,
+   "S2": 4.108703331512124,
+   "S3": 5.090626760875509,
+   "S4": 3.8394994946915015,
+   "P4": 3.484027846165695,
+   "P5": 3.4575353540454543,
+   "P5-s7": 3.452145181430583,
+   "P5-s123": 3.3426467946381844,
+   "P5-E": 3.326212904451697,
+   "P5-C": 3.448303859546084,
+   "P5-EC": 3.328698912997315,
+   "P6": 3.4142608912288654,
+   "P7a": 3.679805056909805,
+   "P7b": 3.57854443897806,
+   "Z1": 1.042733046991971,
+   "MU": 2.3720483800678855
+  },
+  "source": "scripts/figs_A.py; facts_A.json codes.*.metrics"
+ },
+ {
+  "id": "summary_params_vs_s68",
+  "file_zh": "figures/zh/summary_params_vs_s68.png",
+  "file_en": "figures/en/summary_params_vs_s68.png",
+  "caption_zh": "各算法的可训练参数数与响应 σ68 的关系（横轴对数，纵轴截在 0.075，RECO 的 0.1375 在图外；P1c 与 Z1 为空心点）。参数数在 29,889（CT-S）到 158,629（S1）之间（P5-E、P5-EC 按三个种子之和计），但 σ68 主要由输入信息与输出方式决定而不是参数数：约 82,636 参数的 T9 为 0.0485，约 96,174 参数的 P5 为 0.0458，参数最多的单模型 S1 为 0.0528。",
+  "caption_en": "Trainable parameters versus response σ68 for all algorithms (log x axis; the y axis stops at 0.075, so RECO at 0.1375 is off scale; P1c and Z1 are open markers). Parameter counts run from 29,889 (CT-S) to 158,629 (S1) (P5-E and P5-EC count the three seeds), but σ68 is set mainly by the input information and the output form rather than by size: T9 with ~82,636 parameters gives 0.0485, P5 with ~96,174 gives 0.0458, and S1, the largest single model, gives 0.0528.",
+  "numbers": {
+   "CT-S": {
+    "n_params": 29889,
+    "s68": 0.06888278461869374
+   },
+   "CT": {
+    "n_params": 80833,
+    "s68": 0.06334863422128695
+   },
+   "T1": {
+    "n_params": 31217,
+    "s68": 0.05758669844977776
+   },
+   "T2": {
+    "n_params": 31217,
+    "s68": 0.059961504911420604
+   },
+   "T3": {
+    "n_params": 31283,
+    "s68": 0.06040899361837376
+   },
+   "T4": {
+    "n_params": 31580,
+    "s68": 0.06024603675306811
+   },
+   "T5": {
+    "n_params": 31283,
+    "s68": 0.056971463646993015
+   },
+   "T6": {
+    "n_params": 82273,
+    "s68": 0.052149253131617
+   },
+   "T7": {
+    "n_params": 31580,
+    "s68": 0.05754842981480174
+   },
+   "T8": {
+    "n_params": 82339,
+    "s68": 0.053353593184792436
+   },
+   "T9": {
+    "n_params": 82636,
+    "s68": 0.04850001892051248
+   },
+   "T10": {
+    "n_params": 86604,
+    "s68": 0.0480661564385636
+   },
+   "T11": {
+    "n_params": 83596,
+    "s68": 0.0485692075226013
+   },
+   "T12": {
+    "n_params": 85772,
+    "s68": 0.049048173490760294
+   },
+   "P1": {
+    "n_params": 34356,
+    "s68": 0.05659439564094115
+   },
+   "P2": {
+    "n_params": 34356,
+    "s68": 0.05800369864760818
+   },
+   "P3": {
+    "n_params": 85924,
+    "s68": 0.05013280710815393
+   },
+   "P1c": {
+    "n_params": 34356,
+    "s68": 0.026077631599809803
+   },
+   "S1": {
+    "n_params": 158629,
+    "s68": 0.05284988302357624
+   },
+   "S2": {
+    "n_params": 89476,
+    "s68": 0.05953774675652512
+   },
+   "S3": {
+    "n_params": 158629,
+    "s68": 0.07338969376034193
+   },
+   "S4": {
+    "n_params": 158629,
+    "s68": 0.05838809777654963
+   },
+   "P4": {
+    "n_params": 96078,
+    "s68": 0.04666015268778745
+   },
+   "P5": {
+    "n_params": 96174,
+    "s68": 0.04575524782279311
+   },
+   "P5-s7": {
+    "n_params": 96238,
+    "s68": 0.04679348722383403
+   },
+   "P5-s123": {
+    "n_params": 96238,
+    "s68": 0.04734084727955146
+   },
+   "P5-E": {
+    "n_params": 288650,
+    "s68": 0.044727450610479835
+   },
+   "P5-C": {
+    "n_params": 96174,
+    "s68": 0.04498070028490275
+   },
+   "P5-EC": {
+    "n_params": 288650,
+    "s68": 0.044504668427669036
+   },
+   "P6": {
+    "n_params": 98030,
+    "s68": 0.04563543298567413
+   },
+   "P7a": {
+    "n_params": 97198,
+    "s68": 0.052320018731583484
+   },
+   "P7b": {
+    "n_params": 97454,
+    "s68": 0.049825657528343725
+   },
+   "Z1": {
+    "n_params": 82636,
+    "s68": 0.042819134567369244
+   }
+  },
+  "source": "scripts/figs_A.py; runs_v2/*/history.json n_params, facts_A.json"
+ },
+ {
+  "id": "summary_debias",
+  "file_zh": "figures/zh/summary_debias.png",
+  "file_en": "figures/en/summary_debias.png",
+  "caption_zh": "去偏分析：把每个电子的响应除以其所在“真实辐射量”分档（< 0.5%, 0.5–3%, 3–10%, 10–20%, 20–40%, > 40%）的响应中位数后再算 σ68，实心部分是去偏后的 σ68，斜线部分是偏差的贡献。RECO 从 0.1375 降到 0.0417，T9 从 0.0485 到 0.0474，P5 从 0.0458 到 0.0443，P5-EC 从 0.0445 到 0.0430；P5 的偏差贡献（0.0015）与 RECO（0.0958）相比见图。真实辐射量取自 P3 测试文件中的真值 E_up_true / p。",
+  "caption_en": "De-biasing analysis: each electron's response is divided by the median response of its true-radiation bin (< 0.5%, 0.5–3%, 3–10%, 10–20%, 20–40%, > 40%) before σ68 is computed; the solid part is the de-biased σ68 and the hatched part is the contribution of the bias. RECO falls from 0.1375 to 0.0417, T9 from 0.0485 to 0.0474, P5 from 0.0458 to 0.0443 and P5-EC from 0.0445 to 0.0430; the bias contributions are 0.0015 for P5 and 0.0958 for RECO. The true radiated fraction is E_up_true / p from the P3 test file.",
+  "numbers": {
+   "RECO": {
+    "s68": 0.1375347077846527,
+    "s68_debiased": 0.041736215353012085,
+    "bias_contribution": 0.09579849243164062
+   },
+   "CT": {
+    "s68": 0.06334863422128695,
+    "s68_debiased": 0.05504140246364109,
+    "bias_contribution": 0.008307231757645861
+   },
+   "T6": {
+    "s68": 0.052149253131617,
+    "s68_debiased": 0.04771064653289503,
+    "bias_contribution": 0.0044386065987219725
+   },
+   "T8": {
+    "s68": 0.053353593184792436,
+    "s68_debiased": 0.05257935871978575,
+    "bias_contribution": 0.0007742344650066846
+   },
+   "T9": {
+    "s68": 0.04850001892051248,
+    "s68_debiased": 0.04737085750670006,
+    "bias_contribution": 0.0011291614138124184
+   },
+   "P3": {
+    "s68": 0.05013280710815393,
+    "s68_debiased": 0.048493655886893916,
+    "bias_contribution": 0.0016391512212600157
+   },
+   "S1": {
+    "s68": 0.05284988302357624,
+    "s68_debiased": 0.04606165290966674,
+    "bias_contribution": 0.006788230113909499
+   },
+   "P4": {
+    "s68": 0.04666015268778745,
+    "s68_debiased": 0.04307835499128565,
+    "bias_contribution": 0.0035817976965017984
+   },
+   "P5": {
+    "s68": 0.04575524782279311,
+    "s68_debiased": 0.0442852178823922,
+    "bias_contribution": 0.0014700299404009076
+   },
+   "P5-EC": {
+    "s68": 0.044504668427669036,
+    "s68_debiased": 0.04299086067660873,
+    "bias_contribution": 0.0015138077510603032
+   }
+  },
+  "source": "scripts/figs_A.py; runs_v2/pf_big/test_pred.npz E_up_true; FB_BINS of t9_explain_page"
+ },
+ {
+  "id": "train_curves_CT",
+  "file_zh": "figures/zh/train_curves_CT.png",
+  "file_en": "figures/en/train_curves_CT.png",
+  "caption_zh": "CT（运行 cellT_big_seed42）的训练与验证损失随 epoch 的变化，共训练 47 个 epoch，最优 epoch 为第 37 个（竖虚线），该处验证损失 0.0067；最后一个 epoch 的训练 / 验证损失为 0.0060 / 0.0068，参数 80,833 个，训练耗时 0.7 小时。损失的定义随训练器而异，绝对值不能跨算法直接比较。",
+  "caption_en": "Training and validation loss of CT (run cellT_big_seed42) versus epoch: 47 epochs were trained and the best epoch is 37 (dotted line) with validation loss 0.0067; at the last epoch the train / validation loss is 0.0060 / 0.0068. The model has 80,833 parameters and trained for 0.7 h. The loss definition differs between trainers, so absolute values are not comparable across algorithms.",
+  "numbers": {
+   "epochs_run": 47,
+   "best_epoch_1based": 37,
+   "val_at_best": 0.006719924043864012,
+   "train_last": 0.005990702472718373,
+   "val_last": 0.006802883464843035,
+   "n_params": 80833,
+   "train_time_s": 2486.135288953781
+  },
+  "source": "scripts/figs_A.py; runs_v2/cellT_big_seed42/history.json"
+ },
+ {
+  "id": "train_curves_T6",
+  "file_zh": "figures/zh/train_curves_T6.png",
+  "file_en": "figures/en/train_curves_T6.png",
+  "caption_zh": "T6（运行 trk_T6_feat_big）的训练与验证损失随 epoch 的变化，共训练 50 个 epoch，最优 epoch 为第 44 个（竖虚线），该处验证损失 0.0046；最后一个 epoch 的训练 / 验证损失为 0.0049 / 0.0046，参数 82,273 个，训练耗时 1.3 小时。损失的定义随训练器而异，绝对值不能跨算法直接比较。",
+  "caption_en": "Training and validation loss of T6 (run trk_T6_feat_big) versus epoch: 50 epochs were trained and the best epoch is 44 (dotted line) with validation loss 0.0046; at the last epoch the train / validation loss is 0.0049 / 0.0046. The model has 82,273 parameters and trained for 1.3 h. The loss definition differs between trainers, so absolute values are not comparable across algorithms.",
+  "numbers": {
+   "epochs_run": 50,
+   "best_epoch_1based": 44,
+   "val_at_best": 0.004563241731375456,
+   "train_last": 0.004877743584528842,
+   "val_last": 0.00459652952849865,
+   "n_params": 82273,
+   "train_time_s": 4526.2933230400085
+  },
+  "source": "scripts/figs_A.py; runs_v2/trk_T6_feat_big/history.json"
+ },
+ {
+  "id": "train_curves_T8",
+  "file_zh": "figures/zh/train_curves_T8.png",
+  "file_en": "figures/en/train_curves_T8.png",
+  "caption_zh": "T8（运行 trk_T8_gate_big）的训练与验证损失随 epoch 的变化，共训练 50 个 epoch，最优 epoch 为第 42 个（竖虚线），该处验证损失 0.4627；最后一个 epoch 的训练 / 验证损失为 0.4804 / 0.4654，参数 82,339 个，训练耗时 0.5 小时。损失的定义随训练器而异，绝对值不能跨算法直接比较。",
+  "caption_en": "Training and validation loss of T8 (run trk_T8_gate_big) versus epoch: 50 epochs were trained and the best epoch is 42 (dotted line) with validation loss 0.4627; at the last epoch the train / validation loss is 0.4804 / 0.4654. The model has 82,339 parameters and trained for 0.5 h. The loss definition differs between trainers, so absolute values are not comparable across algorithms.",
+  "numbers": {
+   "epochs_run": 50,
+   "best_epoch_1based": 42,
+   "val_at_best": 0.46270373463630676,
+   "train_last": 0.4804225000954865,
+   "val_last": 0.465393602848053,
+   "n_params": 82339,
+   "train_time_s": 1958.7172536849976
+  },
+  "source": "scripts/figs_A.py; runs_v2/trk_T8_gate_big/history.json"
+ },
+ {
+  "id": "train_curves_T9",
+  "file_zh": "figures/zh/train_curves_T9.png",
+  "file_en": "figures/en/train_curves_T9.png",
+  "caption_zh": "T9（运行 trk_T9_mdn_big）的训练与验证损失随 epoch 的变化，共训练 50 个 epoch，最优 epoch 为第 42 个（竖虚线），该处验证损失 -1.5808；最后一个 epoch 的训练 / 验证损失为 -1.4729 / -1.5611，参数 82,636 个，训练耗时 0.5 小时。损失的定义随训练器而异，绝对值不能跨算法直接比较。",
+  "caption_en": "Training and validation loss of T9 (run trk_T9_mdn_big) versus epoch: 50 epochs were trained and the best epoch is 42 (dotted line) with validation loss -1.5808; at the last epoch the train / validation loss is -1.4729 / -1.5611. The model has 82,636 parameters and trained for 0.5 h. The loss definition differs between trainers, so absolute values are not comparable across algorithms.",
+  "numbers": {
+   "epochs_run": 50,
+   "best_epoch_1based": 42,
+   "val_at_best": -1.580849289894104,
+   "train_last": -1.472928292293026,
+   "val_last": -1.5611388683319092,
+   "n_params": 82636,
+   "train_time_s": 1963.9856579303741
+  },
+  "source": "scripts/figs_A.py; runs_v2/trk_T9_mdn_big/history.json"
+ },
+ {
+  "id": "train_curves_P3",
+  "file_zh": "figures/zh/train_curves_P3.png",
+  "file_en": "figures/en/train_curves_P3.png",
+  "caption_zh": "P3（运行 pf_big）的训练与验证损失随 epoch 的变化，共训练 50 个 epoch，最优 epoch 为第 45 个（竖虚线），该处验证损失 0.4606；最后一个 epoch 的训练 / 验证损失为 0.4718 / 0.4623，参数 85,924 个，训练耗时 1.0 小时。损失的定义随训练器而异，绝对值不能跨算法直接比较。 右图是选最优 epoch 所依据的指标（动量项验证损失 val_p），其最小值与总验证损失的最小值不一定在同一个 epoch。",
+  "caption_en": "Training and validation loss of P3 (run pf_big) versus epoch: 50 epochs were trained and the best epoch is 45 (dotted line) with validation loss 0.4606; at the last epoch the train / validation loss is 0.4718 / 0.4623. The model has 85,924 parameters and trained for 1.0 h. The loss definition differs between trainers, so absolute values are not comparable across algorithms. The right panel shows the metric on which the best epoch was selected (momentum-term validation loss val_p); its minimum need not coincide with the minimum of the total validation loss.",
+  "numbers": {
+   "epochs_run": 50,
+   "best_epoch_1based": 45,
+   "val_at_best": 0.4606015002971792,
+   "train_last": 0.4717759664535866,
+   "val_last": 0.4622505823322297,
+   "n_params": 85924,
+   "train_time_s": 3544.1352829933167
+  },
+  "source": "scripts/figs_A.py; runs_v2/pf_big/history.json"
+ },
+ {
+  "id": "train_curves_S1",
+  "file_zh": "figures/zh/train_curves_S1.png",
+  "file_en": "figures/en/train_curves_S1.png",
+  "caption_zh": "S1（运行 pf2_full）的训练与验证损失随 epoch 的变化，共训练 50 个 epoch，最优 epoch 为第 31 个（竖虚线），该处验证损失 0.6256；最后一个 epoch 的训练 / 验证损失为 0.5970 / 0.6269，参数 158,629 个，训练耗时 2.0 小时。损失的定义随训练器而异，绝对值不能跨算法直接比较。 右图是选最优 epoch 所依据的指标（最终四动量项验证损失 val_final），其最小值与总验证损失的最小值不一定在同一个 epoch。",
+  "caption_en": "Training and validation loss of S1 (run pf2_full) versus epoch: 50 epochs were trained and the best epoch is 31 (dotted line) with validation loss 0.6256; at the last epoch the train / validation loss is 0.5970 / 0.6269. The model has 158,629 parameters and trained for 2.0 h. The loss definition differs between trainers, so absolute values are not comparable across algorithms. The right panel shows the metric on which the best epoch was selected (final four-momentum validation loss val_final); its minimum need not coincide with the minimum of the total validation loss.",
+  "numbers": {
+   "epochs_run": 50,
+   "best_epoch_1based": 31,
+   "val_at_best": 0.625632752958781,
+   "train_last": 0.5969790322274953,
+   "val_last": 0.6269242861273986,
+   "n_params": 158629,
+   "train_time_s": 7145.46107006073
+  },
+  "source": "scripts/figs_A.py; runs_v2/pf2_full/history.json"
+ },
+ {
+  "id": "train_curves_P4",
+  "file_zh": "figures/zh/train_curves_P4.png",
+  "file_en": "figures/en/train_curves_P4.png",
+  "caption_zh": "P4（运行 pf_mdn_trk）的训练与验证损失随 epoch 的变化，共训练 50 个 epoch，最优 epoch 为第 35 个（竖虚线），该处验证损失 -1.5789；最后一个 epoch 的训练 / 验证损失为 -1.4896 / -1.5589，参数 96,078 个，训练耗时 4.5 小时。损失的定义随训练器而异，绝对值不能跨算法直接比较。 右图是选最优 epoch 所依据的指标（混合密度负对数似然 val_nll），其最小值与总验证损失的最小值不一定在同一个 epoch。",
+  "caption_en": "Training and validation loss of P4 (run pf_mdn_trk) versus epoch: 50 epochs were trained and the best epoch is 35 (dotted line) with validation loss -1.5789; at the last epoch the train / validation loss is -1.4896 / -1.5589. The model has 96,078 parameters and trained for 4.5 h. The loss definition differs between trainers, so absolute values are not comparable across algorithms. The right panel shows the metric on which the best epoch was selected (mixture-density NLL val_nll); its minimum need not coincide with the minimum of the total validation loss.",
+  "numbers": {
+   "epochs_run": 50,
+   "best_epoch_1based": 35,
+   "val_at_best": -1.5788550112499122,
+   "train_last": -1.4896245286694525,
+   "val_last": -1.5589029759865989,
+   "n_params": 96078,
+   "train_time_s": 16031.290424108505
+  },
+  "source": "scripts/figs_A.py; runs_v2/pf_mdn_trk/history.json"
+ },
+ {
+  "id": "train_curves_P5",
+  "file_zh": "figures/zh/train_curves_P5.png",
+  "file_en": "figures/en/train_curves_P5.png",
+  "caption_zh": "P5（运行 pf_mdn_reco）的训练与验证损失随 epoch 的变化，共训练 50 个 epoch，最优 epoch 为第 44 个（竖虚线），该处验证损失 -1.5767；最后一个 epoch 的训练 / 验证损失为 -1.4849 / -1.5610，参数 96,174 个，训练耗时 4.5 小时。损失的定义随训练器而异，绝对值不能跨算法直接比较。 右图是选最优 epoch 所依据的指标（混合密度负对数似然 val_nll），其最小值与总验证损失的最小值不一定在同一个 epoch。",
+  "caption_en": "Training and validation loss of P5 (run pf_mdn_reco) versus epoch: 50 epochs were trained and the best epoch is 44 (dotted line) with validation loss -1.5767; at the last epoch the train / validation loss is -1.4849 / -1.5610. The model has 96,174 parameters and trained for 4.5 h. The loss definition differs between trainers, so absolute values are not comparable across algorithms. The right panel shows the metric on which the best epoch was selected (mixture-density NLL val_nll); its minimum need not coincide with the minimum of the total validation loss.",
+  "numbers": {
+   "epochs_run": 50,
+   "best_epoch_1based": 44,
+   "val_at_best": -1.576715190901822,
+   "train_last": -1.48491052393164,
+   "val_last": -1.560977492652888,
+   "n_params": 96174,
+   "train_time_s": 16111.184736013412
+  },
+  "source": "scripts/figs_A.py; runs_v2/pf_mdn_reco/history.json"
+ },
+ {
+  "id": "train_curves_P6",
+  "file_zh": "figures/zh/train_curves_P6.png",
+  "file_en": "figures/en/train_curves_P6.png",
+  "caption_zh": "P6（运行 pf_mdn_hitseg）的训练与验证损失随 epoch 的变化，共训练 50 个 epoch，最优 epoch 为第 44 个（竖虚线），该处验证损失 -1.5829；最后一个 epoch 的训练 / 验证损失为 -1.4759 / -1.5759，参数 98,030 个，训练耗时 5.0 小时。损失的定义随训练器而异，绝对值不能跨算法直接比较。 右图是选最优 epoch 所依据的指标（混合密度负对数似然 val_nll），其最小值与总验证损失的最小值不一定在同一个 epoch。",
+  "caption_en": "Training and validation loss of P6 (run pf_mdn_hitseg) versus epoch: 50 epochs were trained and the best epoch is 44 (dotted line) with validation loss -1.5829; at the last epoch the train / validation loss is -1.4759 / -1.5759. The model has 98,030 parameters and trained for 5.0 h. The loss definition differs between trainers, so absolute values are not comparable across algorithms. The right panel shows the metric on which the best epoch was selected (mixture-density NLL val_nll); its minimum need not coincide with the minimum of the total validation loss.",
+  "numbers": {
+   "epochs_run": 50,
+   "best_epoch_1based": 44,
+   "val_at_best": -1.5828764348975974,
+   "train_last": -1.4758719942340222,
+   "val_last": -1.5759389366287977,
+   "n_params": 98030,
+   "train_time_s": 18165.95009994507
+  },
+  "source": "scripts/figs_A.py; runs_v2/pf_mdn_hitseg/history.json"
+ },
+ {
+  "id": "train_curves_P7a",
+  "file_zh": "figures/zh/train_curves_P7a.png",
+  "file_en": "figures/en/train_curves_P7a.png",
+  "caption_zh": "P7a（运行 pf_mdn_win）的训练与验证损失随 epoch 的变化，共训练 50 个 epoch，最优 epoch 为第 44 个（竖虚线），该处验证损失 -1.4939；最后一个 epoch 的训练 / 验证损失为 -1.4042 / -1.4930，参数 97,198 个，训练耗时 5.4 小时。损失的定义随训练器而异，绝对值不能跨算法直接比较。 右图是选最优 epoch 所依据的指标（混合密度负对数似然 val_nll），其最小值与总验证损失的最小值不一定在同一个 epoch。",
+  "caption_en": "Training and validation loss of P7a (run pf_mdn_win) versus epoch: 50 epochs were trained and the best epoch is 44 (dotted line) with validation loss -1.4939; at the last epoch the train / validation loss is -1.4042 / -1.4930. The model has 97,198 parameters and trained for 5.4 h. The loss definition differs between trainers, so absolute values are not comparable across algorithms. The right panel shows the metric on which the best epoch was selected (mixture-density NLL val_nll); its minimum need not coincide with the minimum of the total validation loss.",
+  "numbers": {
+   "epochs_run": 50,
+   "best_epoch_1based": 44,
+   "val_at_best": -1.493875558308529,
+   "train_last": -1.4041976586321476,
+   "val_last": -1.4929959427453752,
+   "n_params": 97198,
+   "train_time_s": 19463.18203687668
+  },
+  "source": "scripts/figs_A.py; runs_v2/pf_mdn_win/history.json"
+ },
+ {
+  "id": "train_curves_val_overlay",
+  "file_zh": "figures/zh/train_curves_val_overlay.png",
+  "file_en": "figures/en/train_curves_val_overlay.png",
+  "caption_zh": "T9、P4、P5、P6、P7a、P7b 的验证损失归一到各自最小值（1 + (v − v_min)/|v_min|，对负的负对数似然也适用），圆点为各自的最小值位置。六者的最小值出现在第 35–44 个 epoch，最后一个 epoch 的归一值在 1.001–1.013 之间，即回升很小，没有明显的过拟合发散；各自的 σ68 为 T9 0.0485、P4 0.0467、P5 0.0458、P6 0.0456、P7a 0.0523、P7b 0.0498。",
+  "caption_en": "Validation loss of T9, P4, P5, P6, P7a and P7b, normalised to each run's minimum (1 + (v − v_min)/|v_min|, which also works for the negative NLL); dots mark the minima. The minima occur at epochs 35–44 and the normalised value at the last epoch lies between 1.001 and 1.013, i.e. the rise afterwards is small and there is no strong overfitting divergence; the σ68 values are T9 0.0485, P4 0.0467, P5 0.0458, P6 0.0456, P7a 0.0523, P7b 0.0498.",
+  "numbers": {
+   "T9": {
+    "best_epoch_1based": 42,
+    "argmin_val_epoch_1based": 42,
+    "min_val": -1.580849289894104,
+    "last_over_min": 1.0124682483575111
+   },
+   "P4": {
+    "best_epoch_1based": 35,
+    "argmin_val_epoch_1based": 35,
+    "min_val": -1.5788550112499122,
+    "last_over_min": 1.0126370281762087
+   },
+   "P5": {
+    "best_epoch_1based": 44,
+    "argmin_val_epoch_1based": 44,
+    "min_val": -1.576715190901822,
+    "last_over_min": 1.0099813196065757
+   },
+   "P6": {
+    "best_epoch_1based": 44,
+    "argmin_val_epoch_1based": 44,
+    "min_val": -1.5828764348975974,
+    "last_over_min": 1.0043828425996175
+   },
+   "P7a": {
+    "best_epoch_1based": 44,
+    "argmin_val_epoch_1based": 44,
+    "min_val": -1.493875558308529,
+    "last_over_min": 1.0005888144820776
+   },
+   "P7b": {
+    "best_epoch_1based": 38,
+    "argmin_val_epoch_1based": 38,
+    "min_val": -1.4997304990442677,
+    "last_over_min": 1.0121425826710628
+   }
+  },
+  "source": "scripts/figs_A.py; runs_v2/<run>/history.json (val)"
+ }
+]

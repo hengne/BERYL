@@ -1,0 +1,192 @@
+<section class="chapter" id="ch08" data-title="Two-stage refinement S1–S4">
+<h1>Two-stage refinement: S1–S4</h1>
+
+<p>By the end of <a href="#ch07" class="xref"></a> the research had two working recipes —
+the mixture-density T9 and the particle flow P3 — and a clear diagnosis: the residual error
+lives in the saturated cells. The two-stage algorithm S1 described here was the most
+ambitious attempt to squeeze more out of the same detector information before accepting
+that diagnosis. It adds every input that had been left on the table (cells beyond the ΔR
+cut, neighbouring calorimeter clusters, extra track-fit quantities) and stacks a second
+Transformer stage on top of the particle flow to apply a global correction that the
+per-cell first stage might have missed. The result is one of the most instructive null
+results of the study: the second stage does essentially nothing, the ablations show that
+the new inputs matter very differently — one of them matters a great deal — and the
+de-biased analysis reveals the best intrinsic resolution of any algorithm so far, paired
+with a systematic bias that ruins it. The ablations S2–S4 isolate each piece.</p>
+
+<table class="data" id="tab-ch08-defs"><caption>Algorithm codes used in this chapter.</caption>
+<thead><tr><th>Code</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>RECO</td><td>Default reconstruction (track + BremAdder); no machine learning</td></tr>
+<tr><td>P3</td><td>Particle flow, large network (<a href="#ch07" class="xref"></a>) — the architecture of stage A and the baseline to beat</td></tr>
+<tr><td>T9</td><td>CT + track, mixture-density output (<a href="#ch06" class="xref"></a>) — the σ68 reference</td></tr>
+<tr><td>S1</td><td>Two-stage algorithm: P3-style stage A plus a two-layer stage-B Transformer giving a global correction, p = p<sub>A</sub>·exp(r<sub>B</sub>); 158,629 parameters</td></tr>
+<tr><td>S2</td><td>S1 without stage B (ablation; trained only 30 epochs)</td></tr>
+<tr><td>S3</td><td>S1 with the ΔR &lt; 0.2 cell cut kept (ablation; 30 epochs)</td></tr>
+<tr><td>S4</td><td>S1 without the neighbour-cluster tokens (ablation; 30 epochs)</td></tr>
+<tr><td>P4</td><td>Particle-flow inputs + mixture-density output, track anchor; defined in <a href="#ch09" class="xref"></a>, cited in the interpretation</td></tr>
+<tr><td>P5</td><td>Particle-flow inputs + mixture-density output, reco anchor — the final-algorithm recipe; defined in <a href="#ch09" class="xref"></a></td></tr>
+<tr><td>MU</td><td>Z→μμ muons, default reconstruction; resolution reference</td></tr>
+</tbody></table>
+
+<h2>Motivation: three unused inputs and one unused idea</h2>
+
+<p>Every algorithm up to P3 makes two restrictive input choices inherited from the slide
+reproduction: cells are kept only within ΔR &lt; 0.2 of the electron direction, and the only
+clusters the network sees are the electron's own. Both choices discard physics. The ΔR cut
+trims the tails of the shower, and the loss grows with η — for forward electrons (η &gt; 3.5)
+the cut removes between 0.75% and 2.4% of the deposited energy, which is not negligible at
+the precision level now being pursued. And a photon radiated well before the magnet can land
+far enough from the electron to seed its <em>own</em> cluster instead of merging into the
+electron's: those neighbouring clusters are exactly the BremAdder's prey, and on average
+they carry 3.8% of the pre-magnet photon energy. Finally, the track stores more than the
+momentum — per-station residual statistics and the slopes of the stored states — of which
+P3 uses only the 14 residual summaries.</p>
+
+<p>The architectural idea is complementary. The particle flow builds the momentum bottom-up,
+cell by cell; it has no mechanism to apply a collective, event-level adjustment once all
+per-cell estimates are known — for instance "the photon-energy sum looks internally
+inconsistent with the cluster energies, scale everything down by 2%". A second Transformer
+stage reading the first stage's enriched cell vectors could in principle learn such global
+corrections. S1 tests all four additions — full cells, neighbour clusters, richer globals,
+and the second stage — in one model, and the ablations S2–S4 then un-mix them.</p>
+
+<h2>Architecture</h2>
+
+<h3>Inputs</h3>
+
+<p>S1 uses the full data_v4 feature set, the same set later used by the final algorithm
+(<a href="#ch09" class="xref"></a>). Three token types enter:</p>
+
+<ul>
+<li><strong>Cell tokens</strong> — all cells of the electron cluster with the ΔR cut
+<em>removed</em>, up to 96 cells (the test-sample maximum is 84, so nothing is lost), each
+with 23 features: the 22 of <a href="#ch06" class="xref"></a> plus the distance of the cell
+to the photon road (the B–E line), in cell-size units;</li>
+<li><strong>Neighbour-cluster tokens</strong> — up to 8 other ECAL clusters of the event,
+each with 12 features (energy and transverse energy, energy over track momentum, position
+relative to both impact points, distance to the photon road, size, charged-track
+association, neutrality, seed cell size);</li>
+<li><strong>Globals</strong> — 80 quantities: the 70 of <a href="#ch07" class="xref"></a>
+(56 track and geometry features plus the 14 residual statistics) plus 6 stored-state slope
+changes and 4 neighbour-cluster summaries (how many clusters lie near the photon road, how
+many of them are neutral, and their energy relative to the track momentum).</li>
+</ul>
+
+<h3>Stage A: the particle flow</h3>
+
+<p>Stage A is the P3 particle flow of <a href="#ch07" class="xref"></a> verbatim — the same
+three-layer, d = 64, four-head encoder over the cell tokens with the global branch, the
+per-cell heads t<sub>up</sub> and t<sub>tot</sub>, the compensation δ and the no-photon
+gate — now fed with the enlarged inputs. It produces
+p<sub>A</sub> = p<sub>trk</sub> + p<sub>ref</sub>(Σ t<sub>up</sub> + δ) and is trained with
+the P3 loss: 10×log-cosh on the log momentum, the gate cross-entropy, and the dense
+per-cell truth supervision with λ = 5.</p>
+
+<h3>Stage B: the global corrector</h3>
+
+<p>Stage B is a two-layer Transformer (same width and heads) whose tokens are (i) the
+stage-A cell vectors, each augmented with its two predictions t<sub>up</sub> and
+t<sub>tot</sub>; (ii) the neighbour-cluster tokens; and (iii) one <em>summary token</em>
+built from twelve stage-A outputs: p<sub>trk</sub>/p<sub>ref</sub>, the photon-energy
+estimate, the no-photon probability, the number of photon-like cells, Σt<sub>up</sub>,
+max t<sub>up</sub>, Σt<sub>tot</sub>, δ, log p<sub>A</sub>, the cell and cluster counts,
+and how much the default reconstruction had added. After attention and pooling, stage B
+outputs a single global correction r<sub>B</sub>, and the final momentum is</p>
+<div class="eq" id="eq-ch08-stageb" data-tex="p = p_{A} \cdot \exp \left( r_{B} \right)"></div>
+<p>The output layer of stage B is <strong>initialised to zero</strong>, so at the start of
+training the two-stage model is exactly the stage-A particle flow and any deviation must be
+earned by the data. Both stages are trained end-to-end; in addition to the stage-A losses,
+the final loss acts on the four-momentum components,</p>
+<div class="eq" id="eq-ch08-finalloss" data-tex="\mathcal{L}_{\mathrm{final}} = 10 \sum_{c \in \{p_x, p_y, p_z, E\}} \log \cosh \left( \frac{F \cdot c_{\mathrm{reco}} - c_{\mathrm{true}}}{p_{\mathrm{true}}} \right), \qquad F = \frac{p}{p_{\mathrm{reco}}}"></div>
+<p>which ties the correction directly to the quantities that enter physics analyses. The
+best epoch is chosen on the validation value of this final four-momentum term. Training the
+158,629-parameter model takes 2.0 h.</p>
+
+<figure id="fig-train_curves_S1"><img src="figures/en/train_curves_S1.png" alt="Training curves of S1"><figcaption>Training of S1 (run pf2_full): 50 epochs, best epoch 31 (dotted), validation loss 0.6256, 158,629 parameters, 2.0 h. The right panel shows the selection metric — the final four-momentum validation term (val_final) — whose minimum need not coincide with the minimum of the total loss. Note that the epoch that is best for the final four-momentum (31) is not the best for the stage-A momentum term, one of the small handicaps of this configuration.</figcaption></figure>
+
+<h2>Results</h2>
+
+<table class="data" id="tab-ch08-results"><caption>Test-set results of the two-stage family. S2, S3 and S4 were trained for only 30 epochs against 50 for S1 and P3 (with the cosine schedule compressed accordingly), so their numbers carry a training-length handicap discussed in the text.</caption>
+<thead><tr><th>Code</th><th>Change relative to S1</th><th>Epochs</th><th>Params</th><th>R median</th><th>R σ68</th><th>±2%</th><th>No-brem σ68</th><th>m<sub>ee</sub> DSCB σ [GeV]</th></tr></thead>
+<tbody>
+<tr><td>S1</td><td>—</td><td>50</td><td>158,629</td><td>0.997</td><td>0.0528</td><td>36.5%</td><td>0.0265</td><td>3.65</td></tr>
+<tr><td>S2</td><td>no stage B</td><td>30</td><td>89,476</td><td>1.000</td><td>0.0595</td><td>33.3%</td><td>0.0300</td><td>4.11</td></tr>
+<tr><td>S3</td><td>ΔR &lt; 0.2 cell cut kept</td><td>30</td><td>158,629</td><td>1.001</td><td>0.0734</td><td>26.6%</td><td>0.0359</td><td>5.09</td></tr>
+<tr><td>S4</td><td>no neighbour clusters</td><td>30</td><td>158,629</td><td>1.001</td><td>0.0584</td><td>34.2%</td><td>0.0310</td><td>3.84</td></tr>
+<tr><td>P3 (reference)</td><td colspan="2">particle flow of <a href="#ch07" class="xref"></a></td><td>85,924</td><td>1.006</td><td>0.0501</td><td>38.0%</td><td>0.0309</td><td>3.48</td></tr>
+<tr><td>T9 (reference)</td><td colspan="2">mixture density of <a href="#ch06" class="xref"></a></td><td>82,636</td><td>1.007</td><td>0.0485</td><td>39.5%</td><td>0.0246</td><td>3.44</td></tr>
+<tr><td>MU (reference)</td><td colspan="2">—</td><td>—</td><td>1.000</td><td>0.0144</td><td>76.8%</td><td>—</td><td>2.37</td></tr>
+</tbody></table>
+
+<p>The headline is sobering: S1 reaches σ68 0.0528 — <em>worse</em> than the P3 particle
+flow it is built on (0.0501) and than T9 (0.0485), despite having the richest inputs and
+nearly twice the parameters. Its only clear win is on the no-brem third of the sample,
+where σ68 improves from 0.031 (P3) to 0.026. The stage-B correction itself is essentially
+inert: reading out p<sub>A</sub> from the same network gives 0.0527, the full two-stage
+read-out 0.0528, and the correction factor exp(r<sub>B</sub>) has median 0.993 and a σ68
+of only 0.011 — stage B learned a percent-level nudge, nothing more.</p>
+
+<p>The ablations must be read with their caveat: S2–S4 trained only 30 epochs with the
+cosine schedule compressed to 30 epochs, against 50 for S1, so part of every difference is
+training length rather than configuration. The clean comparison is the validation loss at
+the <em>same</em> epoch, which removes the scheduling effect:</p>
+
+<table class="data" id="tab-ch08-fair"><caption>Fair ablation comparison: validation losses of each ablation and of the full S1 at the same epoch (30). The stage-A momentum term and the final four-momentum term are shown separately.</caption>
+<thead><tr><th>Configuration</th><th>Stage-A momentum term, ablation</th><th>Same-epoch S1</th><th>Final four-momentum term, ablation</th><th>Same-epoch S1</th></tr></thead>
+<tbody>
+<tr><td>S2: no stage B</td><td>0.00555</td><td>0.00490</td><td>0.01482</td><td>0.01428</td></tr>
+<tr><td>S3: ΔR cut kept</td><td>0.00660</td><td>0.00490</td><td>0.01651</td><td>0.01428</td></tr>
+<tr><td>S4: no neighbour clusters</td><td>0.00519</td><td>0.00490</td><td>0.01438</td><td>0.01428</td></tr>
+</tbody></table>
+
+<p>Two hierarchy statements survive the fair comparison. First, removing the ΔR cut is by
+far the most valuable of the new inputs: S3 (cut kept) is the worst model of the whole
+family by a wide margin — σ68 0.0734 against 0.0528, mass width 5.09 against 3.65 GeV —
+and it is also the farthest from S1 in same-epoch validation loss. Dropping the shower
+tails is the single biggest input mistake of the earlier pipelines, most harmful for the
+forward electrons where the cut bites hardest. Second, the neighbour clusters are real but
+small: removing them (S4) degrades σ68 to 0.0584 and the same-epoch losses slightly, in
+line with their carrying only 3.8% of the photon energy on average. Stage B sits in
+between — removing it (S2) costs more than removing the clusters, but far less than
+removing the cells.</p>
+
+<h2>Interpretation: why stage B does nothing</h2>
+
+<p>The null result of stage B is itself informative, and three effects conspire to produce
+it. First, the information budget is already spent: stage A sees the same cells and the
+same globals, and its per-cell truth supervision forces the cell vectors to encode exactly
+the quantities (photon energy, de-saturated energy) that a second stage would need. Two
+extra attention layers over the same information find nothing new to extract — the
+correction they learn, median 0.993, is smaller than the run-to-run seed spread observed
+elsewhere in this study. Second, there is nothing to gain on the direction: the track
+direction error maps to 10–20 MeV on p<sub>x</sub> and p<sub>y</sub>, about 1/200 of the
+momentum error, so a global four-momentum correction can only ever re-scale the momentum —
+precisely what stage A already does well. Third, the final loss has a selection side
+effect: written on four-momentum components, it is more sensitive to the tails than the
+plain momentum term, and the epoch it selects (31) is not the epoch where the stage-A
+momentum term is best — part of why S1 lands slightly behind P3 on the headline metric.</p>
+
+<p>The de-biased analysis of <a href="#ch06" class="xref"></a> adds the sharpest twist.
+Dividing each electron's response by its true-radiation bin median, S1 has the <em>best
+intrinsic resolution of any algorithm</em> up to this point — de-biased σ68 = 0.0461,
+better than T9's 0.0474 and P3's 0.0485. But its response median slides steadily with the
+true radiated fraction, falling to 0.892 in the &gt;40% bin, and the resulting bias
+contribution (0.0068) is the largest of all learned models: stage B's small multiplicative
+nudge systematically pulls the high-radiation electrons down, and the bin-to-bin spread of
+the medians inflates the overall σ68 back above P3's. S1 is therefore the perfect
+counter-example to "more capacity and more machinery is always better": it wins the
+resolution the metrics do not see and loses the bias war they do. The fix — keep the rich
+inputs and the per-cell structure, but replace the single-number correction with a
+mixture-density output that can hold the high-radiation hypothesis honestly — is exactly
+the combination of <a href="#ch06" class="xref"></a> and <a href="#ch07" class="xref"></a>
+that <a href="#ch09" class="xref"></a> implements as P4/P5.</p>
+
+<div class="lessons"><h3>Lessons</h3><ul>
+<li>The two-stage architecture trains cleanly (zero-initialised stage B, end-to-end four-momentum loss) but stage B is inert: p<sub>A</sub> alone gives σ68 0.0527, the full read-out 0.0528, and the learned correction has median 0.993 — the first stage had already exhausted the information.</li>
+<li>Richer inputs do not guarantee a better headline number: S1 (0.0528) is worse than P3 (0.0501) despite more inputs and twice the parameters; its only gain is on no-brem electrons (σ68 0.026 vs 0.031).</li>
+<li>The ablation hierarchy (read with the 30-epoch caveat, confirmed by same-epoch validation losses): keeping the ΔR cut is the single biggest input mistake (S3 = 0.0734, worst of the family); neighbour clusters are worth a little (S4 = 0.0584); stage B a little more (S2 = 0.0595).</li>
+<li>S1 has the best intrinsic (de-biased) resolution of the study so far, 0.0461 — but a systematic underestimate at large radiation (&gt;40% bin median 0.892, bias contribution 0.0068) destroys it. Rankings must look at bias and resolution separately.</li>
+<li>The lesson points directly to the final algorithm: keep S1's inputs and per-cell structure, replace the point correction with a distribution output (<a href="#ch09" class="xref"></a>).</li>
+</ul></div>
+</section>

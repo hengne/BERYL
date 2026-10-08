@@ -1,0 +1,248 @@
+<section class="chapter" id="ch17" data-title="用户指南与分析教程">
+<h1>用户指南与分析教程</h1>
+
+<table class="data" id="tab-defs"><caption>本章使用的算法代号。</caption>
+<thead><tr><th>代号</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td>P5-EC</td><td>BERYL v1.0.0 交付的方案：粒子流混合密度模型的三种子集成加按宽度分箱的后校准。测试集 σ68 = 0.0445。</td></tr>
+<tr><td>P5</td><td>同一模型，单种子 42（无集成、无校准）。测试集 σ68 = 0.0458；下文引用的辐射比例筛选研究用的就是它。</td></tr>
+<tr><td>RECO</td><td>ntuple 中的默认重建。测试集 σ68 = 0.1375。</td></tr>
+<tr><td>MU</td><td>Z → μμ 分辨率参照：Z 衰变缪子的默认重建，σ68 = 0.0144，m<sub>μμ</sub> DSCB σ = 2.37 GeV。</td></tr>
+</tbody>
+</table>
+
+<p>本章是 BERYL 的实用指南：<code>beryl-correct</code> 的每个选项及何时使用，如何在 ROOT C++、PyROOT、RDataFrame 和 uproot 中读取输出，面向自定义流程的 Python API，以及标准分析做法——不变质量、逐电子不确定度、低辐射筛选、状态位卫生、批处理与可复现性。安装与最小示例见 <a href="#ch16" class="xref"></a>；简明参考见 <a href="#ch18" class="xref"></a>。</p>
+
+<h2><code>beryl-correct</code> 详解</h2>
+
+<pre class="code"><code>beryl-correct INPUT.root OUTPUT.root [--tree zee/DecayTree] [--particles ep em]
+              [--mode friend|merge] [--model PATH] [--backend auto|onnx|torch] [--chunk 5000]</code></pre>
+
+<p>两个位置参数是输入 ntuple 与输出文件。各选项：</p>
+
+<table class="data" id="tab-options"><caption><code>beryl-correct</code> 的选项及何时改动。</caption>
+<thead><tr><th>选项</th><th>默认值</th><th>何时改动</th></tr></thead>
+<tbody>
+<tr><td><code>--tree</code></td><td><code>zee/DecayTree</code></td><td>树位于别的路径时（最后一个 <code>/</code> 之前部分是文件内目录，会在 friend 文件中重建）。friend 机制要求两棵树同名且条目顺序一致，命令会保证这一点。</td></tr>
+<tr><td><code>--particles</code></td><td><code>ep em</code></td><td>电子候选的分支前缀，不含结尾下划线。只修正一条腿就传单个前缀（<code>--particles ep</code>），工作量减半。电荷符号由前缀决定（<code>ep</code> → +1，其余 → −1），因此负电候选的非标准前缀也能用。</td></tr>
+<tr><td><code>--mode</code></td><td><code>friend</code></td><td><code>friend</code> 只把新分支写入新文件（快、不动输入、只需 uproot）；<code>merge</code> 经 PyROOT 写出含全部原始分支加新分支的单文件（单文件，但要重写一切且需 ROOT ≥ 6.26）。见下一节。</td></tr>
+<tr><td><code>--model</code></td><td><code>$BERYL_MODEL_PATH</code> 或随包模型包</td><td>指向某个模型包目录以锁定或升级模型，例如生产中的 CVMFS 数据包。加载时会校验模型包清单。</td></tr>
+<tr><td><code>--backend</code></td><td><code>auto</code></td><td><code>auto</code> = onnxruntime 可导入则用之，否则 torch。生产求确定性可强制 <code>onnx</code>，交叉核对用 <code>torch</code>；两者 log 尺度一致到 &lt; 10<sup>−5</sup>。</td></tr>
+<tr><td><code>--chunk</code></td><td><code>5000</code></td><td>每块读取并处理的条目数。磁盘快时调大（如 50 000）以减少读取次数；内存紧张的节点上调小。物理输出与分块无关。</td></tr>
+</tbody>
+</table>
+
+<p>完成后命令打印一份 JSON 摘要——处理条目数、逐粒子状态位计数、输出路径、耗时秒数和版本字符串——值得收进作业日志，因为求助时首先要引用的就是它：</p>
+
+<pre class="code"><code>{
+  "n_entries": &lt;处理的条目数&gt;,
+  "status_counts": {"ep": {"ok": …, "missing_input": …, "out_of_domain": …, "truncated": …},
+                    "em": {"ok": …, "missing_input": …, "out_of_domain": …, "truncated": …}},
+  "output": "output_beryl.root",
+  "elapsed_s": &lt;秒&gt;,
+  "version": "BERYL-1.0.0 spec 1.0 d332edbe7dd0",
+  "mode": "friend"
+}</code></pre>
+
+<p>（全测试样本上预期的状态计数见 <a href="#ch16" class="xref"></a> 的表格。）</p>
+
+<h2>friend 树与 merge 模式</h2>
+
+<p>ROOT 不重写文件就无法给已有树加分支，因此“给我的 ntuple 加分支”永远是两种操作之一（<a href="#tab-modes" class="xref"></a>）。</p>
+
+<table class="data" id="tab-modes"><caption><code>beryl-correct</code> 的两种输出模式。</caption>
+<thead><tr><th>模式</th><th>机制</th><th>优点</th><th>缺点</th></tr></thead>
+<tbody>
+<tr><td><code>friend</code>（默认）</td><td>新文件含同名树，条目数与顺序相同，只含新分支；用 uproot 写出。分析时用 <code>TTree::AddFriend</code> 与原树连接。</td><td>不动输入；快；无需 PyROOT；friend 文件很小（每粒子 12 个分支加版本字符串）。</td><td>两个文件要配对管理。</td></tr>
+<tr><td><code>merge</code></td><td>先把 friend 树写到临时文件，再由 PyROOT 子进程（<code>beryl._merge_root</code>）做 <code>AddFriend</code> + RDataFrame <code>Snapshot</code>，把全部原始列加新列写入单文件。</td><td>单文件；下游零改动。</td><td>所有分支都被重写——完整 Z → ee 样本单文件约 56 GB 量级，合并步骤慢且存储翻倍；需 ROOT ≥ 6.26。</td></tr>
+</tbody>
+</table>
+
+<div class="warn"><p>merge 模式重写输入的<em>每一个</em>分支，而不只是新分支。对全样本这是每文件 56 GB 量级的拷贝——请放在批处理系统的暂存空间上跑，不要在登录节点上交互运行。合并刻意放在子进程里执行：ROOT 永不与 torch/onnxruntime 同进程，避免库符号冲突。</p></div>
+
+<p>friend 匹配是<em>按位置</em>的：friend 树的第 i 行属于主树的第 i 行。<code>beryl-correct</code> 通过从不丢弃、从不重排行来保证这一点（缺输入的行得到 Scale = 1，而不是被删掉）。在 friend 之前绝不要对任一文件做 skim、排序或合并。</p>
+
+<h2>读取输出</h2>
+
+<h3>ROOT C++</h3>
+<pre class="code"><code>// root -l
+TFile f("input.root");
+auto t = (TTree*) f.Get("zee/DecayTree");
+t-&gt;AddFriend("zee/DecayTree", "output_beryl.root");   // 树名，friend 文件
+
+t-&gt;Draw("ep_BERYL_PT - ep_PT");                        // 修正量本身 [MeV]
+t-&gt;Draw("ep_BERYL_Scale", "ep_BERYL_Status == 0");     // 比例因子，仅正常行
+// 由修正后四动量求不变质量 [GeV]：
+t-&gt;Draw("sqrt(pow(ep_BERYL_PE+em_BERYL_PE,2)-pow(ep_BERYL_PX+em_BERYL_PX,2)"
+        "-pow(ep_BERYL_PY+em_BERYL_PY,2)-pow(ep_BERYL_PZ+em_BERYL_PZ,2))/1000 &gt;&gt; h(80,60,120)");</code></pre>
+
+<h3>PyROOT</h3>
+<pre class="code"><code>import ROOT
+f = ROOT.TFile.Open("input.root")
+t = f.Get("zee/DecayTree")
+t.AddFriend("zee/DecayTree", "output_beryl.root")
+h = ROOT.TH1D("h", ";m_{ee} [GeV];entries", 80, 60, 120)
+t.Draw("sqrt((ep_BERYL_PE+em_BERYL_PE)**2-(ep_BERYL_PX+em_BERYL_PX)**2"
+       "-(ep_BERYL_PY+em_BERYL_PY)**2-(ep_BERYL_PZ+em_BERYL_PZ)**2)/1000&gt;&gt;h",
+       "ep_BERYL_Status==0 &amp;&amp; em_BERYL_Status==0")
+h.Draw()</code></pre>
+
+<h3>RDataFrame</h3>
+<pre class="code"><code>import ROOT
+f = ROOT.TFile.Open("input.root")
+t = f.Get("zee/DecayTree")
+t.AddFriend("zee/DecayTree", "output_beryl.root")     # friend 对 RDataFrame 可见
+df = ROOT.RDataFrame(t)
+d2 = (df.Filter("ep_BERYL_Status == 0 &amp;&amp; em_BERYL_Status == 0")
+        .Define("px", "ep_BERYL_PX + em_BERYL_PX").Define("py", "ep_BERYL_PY + em_BERYL_PY")
+        .Define("pz", "ep_BERYL_PZ + em_BERYL_PZ").Define("e",  "ep_BERYL_PE + em_BERYL_PE")
+        .Define("mee", "sqrt(e*e - px*px - py*py - pz*pz) / 1000."))
+h = d2.Histo1D(("h", ";m_{ee} [GeV];entries", 80, 60, 120), "mee")
+print("entries:", h.GetEntries())</code></pre>
+
+<h3>uproot（完全不依赖 ROOT）</h3>
+<pre class="code"><code>import uproot, numpy as np
+base = uproot.open("input.root")["zee/DecayTree"]
+ber  = uproot.open("output_beryl.root")["zee/DecayTree"]
+assert base.num_entries == ber.num_entries            # 按位置的 friend 关系
+a = base.arrays(["ep_PT", "em_PT"], library="np")
+b = ber.arrays(["ep_BERYL_PT", "em_BERYL_PT", "ep_BERYL_Status", "BERYL_Version"], library="np")
+print(b["BERYL_Version"][0])                          # 'BERYL-1.0.0 spec 1.0 d332edbe7dd0'
+ok = b["ep_BERYL_Status"] == 0
+print("mean pT shift: %.1f MeV" % np.mean(b["ep_BERYL_PT"][ok] - a["ep_PT"][ok]))</code></pre>
+
+<p>四段代码依赖的是同样两条保证：条目数相同、顺序相同。在 uproot 里，“friend 关系”就是并排读两棵树。</p>
+
+<h2>Python API</h2>
+
+<p>超出整文件修正的任何需求——自定义筛选、加重研究、把特征喂给别处——请直接使用包。入口是 <code>Corrector</code>；特征由 <code>compute_features</code> 在 uproot 分块上计算：</p>
+
+<pre class="code"><code>import uproot
+from beryl.corrector import Corrector
+from beryl.features import compute_features, REQUIRED_PARTICLE_BRANCHES, REQUIRED_EVENT_BRANCHES
+
+corr = Corrector.from_bundle()          # $BERYL_MODEL_PATH 或随包模型包；后端 auto
+tree = uproot.open("input.root")["zee/DecayTree"]
+branches = list(REQUIRED_EVENT_BRANCHES) + [f"ep_{b}" for b in REQUIRED_PARTICLE_BRANCHES]
+for ev in tree.iterate(branches, step_size=5000, library="np"):
+    fb = compute_features(ev, "ep")     # FeatureBatch：cells、mask、clus、kmask、glob、status、
+                                        # p_reco、p_trk、pt_trk
+    out = corr.correct(fb)              # numpy 数组字典，每行一个条目
+    # …… 你的分析代码 ……</code></pre>
+
+<p><code>correct()</code> 返回的字典含键 <code>PX PY PZ PE PT P</code>（修正后四动量与便利量，MeV，float64），外加 <code>scale</code>、<code>log_scale</code>、<code>sigma</code>、<code>q16</code>、<code>q84</code>、<code>brem_frac</code>、<code>status</code>。<code>predict()</code> 返回相同内容但不含四动量。带缺输入位的行 <code>scale = 1</code>，<code>sigma/q16/q84/brem_frac</code> 为 NaN——在向量化代码中保留它们是安全的。</p>
+
+<p>如果你已有别处来的特征数组（例如研究 npz 文件），手工构造 <code>FeatureBatch</code> 即可——它只是个普通 dataclass：</p>
+
+<pre class="code"><code>import numpy as np
+from beryl.features import FeatureBatch
+d = np.load("data_v4/test.npz")
+n = len(d["target"])
+fb = FeatureBatch(cells=d["cell_feats"], mask=d["cell_mask"], clus=d["clus_feats"],
+                  kmask=d["clus_mask"], glob=d["glob_feats"], status=np.zeros(n, np.int32),
+                  p_reco=np.ones((n, 4)), p_trk=np.ones(n), pt_trk=np.ones(n))
+ls = corr.predict(fb)["log_scale"]      # 这正是 beryl-validate 所做的事</code></pre>
+
+<p>注意该写法的约定：只要 log 尺度时，参考动量可以填 1——此时 <code>scale</code> 和四动量输出没有意义，但 <code>log_scale</code> 与 <code>sigma</code> 正是研究中的量。<code>beryl.validate.validate_bundle</code> 封装的正是这个循环。</p>
+
+<h2>用修正后电子计算 m<sub>ee</sub></h2>
+
+<p>修正后四矢量完整（含能量），不变质量无需特殊处理。向量化 numpy 做法，适用于 uproot 分块或整个数组：</p>
+
+<pre class="code"><code>import numpy as np
+
+def mee(b, ok_mask=None):
+    px = b["ep_BERYL_PX"] + b["em_BERYL_PX"]; py = b["ep_BERYL_PY"] + b["em_BERYL_PY"]
+    pz = b["ep_BERYL_PZ"] + b["em_BERYL_PZ"]; e  = b["ep_BERYL_PE"] + b["em_BERYL_PE"]
+    m2 = e**2 - px**2 - py**2 - pz**2
+    m = np.sqrt(np.maximum(m2, 0.0)) / 1000.0        # GeV
+    return m if ok_mask is None else m[ok_mask]
+
+m = mee(b, (b["ep_BERYL_Status"] == 0) &amp; (b["em_BERYL_Status"] == 0))</code></pre>
+
+<p>在测试集（18 600 对）上，该分布的 σ68 = 4.58 GeV，DSCB 宽度 3.33 GeV、峰位 90.34 GeV；作为对比，默认重建为 10.53 GeV（σ68），Z → μμ 参照（MU）为 3.55 GeV——完整数字见 <a href="#ch20" class="xref"></a>。关于舍入：四动量全程 float64，因此 m<sub>ee</sub> 的精度受限于修正本身而非算术。</p>
+
+<h2>使用 Sigma：逐电子不确定度与质量分类</h2>
+
+<p><code>Sigma</code> 是混合分布在 log 空间的预测 16–84 % 半宽——一个被证明能跟踪真实误差的逐电子分辨率估计（<a href="#ch10" class="xref"></a>）。它在分析中最简单的用途是给电子排序并保留测量最好的一部分。<a href="#tab-keepbest" class="xref"></a> 给出只保留预测宽度（Sigma）最小的一部分电子时的测试集 σ68。</p>
+
+<table class="data" id="tab-keepbest"><caption>只保留预测宽度（Sigma）最小的部分电子时的响应 σ68。P5 为单种子模型，P5-EC 为 BERYL 方案。（对 46 901 个测试电子的研究。）</caption>
+<thead><tr><th>保留比例（按 Sigma 最优）</th><th>σ68 P5</th><th>σ68 P5-EC</th></tr></thead>
+<tbody>
+<tr><td>50 %</td><td>0.0258</td><td>0.0250</td></tr>
+<tr><td>60 %</td><td>0.0289</td><td>0.0280</td></tr>
+<tr><td>70 %</td><td>0.0321</td><td>0.0312</td></tr>
+<tr><td>80 %</td><td>0.0356</td><td>0.0345</td></tr>
+<tr><td>90 %</td><td>0.0398</td><td>0.0387</td></tr>
+<tr><td>100 %</td><td>0.0458</td><td>0.0445</td></tr>
+</tbody>
+</table>
+
+<p>有两种用法。作<em>分类</em>：按 Sigma 中位数把样本一分为二——较好的一半单独就有 σ68 ≈ 0.025，把两半分别拟合（或分别报告）能在不损失统计量的情况下得到明显更窄的核心。作<em>权重或否决</em>：在电子分辨率主导的测量中，对一对电子 Sigma 的截断等价于上表的 keep-best 曲线；在本底主导的测量中，Sigma 是干净、不用真值的多变量判别输入。</p>
+
+<p>做系统误差时，Q16/Q84 是比例因子的逐电子 ±1σ 变动，构造上就是非对称的。传播它们意味着用按 Q16/Scale 和 Q84/Scale 缩放后的动量重算观测量——向量化代码里只是两行：</p>
+
+<pre class="code"><code>p_up   = b["ep_BERYL_P"] * (b["ep_BERYL_Q84"] / b["ep_BERYL_Scale"])   # +1σ 动量
+p_down = b["ep_BERYL_P"] * (b["ep_BERYL_Q16"] / b["ep_BERYL_Scale"])   # -1σ 动量
+# 用 p_up / p_down 代替 ep_BERYL_P 重算 m_ee（或任何观测量）</code></pre>
+
+<p>这取代了分析中惯用的统一逐电子动量误差：变动恰好在修正不确定的事件上很大，而在测量良好的电子上可以忽略。</p>
+
+<h2>使用 BremFrac：低辐射类别</h2>
+
+<p><code>BremFrac</code> = 1 − p<sub>trk</sub>/p̂ 是修正自己对辐射比例的估计——完全可重建，与真实辐射比例的相关系数为 0.91。按它截断可选出算法最能修正好的电子。<a href="#tab-bremcut" class="xref"></a> 给出筛选研究（用单种子 P5 方案在测试集上完成；BERYL 方案表现相同或略好）。</p>
+
+<table class="data" id="tab-bremcut"><caption>按估计辐射比例 f̂ = BremFrac 截断下的响应与 m<sub>ee</sub> 质量（单种子 P5 研究，测试集 46 901 电子 / 18 600 对）。“真无辐射”指保留电子中 |p<sub>trk</sub>/p<sub>true</sub> − 1| &lt; 3 % 的比例；“仍超截断”指真实辐射比例仍超过截断值的比例。对的数字要求两个电子都通过。缪子参照（MU）σ68 = 0.0144、DSCB σ = 2.37 GeV。</caption>
+<thead><tr><th>样本</th><th>保留电子</th><th>真无辐射</th><th>仍超截断</th><th>保留对</th><th>响应中位数</th><th>σ68</th><th>±2 % 内</th><th>m<sub>ee</sub> 峰位 [GeV]</th><th>m<sub>ee</sub> DSCB σ [GeV]</th></tr></thead>
+<tbody>
+<tr><td>全部</td><td>100 %（46 901）</td><td>31 %</td><td>—</td><td>100 %（18 600）</td><td>1.0060</td><td>0.0458</td><td>40.3 %</td><td>90.96</td><td>3.46</td></tr>
+<tr><td>f̂ ≤ 50 %</td><td>93.5 %（43 864）</td><td>33 %</td><td>1.2 %</td><td>87.4 %（16 252）</td><td>1.0061</td><td>0.0420</td><td>42.2 %</td><td>91.02</td><td>3.36</td></tr>
+<tr><td>f̂ ≤ 10 %</td><td>52.0 %（24 389）</td><td>56 %</td><td>7.0 %</td><td>25.2 %（4 696）</td><td>1.0049</td><td>0.0277</td><td>54.8 %</td><td>91.13</td><td>2.62</td></tr>
+</tbody>
+</table>
+
+<p>解读：f̂ ≤ 50 % 几乎不损失电子（保留 93.5 %），但只去掉最棘手的尾巴——辐射最多、P5 也最难修正的电子。真正的收益在 f̂ ≤ 10 % 这一档：σ68 = 0.0277，质量宽度 2.62 GeV，逼近缪子参照——代价是只剩一半电子、四分之一的对。在分析中它可以成为类别定义（“两个电子 <code>BremFrac</code> ≤ 0.1”）、对照样本，或判别量的输入。由于缺输入行的 BremFrac 为 NaN，务必先用状态位做掩码。</p>
+
+<h2>状态位处理范式</h2>
+
+<p>三种范式覆盖几乎所有分析。状态位按位或叠加，因此判断时一律用位运算，绝不要直接与 1/2/4 比等：</p>
+
+<pre class="code"><code>st = b["ep_BERYL_Status"]
+has_prediction = (st &amp; 1) == 0      # 缺输入行：Scale=1，Sigma/... = NaN
+in_domain      = (st &amp; 2) == 0      # 域外行已修正但属外推
+untruncated    = (st &amp; 4) == 0      # 输入数组完整
+best           = has_prediction &amp; in_domain</code></pre>
+
+<p><strong>缺输入行：丢弃还是保留？</strong>它们带着默认动量（Scale = 1）——对包容性 Z → ee 样本，常见做法是在分辨率研究中丢弃（它们本来也不是真值匹配的电子），但在产额计数中保留，当作“未修正”处理。<strong>域外行</strong>是按外推修正的：产额中保留，但分辨率要单独报告或标记事件，特别是 p<sub>T</sub> = 20 GeV 以下。<strong>截断行</strong>（Z → ee 测试文件中没有）表明输入数组不完整——若出现，按缺输入对待。</p>
+
+<h2>批量处理多个文件</h2>
+
+<p>全样本有几百个文件；<code>beryl-correct</code> 刻意做成单文件命令，使并行可以免费来自 shell 或批处理系统。小样本的顺序循环：</p>
+
+<pre class="code"><code>mkdir -p out
+for f in zeeroot/*.root; do
+  beryl-correct "$f" "out/$(basename "${f%.root}")_beryl.root" &gt; "out/$(basename "${f%.root}").log" 2&gt;&amp;1
+done</code></pre>
+
+<p>多核机器上并行（同时 8 个作业——ONNX 后端下是 CPU 受限，与核数匹配即可）：</p>
+
+<pre class="code"><code>ls zeeroot/*.root | xargs -P 8 -I{} sh -c \
+  'f="{}"; beryl-correct "$f" "out/$(basename "${f%.root}")_beryl.root" &gt; "out/$(basename "${f%.root}").log" 2&gt;&amp;1'</code></pre>
+
+<p>批处理系统上每文件提交一个作业；作业脚本除了包和模型路径外别无所求：</p>
+
+<pre class="code"><code>#!/bin/bash
+# job.sh INPUT OUTPUT —— 每作业一个文件
+source /cvmfs/sft.cern.ch/lcg/views/setupViews.sh  # 或你自己的 venv
+export BERYL_MODEL_PATH=/cvmfs/.../BerylModels/BERYL-v1.0.0   # CVMFS 上的生产模型包
+beryl-correct "$1" "$2" --backend onnx --mode friend</code></pre>
+
+<p>规划用的吞吐估计：ONNX 后端下单个笔记本核约 3 秒处理 1 400 条目——整个 29 171 条目的测试集在单机上只要几分钟，且可以任意并行。merge 模式如果你真的需要，则是例外：要按重写每个输入文件的全部内容做预算（<a href="#tab-modes" class="xref"></a>）。</p>
+
+<h2>可复现性</h2>
+
+<p>每个输出文件都把来源信息带在自身内部。字符串分支 <code>BERYL_Version</code>（每事件一条，如 <code>BERYL-1.0.0 spec 1.0 d332edbe7dd0</code>）记录模型包版本、特征规范版本和规范哈希的前 12 个字符——即产生这些数值的那一份精确的特征定义。写结果时引用这个字符串；比较两个 ntuple 时先比对这个字符串。<code>beryl-correct</code> 打印的 JSON 摘要里也有它，因此作业日志同样携带。</p>
+
+<p>模型包一侧，同一信息有三处冗余：清单（<code>version</code>、<code>spec_version</code>、<code>spec_hash</code>）、模型包的 <code>SHA256SUMS</code>（用 <code>beryl.bundle.verify_checksums</code> 验证），以及训练输入的 <code>provenance.json</code> 记录。生产中通过路径锁定：把 <code>BERYL_MODEL_PATH</code> 指向带版本的 CVMFS 目录，该分析的所有作业就使用逐位相同的权重（<a href="#ch14" class="xref"></a>）。</p>
+
+</section>

@@ -1,0 +1,19 @@
+{
+ "agent": "D",
+ "figures": [
+  {
+   "id": "sat_pulse",
+   "file_zh": "figures/zh/sat_pulse.png",
+   "file_en": "figures/en/sat_pulse.png",
+   "caption_zh": "示意（非数据）：类 Landau 真实模拟脉冲（峰值约 6200 counts）与 12 位 ADC 截断后的读出。每 25 ns 采样一次；3839 以上读成平台。饱和采样点只记录 3839；边沿采样点 + 脉冲模板原则上可反推峰值，但 ntuple 不存时间采样。",
+   "caption_en": "Illustration (not data): a Landau-like true pulse (peak ~6200 counts) and its read-out after 12-bit ADC clipping, sampled every 25 ns; above 3839 reads as a plateau. Saturated samples record only 3839; edge samples + pulse template could in principle recover the peak, but the ntuples store no time samples.",
+   "numbers": {
+    "saturation_adc": 3839,
+    "sampling_ns": 25,
+    "illustrative_peak_counts": 6200,
+    "adc_bits": 12
+   },
+   "source": "scripts/fig_sat_pulse.py (illustrative, no data inputs)"
+  }
+ ]
+}

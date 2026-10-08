@@ -1,0 +1,158 @@
+<section class="chapter" id="ch10" data-title="了断实验与最终配方">
+<h1>了断测试与最终配方</h1>
+
+<p>到第 <a href="#ch09" class="xref"></a> 章为止，P5 已经是最好的单模型。本章回答两个收尾问题。第一，还有没有没用上的输入信息？候选只剩径迹的逐测量点（击中）信息和径迹分段重新拟合给出的量——这是“了断（closure）”实验 T10–T12 和 P6。第二，单次训练的结果有多稳？这引出多种子集成与后校准，两步合起来就是最终配方 P5-EC，也就是 BERYL v1.0.0 的算法内容。</p>
+
+<table class="data" id="tab-ch10-codes"><caption>本章用到的算法代号（全集定义见 <a href="#ch01" class="xref"></a>）。</caption>
+<thead><tr><th>代号</th><th>含义</th><th>测试集 σ68</th></tr></thead>
+<tbody>
+<tr><td>RECO</td><td>默认重建（径迹动量 + BremAdder 光子恢复）</td><td>0.1375</td></tr>
+<tr><td>T9</td><td>CT + 径迹特征，混合密度输出，大网络</td><td>0.0485</td></tr>
+<tr><td>T10</td><td>T9 + 径迹击中 token + 径迹分段拟合量（一个并行研究加入）</td><td>0.0481</td></tr>
+<tr><td>T11</td><td>消融：T9 + 只加分段拟合量</td><td>0.0486</td></tr>
+<tr><td>T12</td><td>消融：T9 + 只加击中 token</td><td>0.0490</td></tr>
+<tr><td>P4</td><td>粒子流输入 + 混合密度输出，径迹锚（仅用于种子开散度讨论）</td><td>0.0467</td></tr>
+<tr><td>P5</td><td>粒子流输入 + 混合密度输出，默认重建锚（种子 42，运行 pf_mdn_reco）</td><td>0.0458</td></tr>
+<tr><td>P5-s7 / P5-s123</td><td>P5 换种子 7 / 123 重训（pf_mdn_reco_s7 / pf_mdn_reco_s123）</td><td>0.0468 / 0.0473</td></tr>
+<tr><td>P5-E</td><td>P5 三种子集成：对数预测取平均</td><td>0.0447</td></tr>
+<tr><td>P5-C</td><td>P5（种子 42）+ 按预测宽度分档的后校准</td><td>0.0450</td></tr>
+<tr><td>P5-EC</td><td>P5-E + 后校准 = 最终配方 = BERYL v1.0.0</td><td>0.0445</td></tr>
+<tr><td>P6</td><td>P5 + 径迹击中 token + 分段拟合量，同一编码器（运行 pf_mdn_hitseg）</td><td>0.0456</td></tr>
+<tr><td>P7a / P7b</td><td>P5 + 周边 7×7 ECAL digit / 再加经典去饱和输入（<a href="#ch11" class="xref"></a>，仅出现在对比图中）</td><td>0.0523 / 0.0498</td></tr>
+<tr><td>MU</td><td>Z→μμ 缪子默认重建（分辨率参考）</td><td>0.0144</td></tr>
+</tbody></table>
+
+<h2>径迹击中与分段拟合：T10–T12</h2>
+
+<p>P5 的输入里，径迹只以摘要量（动量、拟合质量、落点等）进入。一个合理的问题是：逐测量点的信息是否含有摘要丢失的东西——尤其是，轫致辐射（bremsstrahlung）会不会在径迹上留下扭折。一个并行研究把两类新输入加到了 T9 上：</p>
+<ul>
+<li><strong>击中 token</strong>：径迹的每个测量点作为一个 token（最多 56 个，实际每条约 38 个测量点），14 个量：位置、相对拟合轨迹的残差及其误差和 pull、所属探测器（VELO / TT / IT / OT）、是否参与拟合、相对 VELO 段和 T 站段直线外推的偏离等。</li>
+<li><strong>分段拟合量</strong>：把径迹分成 VELO 段、TT 段、T 站段分别做直线拟合，由各段方向之差得到磁铁偏转动量 p<sub>mag</sub>、由 TT 的横向偏移得到边缘场动量 p<sub>tt</sub>，连同各段拟合 χ²、测量点数等共 26 个量作为全局输入。刻度常数在训练集无辐射电子上标定：p·Δt<sub>x</sub>(磁铁) = 1.2376 GeV，p·Δx(TT) = 23.53 GeV·mm。</li>
+</ul>
+
+<p>结果（<a href="#tab-ch10-t10" class="xref"></a>）：T10 的 σ68 为 0.0481，对 T9 的 0.0485 只有约 1% 的改善，配对自助法（400 次重采样）给出 −0.0004 ± 0.0003——1.6σ，不显著（T10 更好的概率约 94%）。消融显示两类输入各自都几乎不起作用：T11（只加分段量）0.0486，T12（只加击中 token）0.0490。</p>
+
+<table class="data" id="tab-ch10-t10"><caption>T10 及消融在同一测试集上的结果（σ68 统计误差约 0.0003）。</caption>
+<thead><tr><th>代号</th><th>参数</th><th>响应 σ68</th><th>±2% 内</th><th>无辐射 σ68</th><th>有辐射 σ68</th><th>m<sub>ee</sub> DSCB σ [GeV]</th></tr></thead>
+<tbody>
+<tr><td>T9</td><td>82,636</td><td>0.0485</td><td>39.5%</td><td>0.0246</td><td>0.0602</td><td>3.44</td></tr>
+<tr><td>T10</td><td>86,604</td><td>0.0481</td><td>38.9%</td><td>0.0241</td><td>0.0589</td><td>3.32</td></tr>
+<tr><td>T11（只加分段量）</td><td>83,596</td><td>0.0486</td><td>39.0%</td><td>0.0249</td><td>0.0594</td><td>3.39</td></tr>
+<tr><td>T12（只加击中 token）</td><td>85,772</td><td>0.0490</td><td>39.0%</td><td>0.0249</td><td>0.0604</td><td>3.44</td></tr>
+</tbody></table>
+
+<h2>为什么没有改善：径迹看不见磁铁前的辐射</h2>
+
+<p>这个负结果不是偶然的，有四层互相印证的解释。</p>
+
+<p><strong>物理上</strong>，磁铁前的辐射发生在 VELO 的材料里，那里没有磁场：电子只丢能量、不改方向。TT 的边缘场和主磁铁测到的都是丢掉能量之后的电子，因此无论把击中点怎么拆、怎么重新拟合，都测不出辐射前的动量。只有磁铁区域内辐射的电子（MC 真值：磁铁区域辐射光子能量超过电子动量 3%，占 5.5%，2,565 个）径迹才可能携带额外信息；在这一小撮电子上 T10 的 σ68 为 0.0680，确实略好于 T9 的 0.0698（其余电子 0.0469 对 0.0474）——改善出现在且只出现在物理允许它出现的地方，但权重太小，撼动不了总指标。</p>
+
+<p><strong>分段动量本身同样偏</strong>。分段拟合给出的两个粗动量在无辐射电子上有不错的分辨率（p<sub>mag</sub> 的 σ68 为 0.032，p<sub>tt</sub> 为 0.096，全径迹拟合为 0.013），但在辐射电子上三者的中位数一样低（p<sub>mag</sub> 0.833、p<sub>tt</sub> 0.841）——它们测的都是辐射之后的电子。</p>
+
+<p><strong>单个量的分辨力弱</strong>。用任何一个分段量单独区分“有没有磁铁前辐射”，最好的 AUC 也只有 0.598（T 站段拟合 χ²），而默认重建已知的 p<sub>reco</sub>/p<sub>trk</sub> 都有 0.545；0.5 表示无信息。</p>
+
+<p><strong>存储的径迹态不含独立信息</strong>。ntuple 里存的 9 个径迹态的 q/p 相互差异只有 2×10<sup>−4</sup>——它们来自同一次拟合，文件里实际上只有一个动量；测量点位置还是拟合轨迹上的位置，原始击中只通过残差进入。一个并行研究还做过系统性的径迹残差判别研究：用全部径迹拟合残差特征区分“有没有辐射”的 AUC 为 0.713，只用 (p, η) 已有 0.710；只有对磁铁内辐射残差才真正加分（AUC 0.79 对 0.62）。</p>
+
+<h2>P6：把同样的东西加进 P5</h2>
+
+<p>T10 的微弱信号仍可能来自 T9 输入不够强。作为径迹信息的最终了断，P6 把击中 token 和 26 个分段拟合量加进 P5 的编码器（第四类 token，98,030 参数，训练 5.0 小时，训练曲线见 <a href="#fig-train_curves_P6" class="xref"></a>）。结果：σ68 = 0.0456 对 P5 的 0.0458，配对自助法 −0.0001 ± 0.0003（0.4σ）——没有任何改善，与 T10 对 T9 的结论一致。<a href="#fig-cmp_closure_pT" class="xref"></a> 至 <a href="#fig-cmp_closure_mee" class="xref"></a> 的标准对比图同时画出 P6、T10 以及第 <a href="#ch11" class="xref"></a> 章的 P7a / P7b；所有曲线挤在一起，正是“输入信息已经榨干”的直观写照。至此，径迹方向上的信息挖掘宣告关闭。</p>
+
+<figure id="fig-train_curves_P6"><img src="figures/zh/train_curves_P6.png" alt="P6 训练曲线"><figcaption>P6（运行 pf_mdn_hitseg）的训练与验证损失：共 50 个 epoch，最优为第 44 个（竖虚线），验证损失 −1.5829；末轮训练/验证损失 −1.4759 / −1.5759。98,030 个参数，训练 5.0 小时。右图是选最优 epoch 所用的混合密度负对数似然 val_nll。</figcaption></figure>
+
+<figure id="fig-cmp_closure_pT"><img src="figures/zh/cmp_closure_pT.png" alt="closure 对比图 pT"><figcaption>标准对比图“closure”，变量 p<sub>T</sub>：给 P5 加径迹击中 token 和分段拟合量（P6）、给 T9 加同样的东西（T10）、给 P5 加 7×7 ECAL digit（P7a）及经典去饱和输入（P7b）。左：分布叠加（灰色为 MC 真值）；右：与真值之差。σ68 [GeV]：RECO 5.92、P5 1.93、P6 1.94、T10 2.03、P7a 2.19、P7b 2.10、缪子 0.62。</figcaption></figure>
+
+<figure id="fig-cmp_closure_px"><img src="figures/zh/cmp_closure_px.png" alt="closure 对比图 px"><figcaption>标准对比图“closure”，变量 p<sub>x</sub>。σ68 [GeV]：RECO 3.88、P5 1.23、P6 1.21、T10 1.30、P7a 1.38、P7b 1.31、缪子 0.36。布局同 <a href="#fig-cmp_closure_pT" class="xref"></a>。</figcaption></figure>
+
+<figure id="fig-cmp_closure_py"><img src="figures/zh/cmp_closure_py.png" alt="closure 对比图 py"><figcaption>标准对比图“closure”，变量 p<sub>y</sub>。σ68 [GeV]：RECO 3.61、P5 1.08、P6 1.07、T10 1.15、P7a 1.22、P7b 1.17、缪子 0.35。</figcaption></figure>
+
+<figure id="fig-cmp_closure_pz"><img src="figures/zh/cmp_closure_pz.png" alt="closure 对比图 pz"><figcaption>标准对比图“closure”，变量 p<sub>z</sub>。σ68 [GeV]：RECO 63.13、P5 20.34、P6 20.17、T10 21.51、P7a 22.08、P7b 21.66、缪子 8.22。</figcaption></figure>
+
+<figure id="fig-cmp_closure_p"><img src="figures/zh/cmp_closure_p.png" alt="closure 对比图 p"><figcaption>标准对比图“closure”，变量 p。σ68 [GeV]：RECO 63.45、P5 20.51、P6 20.34、T10 21.65、P7a 22.25、P7b 21.81、缪子 8.24。</figcaption></figure>
+
+<figure id="fig-cmp_closure_E"><img src="figures/zh/cmp_closure_E.png" alt="closure 对比图 E"><figcaption>标准对比图“closure”，变量 E（无质量近似下与 p 相同）。σ68 [GeV]：RECO 63.45、P5 20.51、P6 20.34、T10 21.65、P7a 22.25、P7b 21.81、缪子 8.24。</figcaption></figure>
+
+<figure id="fig-cmp_closure_mee"><img src="figures/zh/cmp_closure_mee.png" alt="closure 对比图 mee"><figcaption>标准对比图“closure”，变量 m<sub>ee</sub>。σ68 [GeV]：RECO 10.10、P5 3.59、P6 3.58、T10 3.83、P7a 4.02、P7b 3.84、缪子 1.10。</figcaption></figure>
+
+<h2>多种子：单次训练有多稳</h2>
+
+<p>此前所有排名都建立在单个种子（42）上，而 σ68 的统计误差约 0.0003——如果训练本身的开散度比这大，细小排名就没有意义。P5 换种子 7 和 123 各重训一次，结果（<a href="#tab-ch10-seeds" class="xref"></a>，<a href="#fig-seeds_s68" class="xref"></a>）：0.04576 / 0.04679 / 0.04734，种子间标准差 0.0008，约为统计误差的 2.7 倍。结论是：差距大于约 0.001 的排名才是可靠的。P5 对 T9 的差（0.0027）远大于种子开散度，排名稳固；P4 与 P5 的差（0.0009）与种子开散度相当，两者其实不分高下——第 <a href="#ch09" class="xref"></a> 章“P5 优于 P4”的读法应按这个尺度理解。</p>
+
+<table class="data" id="tab-ch10-seeds"><caption>P5 的三个种子（σ68 的自助法误差约 0.0003；种子间标准差 0.0008）。</caption>
+<thead><tr><th>运行</th><th>种子</th><th>最优 epoch</th><th>响应 σ68</th></tr></thead>
+<tbody>
+<tr><td>pf_mdn_reco（P5）</td><td>42</td><td>43</td><td>0.0458</td></tr>
+<tr><td>pf_mdn_reco_s7（P5-s7）</td><td>7</td><td>34</td><td>0.0468</td></tr>
+<tr><td>pf_mdn_reco_s123（P5-s123）</td><td>123</td><td>45</td><td>0.0473</td></tr>
+</tbody></table>
+
+<figure id="fig-seeds_s68"><img src="figures/zh/seeds_s68.png" alt="种子 σ68"><figcaption>P5 三个种子、三种子集成（P5-E）以及集成加校准（P5-EC）的响应 σ68，误差棒为 400 次自助法重采样的标准差。种子 42/7/123：0.0458 / 0.0468 / 0.0473（种子间标准差 0.0008），P5-E 0.0447，P5-EC 0.0445。</figcaption></figure>
+
+<p>种子之间学到的是略有不同的网络。<a href="#fig-seeds_scatter" class="xref"></a> 比较逐电子的对数预测：种子 7 对种子 42 的相关系数 0.9823，种子 123 对种子 42 为 0.9855；但预测<em>残差</em>（预测 − 真值）之间的相关系数只有 0.958 和 0.965。残差不完全相关，平均就能消掉一部分各种子各自的噪声——这正是集成的依据。</p>
+
+<figure id="fig-seeds_scatter"><img src="figures/zh/seeds_scatter.png" alt="种子散点"><figcaption>P5 不同种子的逐电子对数预测对比（二维直方图，对数色标）：种子 7 对种子 42 的相关系数 0.9823，种子 123 对种子 42 为 0.9855。因预测本身随辐射量变化范围很大，相关系数很高；残差之间的相关系数只有 0.958 和 0.965，所以平均三个种子可以降低噪声。</figcaption></figure>
+
+<h2>集成 P5-E 与后校准 P5-C</h2>
+
+<p><strong>集成（P5-E）</strong>：对三个种子取对数预测的平均，
+<div class="eq" id="eq-ch10-ens" data-tex="\hat{y}_{\mathrm{E}} = \frac{1}{3} \sum_{s} \hat{y}_s, \qquad p = p_{\mathrm{reco}} \cdot \exp\left(\hat{y}_{\mathrm{E}}\right)"></div>
+σ68 从单种子的 0.0458 降到 <strong>0.0447</strong>（−0.0010 ± 0.0002，5.2σ）。在对数空间平均是刻意的：修正因子是乘性的，对数平均就是几何平均，对大辐射尾部比对算术平均稳健。</p>
+
+<p><strong>后校准（P5-C）</strong>：第 <a href="#ch09" class="xref"></a> 章看到网络对预测较窄的电子系统性偏高。校准在验证集上进行：按预测宽度（三种子平均分布的 16–84% 半宽）分 10 个分位数档，取每档对数残差的中位数 c<sub>b</sub>，应用时从预测中减去：
+<div class="eq" id="eq-ch10-calib" data-tex="\hat{y}_{\mathrm{cal}} = \hat{y} - c_{b(w)}, \qquad p = p_{\mathrm{reco}} \cdot \exp\left(\hat{y}_{\mathrm{cal}}\right)"></div>
+这只用网络自己的输出（宽度），不用真值，因此对数据同样适用。<a href="#tab-ch10-calib" class="xref"></a> 给出两张校准表（单种子 P5-C 与集成 P5-EC），<a href="#fig-calib_table" class="xref"></a> 画出 P5-EC 的表：修正量在对数空间从 +0.0035 单调上升到 +0.0089（P5-C 为 +0.0020 到 +0.0103）——预测越窄（越自信）的电子，残余偏高越大。校准使 P5 单种子从 0.0458 到 <strong>0.0450</strong>（−0.0008 ± 0.0001，10.0σ），总体中位数从 1.0060 移到 1.0002。</p>
+
+<table class="data" id="tab-ch10-calib"><caption>宽度分档后校准表：10 个分位数档的宽度上限（档边界）与对数空间修正量 c（乘性因子为 exp(c)，校准时减去）。P5-C 用单种子（42）的宽度与残差；P5-EC 用三种子平均。</caption>
+<thead><tr><th>档</th><th>P5-C 宽度上限</th><th>P5-C 修正 c</th><th>P5-EC 宽度上限</th><th>P5-EC 修正 c</th></tr></thead>
+<tbody>
+<tr><td>1</td><td>0.0192</td><td>+0.0020</td><td>0.0208</td><td>+0.0035</td></tr>
+<tr><td>2</td><td>0.0256</td><td>+0.0039</td><td>0.0267</td><td>+0.0044</td></tr>
+<tr><td>3</td><td>0.0335</td><td>+0.0061</td><td>0.0342</td><td>+0.0044</td></tr>
+<tr><td>4</td><td>0.0417</td><td>+0.0076</td><td>0.0426</td><td>+0.0052</td></tr>
+<tr><td>5</td><td>0.0493</td><td>+0.0103</td><td>0.0506</td><td>+0.0061</td></tr>
+<tr><td>6</td><td>0.0578</td><td>+0.0099</td><td>0.0592</td><td>+0.0060</td></tr>
+<tr><td>7</td><td>0.0686</td><td>+0.0086</td><td>0.0698</td><td>+0.0047</td></tr>
+<tr><td>8</td><td>0.0843</td><td>+0.0079</td><td>0.0851</td><td>+0.0039</td></tr>
+<tr><td>9</td><td>0.1146</td><td>+0.0106</td><td>0.1166</td><td>+0.0057</td></tr>
+<tr><td>10</td><td>（无上限）</td><td>+0.0049</td><td>（无上限）</td><td>+0.0089</td></tr>
+</tbody></table>
+
+<figure id="fig-calib_table"><img src="figures/zh/calib_table.png" alt="校准表"><figcaption>P5-EC 的校准表：验证集上按三种子平均预测宽度的 10 个分位数档，每档取对数残差中位数 c，图中画 exp(c)。最窄档（宽度 &lt; 0.0208）因子 1.0035，最宽档（&gt; 0.1166）1.0089。</figcaption></figure>
+
+<p><a href="#fig-calib_effect" class="xref"></a> 在测试集上检验校准效果：按（验证集定下的）宽度分档的响应中位数，校准前（P5-E）逐档偏高 1.0033–1.0071，校准后（P5-EC）最大偏差从 0.0071 降到 0.0031，最窄档从 1.0033 移到 0.9998，总体中位数 1.0049 → 1.0002。注意校准只能消掉约一半偏差：网络分不清的那部分无辐射电子，校准同样碰不到（见本章末）。</p>
+
+<figure id="fig-calib_effect"><img src="figures/zh/calib_effect.png" alt="校准效果"><figcaption>测试集上按预测宽度分档的响应中位数，校准前（P5-E，圆点）与校准后（P5-EC，方块）。校准前最窄一档为 1.0033，校准后 0.9998；10 档与 1 的最大偏差从 0.0071 降到 0.0031；总体中位数 1.0049 → 1.0002。最宽一档校准后略偏低（0.9969），该校正量由验证集决定、未在测试集上调。</figcaption></figure>
+
+<h2>最终配方 P5-EC</h2>
+
+<p>两步合起来——三种子集成再加宽度分档后校准——就是 P5-EC，即 BERYL v1.0.0 发布的算法。最终指标：σ68 = <strong>0.0445</strong>（对 P5 为 −0.0013 ± 0.0002，6.7σ；对 T9 为 −0.0040 ± 0.0003，14.2σ），±2% 内 41.6%，m<sub>ee</sub> 的 DSCB σ = 3.33 GeV（峰位 90.34 GeV），无辐射子集 σ68 0.0222。<a href="#fig-cmp_seeds_pT" class="xref"></a> 至 <a href="#fig-cmp_seeds_mee" class="xref"></a> 给出种子、集成与最终配方的标准七变量对比。相对默认重建，分辨率改善了 3.1 倍；相对缪子参考 0.0144，仍差 3.1 倍——两头恰好都是 3.1。</p>
+
+<figure id="fig-cmp_seeds_pT"><img src="figures/zh/cmp_seeds_pT.png" alt="seeds 对比图 pT"><figcaption>标准对比图“seeds”，变量 p<sub>T</sub>：P5 的三个种子、三种子集成 P5-E 与集成加后校准 P5-EC。σ68 [GeV]：RECO 5.92、P5 1.93、P5-s7 1.99、P5-s123 1.98、P5-E 1.89、P5-EC 1.88、缪子 0.62。布局同 <a href="#fig-cmp_closure_pT" class="xref"></a>。</figcaption></figure>
+
+<figure id="fig-cmp_seeds_px"><img src="figures/zh/cmp_seeds_px.png" alt="seeds 对比图 px"><figcaption>标准对比图“seeds”，变量 p<sub>x</sub>。σ68 [GeV]：RECO 3.88、P5 1.23、P5-s7 1.24、P5-s123 1.25、P5-E 1.20、P5-EC 1.19、缪子 0.36。</figcaption></figure>
+
+<figure id="fig-cmp_seeds_py"><img src="figures/zh/cmp_seeds_py.png" alt="seeds 对比图 py"><figcaption>标准对比图“seeds”，变量 p<sub>y</sub>。σ68 [GeV]：RECO 3.61、P5 1.08、P5-s7 1.11、P5-s123 1.11、P5-E 1.07、P5-EC 1.06、缪子 0.35。</figcaption></figure>
+
+<figure id="fig-cmp_seeds_pz"><img src="figures/zh/cmp_seeds_pz.png" alt="seeds 对比图 pz"><figcaption>标准对比图“seeds”，变量 p<sub>z</sub>。σ68 [GeV]：RECO 63.13、P5 20.34、P5-s7 21.11、P5-s123 20.40、P5-E 19.81、P5-EC 19.63、缪子 8.22。</figcaption></figure>
+
+<figure id="fig-cmp_seeds_p"><img src="figures/zh/cmp_seeds_p.png" alt="seeds 对比图 p"><figcaption>标准对比图“seeds”，变量 p。σ68 [GeV]：RECO 63.45、P5 20.51、P5-s7 21.26、P5-s123 20.55、P5-E 19.96、P5-EC 19.75、缪子 8.24。</figcaption></figure>
+
+<figure id="fig-cmp_seeds_E"><img src="figures/zh/cmp_seeds_E.png" alt="seeds 对比图 E"><figcaption>标准对比图“seeds”，变量 E。σ68 [GeV]：RECO 63.45、P5 20.51、P5-s7 21.26、P5-s123 20.55、P5-E 19.96、P5-EC 19.75、缪子 8.24。</figcaption></figure>
+
+<figure id="fig-cmp_seeds_mee"><img src="figures/zh/cmp_seeds_mee.png" alt="seeds 对比图 mee"><figcaption>标准对比图“seeds”，变量 m<sub>ee</sub>。σ68 [GeV]：RECO 10.10、P5 3.59、P5-s7 3.68、P5-s123 3.67、P5-E 3.47、P5-EC 3.47、缪子 1.10。</figcaption></figure>
+
+<h2>残余的无辐射偏差</h2>
+
+<p>最后记录一个已知残留。在真的无辐射子集（径迹动量在真值 ±3% 内，14,689 个电子，占 31.3%）上，所有分布输出的算法都偏高约 +1.4%：<a href="#fig-nobrem_bias" class="xref"></a> 显示 P5 的中位数为 1.0135，P5-E 1.0139，校准后的 P5-EC 仍有 1.0097（默认重建 0.9930）。来源是混合分布的读出：宽峰（辐射分量）的质量把中位数/均值往上拉，而网络分配给无辐射电子的辐射分量权重虽小却不为零。集成和宽度校准各消掉一部分，但消不干净——这是最终配方最大的已知偏差，第 <a href="#ch13" class="xref"></a> 章把它列为下一步的改进目标之一。</p>
+
+<figure id="fig-nobrem_bias"><img src="figures/zh/nobrem_bias.png" alt="无辐射偏差"><figcaption>无辐射子集（|p<sub>T,径迹</sub>/p<sub>T,真</sub> − 1| &lt; 0.03，14,689 个电子，占 31.3%）的响应分布。中位数：P5 1.0135、P5-E 1.0139、P5-EC 1.0097（默认重建 0.9930）；σ68 依次 0.0244、0.0230、0.0222。集成与校准只能消掉一部分残余偏高。</figcaption></figure>
+
+<div class="lessons"><h3>本章要点</h3><ul>
+<li>径迹的逐测量点和分段拟合不含关于磁铁前辐射的可用信息：T10 对 T9 只有 −0.0004 ± 0.0003（1.6σ），P6 对 P5 为 −0.0001 ± 0.0003（0.4σ）。原因：辐射发生在无磁场的 VELO 区，方向不变；9 个存储态的 q/p 只差 2×10<sup>−4</sup>；只有磁铁内辐射（5.5%）的电子略有受益。径迹方向的信息挖掘到此关闭。</li>
+<li>训练的种子开散度（P5 为 0.0008）约为统计误差（0.0003）的 2.7 倍：小于约 0.001 的排名差异不可靠——P4 与 P5 之差（0.0009）即属此类。</li>
+<li>三种子集成（对数平均）把 σ68 从 0.0458 降到 0.0447；种子间残差相关系数只有约 0.96，集成确实消噪。</li>
+<li>按预测宽度分 10 档的后校准（只用网络输出、验证集定表）把单种子 P5 降到 0.0450、总体中位数移到 1.0002；预测越窄的电子残余偏高越大（修正 +0.0020…+0.0103）。</li>
+<li>最终配方 P5-EC（集成 + 校准 = BERYL v1.0.0）：σ68 = 0.0445，±2% 内 41.6%，m<sub>ee</sub> DSCB σ = 3.33 GeV。</li>
+<li>已知残留：真无辐射电子仍偏高约 +1.0–1.4%（P5-EC 中位数 1.0097），来自混合分布宽峰对读出的拉动。</li>
+</ul></div>
+
+</section>

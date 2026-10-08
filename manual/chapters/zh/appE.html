@@ -1,0 +1,93 @@
+<section class="chapter" id="appE" data-title="附录 E：复现全部结果的命令">
+<h1>附录 E：复现全部结果的命令</h1>
+
+<p>本附录给出从原始 ntuple 到 BERYL 模型包与验证报告的完整命令序列。路径约定：<code>ROOT</code> 为研究区根目录（含 <code>zeeroot/</code>、<code>pipeline/</code>、<code>runs_v2/</code>、<code>data_v*/</code>、<code>BERYL/</code>）。研究脚本一律用绝对路径，可在任意目录运行；12 进程时每个提取脚本约 5–10 分钟。训练命令的参数与各运行 <code>history.json</code> 的 args 一致（见 <a href="#appC" class="xref"></a>）。</p>
+
+<h2>E.1 数据提取（研究流水线）</h2>
+
+<pre class="code"><code>cd ROOT/pipeline
+python3 extract.py         # data_v2：CT 基线特征（15 cell + 25 全局）
+python3 extract_trk.py     # data_v3：+ 径迹特征（22 cell + 56 全局）
+python3 extract_v4.py      # data_v4：96 cell × 23 + 8 簇 × 12 + 80 全局（BERYL 的输入）
+PF_DATA_DIR=ROOT/data_v4 python3 extract_pf.py   # data_v4/pf_*：逐 cell 真值 w_e/w_up
+python3 extract_seg.py     # data_v3/seg_*：径迹击中 token + 分段拟合量（T10–T12、P6 用）
+python3 extract_win.py     # data_v5：7×7 邻域全部 digit（P7a/P7b 用）</code></pre>
+
+<h2>E.2 关键训练运行</h2>
+
+<p>训练以后台方式启动（launcher 写日志与 pid 文件）。以下命令复现各章引用的关键运行：</p>
+
+<pre class="code"><code>cd ROOT/pipeline
+# T9（CT + 径迹，混合密度，大网络；runs_v2/trk_T9_mdn_big）
+./launch_run.sh trk_T9_mdn_big --mode mdn --anchor reco --features trk --d_model 64 --n_heads 4 --n_layers 3 --d_ffn 64 --val_clip 1 --patience 50
+# P3（粒子流，大网络；runs_v2/pf_big）
+./launch_pf.sh pf_big --lam 5 --d_model 64 --n_heads 4 --n_layers 3 --d_ffn 64
+# S1（两级；runs_v2/pf2_full）
+./launch_pf2.sh pf2_full --lam 5 --d_model 64 --n_heads 4 --n_layers_a 3 --n_layers_b 2 --d_ffn 64
+# P4（粒子流 + 混合密度，径迹锚，固定“没辐射”分量；runs_v2/pf_mdn_trk）
+./launch_pf_mdn.sh pf_mdn_trk --anchor track --lam 5
+# P5（同上，默认重建锚；runs_v2/pf_mdn_reco）及另两个种子
+./launch_pf_mdn.sh pf_mdn_reco --anchor reco --lam 5
+./launch_pf_mdn.sh pf_mdn_reco_s7   --anchor reco --lam 5 --seed 7
+./launch_pf_mdn.sh pf_mdn_reco_s123 --anchor reco --lam 5 --seed 123
+# P6（P5 + 击中 token + 分段拟合量；runs_v2/pf_mdn_hitseg）
+./launch_pf_mdn.sh pf_mdn_hitseg --anchor reco --lam 5 --hits 1 --seg 1</code></pre>
+
+<p>训练期间防止电脑睡眠（看门狗会把睡眠报成 STALL，唤醒后训练自动继续）：</p>
+
+<pre class="code"><code>caffeinate -i -w $(cat ROOT/runs_v2/pf_mdn_reco.pid) &amp;</code></pre>
+
+<h2>E.3 看门狗</h2>
+
+<pre class="code"><code>cd ROOT/pipeline
+./watch_runs.sh /tmp/watch_state.txt pf_mdn_trk pf_mdn_reco pf_mdn_reco_s7 pf_mdn_reco_s123</code></pre>
+
+<p>看门狗每个事件只报一次：DONE / EARLY_STOP / CRASH / ERROR / STALL（默认 10 分钟无日志更新），全部运行结束后报 ALL_TERMINAL 并退出；把它挂在监控工具上（超时约 30 分钟，到期重挂）。查看进度：</p>
+
+<pre class="code"><code>tail -n 1 ROOT/runs_v2/pf_mdn_reco.log ROOT/runs_v2/pf_mdn_reco_s7.log</code></pre>
+
+<h2>E.4 结果页面</h2>
+
+<pre class="code"><code>cd ROOT/pipeline
+python3 p4_page.py           # P4/P5 结果页（与 T9、P3、S1 及缪子对比）
+python3 t9_explain_page.py   # T9 详解页（受控对比、分档偏差、不确定度校准）
+python3 best_vs_mu_page.py   # 自动选最佳算法与缪子对比
+python3 p6_page.py           # P6 + P5 多种子集成与后校准（P5-E/C/EC、bootstrap）
+python3 p7_page.py           # 饱和一轮：P7a、P7b、经典轮廓法极限</code></pre>
+
+<p>每个页面脚本生成带时间戳的 HTML、加锁并发布到 <code>deliverables/</code>。更新已锁定页面用 <code>t9_explain_page.py --update &lt;文件&gt;…</code>（需先 <code>chflags nouchg</code> 解锁）。</p>
+
+<h2>E.5 BERYL：打包、验证与端到端</h2>
+
+<pre class="code"><code>cd ROOT/BERYL
+pip install -e ".[train,onnx]"
+# 模型包：三个 P5 运行目录 → models/BERYL-v1.0.0（自动算校准表与测试指标）
+python3 -m beryl.train.make_bundle --runs ROOT/runs_v2/pf_mdn_reco ROOT/runs_v2/pf_mdn_reco_s7 ROOT/runs_v2/pf_mdn_reco_s123 --out models/BERYL-v1.0.0
+# ONNX 导出 + torch/onnx 一致性断言
+beryl-export --model models/BERYL-v1.0.0 --data ROOT/data_v4/test.npz
+# 一致性测试（特征、抽取、配方、I/O）
+python3 -m pytest tests -q
+# 复现测试集指标（npz 路径）
+beryl-validate --model models/BERYL-v1.0.0 --data ROOT/data_v4/test.npz
+# 端到端：22 个测试文件逐个跑生产命令
+for f in ROOT/zeeroot/*.root; do
+  beryl-correct "$f" "work/e2e/$(basename "$f" .root)_beryl.root" --backend onnx --mode friend
+done
+# 生成验证报告（docs/validation/REPORT.html + summary.json）
+python3 scripts/validate_e2e.py --friends "work/e2e/*_beryl.root" --out docs/validation</code></pre>
+
+<p>如需从零重训（而不是复用研究运行目录），先用包内抽取器重建训练样本，再按 <a href="#ch19" class="xref"></a> 的流程训练三个种子并打包：</p>
+
+<pre class="code"><code>python3 -m beryl.train.extract_training --root-dir ROOT/zeeroot --out data/
+python3 -m beryl.train.train --data data/ --out runs/seed42 --seed 42    # 种子 7、123 同理
+python3 -m beryl.train.make_bundle --runs runs/seed42 runs/seed7 runs/seed123 --out models/BERYL-v1.1.0</code></pre>
+
+<h2>E.6 发布交付物</h2>
+
+<pre class="code"><code>cd ROOT/pipeline
+./publish.sh &lt;文件&gt; &lt;主题&gt;     # 复制到 deliverables/&lt;时间戳&gt;_&lt;主题&gt;_&lt;原名&gt; 并加锁
+# 修改/删除加锁文件前：chflags nouchg &lt;文件&gt;; chmod 644 &lt;文件&gt;</code></pre>
+
+<div class="note">已知环境陷阱：scipy 与 torch 不能在同一进程导入（libomp 重复崩溃）——训练脚本用 <code>torch.erf</code>，页面脚本只用 scipy；matplotlib 中文字体用 PingFang HK / Heiti TC / STHeiti；脚本一律用绝对路径（工作目录会在调用间漂移）；GPU 争用会让每轮从约 80 s 涨到 300 s。</div>
+
+</section>

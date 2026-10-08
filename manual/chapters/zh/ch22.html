@@ -1,0 +1,98 @@
+<section class="chapter" id="ch22" data-title="局限性、系统误差与 FAQ">
+<h1>局限性、系统误差与常见问题</h1>
+
+<p>本章集中说明 BERYL v1.0.0 的适用边界、已知的偏差、在分析中处理系统误差的建议做法、常见报错的排查，以及常见问题解答。阅读本章前建议先读 <a href="#ch15" class="xref"></a>（算法与输出定义）。</p>
+
+<table class="data" id="tab-ch22-defs"><caption>本章用到的代号与术语</caption>
+<thead><tr><th>代号</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td>RECO</td><td>默认重建（LHCb 标准电子：径迹 + BremAdder 恢复）</td></tr>
+<tr><td>P5</td><td>粒子流混合密度算法，单种子 42，σ68 = 0.0458</td></tr>
+<tr><td>P5-EC</td><td>P5 三种子集成 + 后校准 = BERYL v1.0.0，σ68 = 0.0445</td></tr>
+<tr><td>P4</td><td>与 P5 同网络但以径迹动量为锚（分量 0 固定为“没辐射”），σ68 = 0.0467</td></tr>
+<tr><td>P1c</td><td>对照运行：饱和 cell 用 MC 真值能量（<strong>不是可用算法</strong>），σ68 = 0.0261，用于衡量饱和的代价</td></tr>
+<tr><td>MU</td><td>Z→μμ 缪子参考，σ68 = 0.0144</td></tr>
+<tr><td>σ68</td><td>16–84 % 分位半宽；±2 % 内比例指 |R − 1| &lt; 0.02 的电子份额</td></tr>
+<tr><td>无辐射电子</td><td>径迹动量在真值 ±3 % 内的电子（占 31.3 %）</td></tr>
+</tbody></table>
+
+<h2>适用域</h2>
+
+<p>BERYL 在 Z→ee 模拟上训练，训练选择为 p<sub>T</sub> &gt; 20 GeV、2 &lt; η &lt; 4.5、E/p &gt; 0.1，另要求 hasCalo、合法的主 ECAL 簇与非空 digit。推理时这些条件<strong>不做筛选，只做标记</strong>：域外电子仍被修正，但带状态位 2（外推），其修正的可靠性没有训练样本支撑，分析中应自行决定是否采用。缺输入的电子（无 calo、无主簇、簇索引非法、无 digit）不修正：Scale = 1，Sigma/Q16/Q84/BremFrac 为 NaN，带状态位 1。端到端验证中三类计数为 ok 48,679、缺输入 6,887、域外 2,776（共 58,342 个候选），缺输入行约占 12 %（无 calo 信息、无主簇、簇索引非法或无 digit 的候选）。</p>
+
+<h2>仅基于模拟的训练</h2>
+
+<p>修正在 MC 上学习。<strong>用于数据之前，必须在 Z→ee 数据上检验修正后 m<sub>ee</sub> 的峰位与宽度</strong>；若数据与 MC 的量能器响应不同，可能需要额外的数据/MC 尺度（scale）与涂抹（smear）修正。这一步有意不在软件包范围内——它属于分析级标定。包提供的是支撑它的接口：逐电子不确定度 <code>Sigma</code> 与非对称分位 <code>Q16/Q84</code> 可用于构造系统误差（见下文），<code>Scale</code> 与 <code>BremFrac</code> 可用于把数据分成与 MC 可比的子样本。在数据验证完成之前，把 BERYL 输出用于物理结果应视为未标定状态。</p>
+
+<h2>饱和天花板</h2>
+
+<p>ECAL 的 12 位 ADC 在 3839 饱和（约 10 GeV 横能），这是全部分辨率损失的根源：99.1 % 的电子至少有 1 个饱和 cell（平均 1.27 个），98.4 % 的电子领头 cell 饱和；饱和 cell 中藏着电子真实能量的中位 46.3 %（均值 44.9 %），以及磁铁前光子能量的约 73 %。直接后果是分辨率存在一个所有算法共享的天花板：</p>
+
+<ul>
+<li>在真实辐射比例 &gt; 40 % 的电子上，研究阶段<strong>每一个</strong>算法的 σ68 都在 0.10–0.115 之间（BERYL/P5-EC 为 0.097，默认重建为 0.141）；</li>
+<li>对照运行 P1c（把饱和 cell 的能量换成真值）把 σ68 从 0.057 提到 0.026，说明瓶颈在饱和信息丢失而非网络容量；</li>
+<li>研究阶段的去饱和尝试（邻域 digit token P7a、经典簇射轮廓 P7b）反而更差（见 <a href="#ch11" class="xref"></a>），经典轮廓法对单 cell 真实能量的估计误差约 50 %。</li>
+</ul>
+
+<p>因此对本样本，BERYL 的 0.0445 已接近当前信息下的实际极限；进一步大幅提升需要新的信息源（逐 cell preshower 读数、时间采样等），而不是更大的网络。</p>
+
+<h2>已知偏差</h2>
+
+<table class="data" id="tab-ch22-bias"><caption>已知偏差一览（测试集，按真实辐射比例分档）</caption>
+<thead><tr><th>效应</th><th>数字</th><th>说明</th></tr></thead>
+<tbody>
+<tr><td>无辐射电子偏高</td><td>P5 中位数 1.0135（+1.4 %）；P5-EC 经校准后 1.0097</td><td>混合分布的宽峰把中位数拉高；后校准吸收了其中一部分。无辐射子集 σ68 为 0.022（P5-EC）</td></tr>
+<tr><td>大辐射档仍有残余偏低</td><td>P5-EC 在 &gt; 40 % 档中位数 0.971</td><td>对比默认重建同档中位数 0.595；校准后 20–40 % 档为 0.981</td></tr>
+<tr><td>径迹锚的低估（BERYL 已规避）</td><td>P4（径迹锚）在 &gt; 40 % 档中位数 0.940</td><td>以径迹动量为锚在大辐射时系统性低估；BERYL 采用默认重建锚（P5）正是为了避免这一点</td></tr>
+<tr><td>方向不修正</td><td>径迹方向误差折算到 p<sub>x</sub>/p<sub>y</sub> 为 10–20 MeV</td><td>约为动量误差的 1/200，只缩放不修正方向是安全的</td></tr>
+</tbody></table>
+
+<h2>分析中系统误差的建议做法</h2>
+
+<p>BERYL 的输出设计让大多数系统误差研究可以在分析侧完成，而不必重跑软件：</p>
+
+<ul>
+<li><strong>逐电子不确定度。</strong>把 <code>Sigma</code>（log 空间半宽）当作该电子动量的 1σ 不确定度；其可信度由 PIT/覆盖率检验支撑——68 % 区间的实际覆盖约 70 %。按 <code>Sigma</code> 分箱或加权时，注意它与辐射程度强相关。</li>
+<li><strong>非对称误差。</strong>需要非对称误差棒时用 <code>Q16</code>/<code>Q84</code>（混合分布 16 %/84 % 分位处的比例因子），而不是 ±Sigma 的对称近似。</li>
+<li><strong> headline 数字的误差。</strong>σ68 = 0.0445 本身的统计误差约 0.0003（配对 bootstrap，n = 400）；种子散布 0.0008（种子 42/7/123 各自的 σ68 为 0.04576/0.04679/0.04734）。比较算法或报告分辨率时，小于这两个刻度的差异不具结论性。</li>
+<li><strong>残余偏差。</strong>对偏差敏感的测量（如质量拟合），把上表的分档中位数作为不确定度来源做变动（例如按 BremFrac 分档重新标定），或只用无辐射富集子样本做交叉检验。</li>
+<li><strong>域外电子。</strong>带状态位 2 的电子是外推；建议分析中剔除或单独处理，其份额约 5 %。</li>
+</ul>
+
+<h2>常见报错排查</h2>
+
+<table class="data" id="tab-ch22-trouble"><caption>常见问题与处理</caption>
+<thead><tr><th>现象</th><th>原因</th><th>处理</th></tr></thead>
+<tbody>
+<tr><td><code>beryl-correct</code> 报缺少分支（missing branch <code>ep_…</code>）</td><td>输入 ntuple 不含所需分支（digit 级信息是硬需求）</td><td>对照 <code>beryl.features.REQUIRED_PARTICLE_BRANCHES</code> / <code>REQUIRED_EVENT_BRANCHES</code> 检查 ntuple；缺失的分支需由 TupleTool 重新持久化</td></tr>
+<tr><td>报树不存在 / 读不到 entry</td><td>树路径不是默认的 <code>zee/DecayTree</code></td><td>用 <code>--tree</code> 指定实际路径（目录/树名）</td></tr>
+<tr><td><code>--mode merge</code> 报 <code>import ROOT</code> 失败</td><td>merge 模式需要 PyROOT（ROOT ≥ 6.26），friend 模式不需要</td><td>配置 ROOT 环境，或改用默认 friend 模式</td></tr>
+<tr><td>加载模型包时报 spec-hash 不匹配并拒绝运行</td><td>模型包的特征规范与安装代码的 <code>featurespec</code> 不一致（例如用 v2 代码加载 v1 模型）</td><td>换用与模型包同主版本的软件，或按 <a href="#ch19" class="xref"></a> 重新打包；<strong>不要</strong>绕过该检查</td></tr>
+<tr><td>内存占用高 / 被杀</td><td>chunk 过大（每 chunk 读全部分支的 5,000 entry）</td><td>减小 <code>--chunk</code>（如 1,000）</td></tr>
+<tr><td>大量状态位 1（缺输入）</td><td>样本中许多候选没有 calo 匹配或 digit（µDST / Turbo 上尤其常见）</td><td>属预期行为：这些行 Scale = 1；若比例异常高，检查输入是否真有 digit 分支</td></tr>
+<tr><td>输出文件很大</td><td>用了 merge 模式（重写全部分支）</td><td>friend 模式只写 12 个新分支/粒子，体积小几个量级</td></tr>
+</tbody></table>
+
+<h2>常见问题（FAQ）</h2>
+
+<p><strong>修正会改变电子方向吗？</strong>不会。BERYL 只乘比例因子：修正后四动量 = 默认重建四动量 × Scale，方向保持默认重建（即径迹方向）。径迹方向误差折算到 p<sub>x</sub>/p<sub>y</sub> 只有 10–20 MeV，约为动量误差的 1/200；而把方向与径迹解耦在 brem 恢复失败时反而出错，所以只缩放。</p>
+
+<p><strong>cell 饱和了会怎样？</strong>饱和本身是输入特征（ADC ≥ 3839 的饱和标志、能量/径迹动量比等），网络从小训练中学到饱和 cell 的典型沉积；但饱和 cell 中被削掉的能量不可恢复，这正是分辨率的极限来源（见“饱和天花板”）。</p>
+
+<p><strong>能用在缪子上吗？</strong>不能。模型是电子专用的（输入是 ECAL cell 与电子径迹特征）。缪子不需要修正——Z→μμ 的 σ68 = 0.0144 本身就是分辨率参考，优于任何电子算法。</p>
+
+<p><strong>能直接用在数据上吗？</strong>可以运行（输入分支相同），但修正只在 MC 上训练；用于物理结果前必须在 Z→ee 数据上验证 m<sub>ee</sub> 峰位与宽度（见“仅基于模拟的训练”）。</p>
+
+<p><strong>能用在 Run 3 上吗？</strong>v1.0.0 不能：80 个全局量中有 2 个 Prs/Spd 能量，Run 3 没有这两个探测器。需要新特征规范（去掉这两项）+ Run 3 MC 重训（主版本 +1，见 <a href="#ch19" class="xref"></a> 与 <a href="#ch21" class="xref"></a>）。</p>
+
+<p><strong>能用在其他道（J/ψ、B → Xeν 等）的电子上吗？</strong>可以运行，但 p<sub>T</sub> ≤ 20 GeV 的电子在训练域之外，会带状态位 2（外推），其可靠性没有保证；为低 p<sub>T</sub> 电子正式发布需要相应训练样本与重训。</p>
+
+<p><strong>模型多大？推理多快？</strong>每个种子 96,174 个参数（约 396 KB），三个种子 + ONNX 图总共约 2 MB；笔记本 CPU 上每个电子候选约 1 ms（一个 1,400 entry 的 ntuple 约 3 s）。</p>
+
+<p><strong>friend 还是 merge？</strong>默认 friend：新文件只含新分支，原文件不动，uproot 即可读写，分析里用 <code>TTree::AddFriend</code> 挂上。merge 产出单文件但要重写全部分支（大文件很慢，且需要 PyROOT）。两种模式的分支内容完全相同（见 <a href="#ch17" class="xref"></a>）。</p>
+
+<p><strong>Sigma 可以直接当误差棒用吗？</strong>可以，且比固定分辨率好：它是逐电子的、与辐射程度相关的不确定度；68 % 区间实际覆盖约 70 %。需要非对称误差时用 Q16/Q84。</p>
+
+<p><strong>为什么没有方向修正和电荷相关修正？</strong>方向见第一条；电荷已进入特征（charge、带电荷符号的斜率变化量、按电荷拆分的残差统计），网络自行利用，不需要单独的按电荷修正。</p>
+
+</section>

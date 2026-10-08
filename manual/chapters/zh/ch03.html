@@ -1,0 +1,225 @@
+<section class="chapter" id="ch03" data-title="数据样本与预处理">
+<h1>数据样本与预处理</h1>
+
+<p>本章描述数据；算法只在数据版本与其相关的地方出现。本章用到的代号：</p>
+<table class="data" id="tab-defs">
+<caption>本章用到的代号。</caption>
+<thead><tr><th>代号</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td>RECO</td><td>LHCb 默认电子重建（径迹动量 + BremAdder 光子恢复）</td></tr>
+<tr><td>CT-S / CT</td><td>只用量能器的 Cell Transformer，小网络（约 3 万参数）/ 大网络（约 8 万）；定义了基线数据版本的幻灯片复现</td></tr>
+<tr><td>P7a / P7b</td><td>P5 加 7×7 邻域全部 ECAL digit token（P7a），以及 P7a 再加经典去饱和能量（P7b）；促成 data_v5 邻域提取的两个算法</td></tr>
+<tr><td>MU</td><td>Z→μμ 缪子默认重建；分辨率参照</td></tr>
+</tbody>
+</table>
+
+<h2>原始样本</h2>
+<p>整个研究建立在两个 Monte-Carlo 样本上，磁场极性均为 MagDown：</p>
+<table class="data" id="tab-samples">
+<caption>两个原始样本。</caption>
+<thead><tr><th>样本</th><th>文件 / 树</th><th>内容</th><th>大小</th></tr></thead>
+<tbody>
+<tr><td>Z→ee MC（主样本）</td><td><code>zeeroot/zee_mc_subjob_0000.root</code> … <code>0206.root</code>，树 <code>zee/DecayTree</code></td><td>207 个 ntuple 文件、276,696 个事件；事件类型 42122001（Z→ee），全部 MagDown；ntuple 层面已施加预选 60 &lt; Z0_M &lt; 120 GeV（重建双电子质量）。每个事件的两个电子候选以 <code>ep_*</code>、<code>em_*</code> 两族分支存储</td><td>27 GB</td></tr>
+<tr><td>Z→μμ MC（参照）</td><td><code>zmumu_mc_cell_tracker_subjob_0000.root</code>，树 <code>zmumu/DecayTree</code></td><td>12,274 个候选，大多是组合本底；MagDown</td><td>164 MB</td></tr>
+</tbody>
+</table>
+<p>主样本的三个性质决定了下游的一切。第一，60 GeV 的预选截断了 m<sub>ee</sub> 的低质量侧，本手册所有
+质量分布都继承这一点（复现原幻灯片时验证过——其样本从 40 GeV 起——这只改变左尾而不改变分辨率结论，
+见 <a href="#ch05" class="xref"></a>）。第二，只有 MagDown 极性，所以极性交叉检验用 e<sup>+</sup>/e<sup>−</sup>
+一致性代替 MagUp/MagDown。第三，ntuple 里存的 <code>Z0_M</code> 是由默认重建动量算出的质量——它与
+我们自己从 <code>ep_*</code>/<code>em_*</code> 算出的 m<sub>ee</sub> 完全相同，因此不携带独立信息。</p>
+
+<h2>使用的分支</h2>
+<p>从 DecayTree 的众多分支中，提取程序读取四组，列在
+<a href="#tab-branches-kin" class="xref"></a>–<a href="#tab-branches-trk" class="xref"></a>（以
+<code>ep_</code> 前缀为例；<code>em_</code> 完全相同）。原则：默认重建自己用过的一切，加上训练目标
+与诊断所需的 MC 真值——但真值绝不成为输入特征。</p>
+<table class="data" id="tab-branches-kin">
+<caption>运动学与真值分支（前缀 <code>ep_</code>/<code>em_</code>）。</caption>
+<thead><tr><th>分支</th><th>含义</th><th>用途</th></tr></thead>
+<tbody>
+<tr><td><code>PT, P, PX, PY, PZ, PE, ETA, PHI</code></td><td>默认重建（BremAdder 修正后）的四动量与方向</td><td>修正的锚（p<sub>reco</sub>）、全局特征、m<sub>ee</sub></td></tr>
+<tr><td><code>Track_P</code> 与径迹 p<sub>T</sub></td><td>径迹本身的动量（跨过磁铁的曲率）</td><td>粒子流模型的参照系、特征、无辐射诊断</td></tr>
+<tr><td><code>TRUEPT, TRUEP_X/Y/Z/E</code></td><td>匹配真值电子的生成级动量</td><td>训练目标、响应评估</td></tr>
+<tr><td><code>TRUEID, MC_MOTHER_ID</code></td><td>匹配真值粒子及其母粒子的 PDG 编号</td><td>真值匹配（|TRUEID| = 11，母粒子为 Z）</td></tr>
+<tr><td><code>Z0_M</code></td><td>ntuple 中存的双电子质量（由默认重建算出）</td><td>预选、交叉检验</td></tr>
+</tbody>
+</table>
+<table class="data" id="tab-branches-calo">
+<caption>量能器分支。</caption>
+<thead><tr><th>分支</th><th>含义</th><th>用途</th></tr></thead>
+<tbody>
+<tr><td><code>hasCalo, CaloEoverP, CaloEcalE, CaloPrsE, CaloSpdE, CaloBremMatch</code></td><td>量能器汇总：量能器关联、E/p、ECAL/前簇射/SPD 能量、轫致辐射匹配标志</td><td>筛选与全局特征</td></tr>
+<tr><td><code>EcalMatch_HasMainCluster, EcalMatch_MainClusterIndex, EcalMatch_MainClusterE/X/Y</code></td><td>匹配的 ECAL 主簇：是否存在、索引、能量与位置</td><td>筛选、簇簿记</td></tr>
+<tr><td><code>EcalMatch_TrackX/Y</code></td><td>径迹穿过磁铁外推到 ECAL 的位置：电子落点 E</td><td>几何特征、cell 坐标的参照点</td></tr>
+<tr><td><code>nCaloCluster, CaloCluster_Seed/E/ET/DigitOffset/DigitCount</code></td><td>事件全部簇：种子 cell、能量、横能量，以及每个簇在 digit 数组中的切片</td><td>簇 token、digit 列表导航</td></tr>
+<tr><td><code>CaloDigit_CellID/E/ADC/Fraction</code></td><td>电子各簇的 ECAL digit：cell 标识、能量、ADC 计数、分配份额</td><td>cell token（核心输入）、饱和标志</td></tr>
+<tr><td><code>CaloMCTruth_EcalDigit_*, CaloMCTruth_EcalLink_*</code></td><td>每个 digit 的真值链接：哪些 MC 粒子在这个 cell 里沉积了多少能量（权重含子粒子）——饱和 cell 也有</td><td>逐 cell 真值：电子沉积 w<sub>e</sub>、磁铁前光子沉积 w<sub>up</sub></td></tr>
+</tbody>
+</table>
+<table class="data" id="tab-branches-trk">
+<caption>径迹分支。</caption>
+<thead><tr><th>分支</th><th>含义</th><th>用途</th></tr></thead>
+<tbody>
+<tr><td>磁铁前第一个径迹态（x, y, z, t<sub>x</sub>, t<sub>y</sub>）</td><td>径迹起点的位置与斜率</td><td>直线外推光子落点 B</td></tr>
+<tr><td>径迹拟合 χ²、击中数</td><td>径迹拟合质量</td><td>全局特征</td></tr>
+<tr><td><code>Track_Meas_{X,Y,Z,Detector,Residual,ResidualErr,Active}</code></td><td>每条径迹约 38 个测量点（Detector：1 = VELO，2 = TT，3 = IT，4 = OT）；X/Y 是拟合轨迹在各 z 处的位置，原始击中只通过残差进入</td><td>一项平行研究的径迹击中 token 与分段拟合（T10–T12、P6；data_v3/seg_*）</td></tr>
+<tr><td><code>Track_StoredState_*</code></td><td>沿轨迹存储的 9 个径迹态</td><td>交叉检验（它们的 q/p 相对差异只有 2×10<sup>−4</sup>——文件里存的是同一次拟合，不是独立测量）</td></tr>
+</tbody>
+</table>
+
+<h2>真值匹配</h2>
+<p>一个电子候选只有匹配到来自 Z 的生成级电子才进入训练/评估样本：|TRUEID| = 11 且
+MC_MOTHER_ID = 23（Z 玻色子）。这去掉了量能器匹配之后残存的组合与误鉴别本底，保证回归目标
+log(p<sub>T,真</sub>/p<sub>T,reco</sub>) 总是把重建与正确的对象比较。也正是这套匹配让后面几节的
+逐 cell 真值成为可能：真值电子及其轫致辐射光子经 EcalLink 真值链接一直追到单个 cell。</p>
+
+<h2>CaloCellID 解码与 ECAL 几何</h2>
+<p>每个 ECAL digit 带一个 CaloCellID——把 cell 地址打包进位字段的整数。本手册各处使用的解码是
+LHCb 官方位布局：</p>
+<table class="data" id="tab-cellid">
+<caption>CaloCellID 位布局与由此得到的几何。索引范围 0–63；cell 中心在 x、y 两个方向都是（索引 − 31.5）× cell 尺寸，z ≈ 12,650 mm。</caption>
+<thead><tr><th>位</th><th>字段</th><th>取值</th></tr></thead>
+<tbody>
+<tr><td>0–5</td><td>列</td><td>0–63；x = (列 − 31.5) × 尺寸</td></tr>
+<tr><td>6–11</td><td>行</td><td>0–63；y = (行 − 31.5) × 尺寸</td></tr>
+<tr><td>12–13</td><td>区域</td><td>0 = 外区（122.1 mm），1 = 中区（61.24 mm），2 = 内区（40.9 mm）</td></tr>
+<tr><td>14–15</td><td>量能器</td><td>2 = ECAL</td></tr>
+</tbody>
+</table>
+<p>cell 尺寸与 z 位置并非直接采信：它们是用数据本身拟合出来的——在 5 万个簇上对种子 cell 位置与
+簇心位置做最小二乘比较，得到 122.1 / 61.24 / 40.9 mm 和 z ≈ 12.65 m，残差 10–20 mm（与簇射展宽相符）。
+正是这个拟合保护流水线免受早期尝试的区域对调与尺寸错误之害（见下文<a href="#sec-pitfalls">坑一节</a>）。
+<a href="#fig-geom_ecal" class="xref"></a> 展示了结果：前 20,000 个测试电子击中的 cell 重现了预期的
+三区结构——束流管孔洞周围是 40.9 mm 的内区 cell，向外依次是中区、122.1 mm 的外区，共 6,008 个不同
+cell 被击中（内区 1,536、中区 1,792、外区 2,680）。电子在三个区的分布大致均匀：能量最高 cell 落在
+外区的电子占 37.5%，中区 30.7%，内区 31.8%。</p>
+<figure id="fig-geom_ecal"><img src="figures/zh/geom_ecal.png" alt="测试电子击中的 ECAL cell 地图，按区域着色"><figcaption>前 20,000 个测试电子击中的 ECAL cell 的 x–y 地图，每个 cell 只画一次、按区域着色：内区 40.9 mm（1,536 个）、中区 61.24 mm（1,792 个）、外区 122.1 mm（2,680 个）。中心的束流管孔洞清晰可见；三区结构验证了 <a href="#tab-cellid" class="xref"></a> 的 CaloCellID 解码。</figcaption></figure>
+
+<h2>digit 去重</h2>
+<p>ntuple 把电子的 digit 按簇串接存储：电子簇（ECAL 假设 10，Hypothesis 10）后面接重建关联给电子的
+轫致辐射光子簇（Hypothesis 4）。当光子簇与电子簇共享 cell 时——考虑到 <a href="#ch02" class="xref"></a>
+给出的 28 mm 中位 B–E 间距，这很常见——这些 cell 会出现两次，每个电子最多重复 9 个。提取程序按
+CaloCellID 去重，保留属于电子主簇的那一份，并为每个 cell 记录它是否也属于光子簇（<code>is_brem</code>
+特征）。不做这一步，同一份能量会被求和两次，网络也会看到重复的 token——这正是使早期尝试失效的
+bug 之一。</p>
+
+<h2>逐 cell 真值：w<sub>e</sub> 与 w<sub>up</sub></h2>
+<p>CaloMCTruth/EcalLink 分支给出每个 digit 的真值链接：哪些 MC 粒子在这个 cell 里沉积了能量、各贡献
+多少（权重折叠了子粒子）。把这些链接按 cell 聚合，得到驱动第二部分粒子流训练的两个真值量：</p>
+<ul>
+<li><strong>w<sub>e</sub></strong>——电子及其全部轫致辐射光子在该 cell 的真实总沉积；</li>
+<li><strong>w<sub>up</sub></strong>——cell 沉积中来自磁铁<em>前</em>（“上游”）辐射光子的部分，用
+<a href="#ch02" class="xref"></a> 的斜率判据识别。</li>
+</ul>
+<p>两条性质值得强调。第一，真值对<em>饱和 cell 同样可得</em>：链接是在模拟层面、ADC 削顶之前建立的，
+所以饱和 cell 在训练数据里保留其真实的、未削顶的沉积——这使有监督的去饱和成为可能。第二，w<sub>e</sub>
+与 w<sub>up</sub> 的电子级求和定义了全手册用于诊断的真实辐射份额
+f<sub>b</sub> = Σw<sub>up</sub>/p<sub>true</sub>，例如 <a href="#ch04" class="xref"></a> 的
+偏差–分辨率分解。</p>
+
+<h2>电子筛选</h2>
+<p>离线筛选跟随本工作所复现的参考分析：电子候选必须满足 p<sub>T</sub> &gt; 20 GeV、
+2 &lt; η &lt; 4.5，有量能器关联（<code>hasCalo</code>）、E/p &gt; 0.1，且有匹配的 ECAL 主簇；此外
+还须通过上面的真值匹配。测试样本中 99.6% 的入选真值电子 p<sub>T</sub> &gt; 20 GeV。
+<a href="#fig-data_kin" class="xref"></a> 给出筛选后的运动学：真值 p<sub>T</sub> 谱中位数 42.1 GeV
+（均值 43.1），真值动量谱中位数 403 GeV；默认重建把两者都明显压向低端（中位数 36.5 与 351 GeV）——
+这就是第二部分要找回的平均轫致辐射损失。η 分布覆盖 LHCb 接收度（2.0–4.5，中位数 2.92），φ 平坦。</p>
+<figure id="fig-data_kin"><img src="figures/zh/data_kin.png" alt="测试电子的运动学分布，真值对默认重建"><figcaption>46,901 个测试电子的运动学（灰色填充：MC 真值；蓝线：默认重建）。p<sub>T</sub> 中位数真值 42.1 GeV、重建 36.5 GeV；p 中位数 403 对 351 GeV。重建谱向低端的整体移动就是轫致辐射损失的积分效果；η 覆盖 2–4.5，φ 均匀。</figcaption></figure>
+
+<h2>按文件切分</h2>
+<p>207 个 ntuple 文件按<em>文件</em>划分为训练、验证、测试集，文件列表用一个固定的随机排列：
+165 个文件训练、20 个验证、22 个测试——355,587 / 43,362 / 46,901 个电子
+（<a href="#fig-data_split" class="xref"></a>）。按文件而不是按电子切分，保证同一事件的两个电子——
+以及更重要的，同一文件的全部事件（其 ECAL 条件与校准相互关联）——永不跨越边界。测试集只被评估
+脚本触碰；模型选择（最优轮次、读出方式、校准常数）只用验证集。训练时从训练集中去掉对数目标
+|y| &gt; 1.5 的 253 个极端样本（剩 355,334 个电子）；验证集与测试集一个也不去。</p>
+<figure id="fig-data_split"><img src="figures/zh/data_split.png" alt="按文件划分训练、验证、测试集"><figcaption>按文件切分：训练 165 个文件 / 355,587 个电子，验证 20 / 43,362，测试 22 / 46,901。由于按 ntuple 文件切分，同一事件——以及同一文件的相关联条件——不可能出现在两个子集里。</figcaption></figure>
+
+<h2>提取数据集：data_v2 → v3 → v4 → v5</h2>
+<p>原始分支由一系列提取脚本压缩成 numpy 特征库，共四代；至关重要的是，<strong>四代包含完全相同、
+顺序也完全相同的电子</strong>（每一代都对其他代断言 <code>np.allclose(meta[:, :12], ...)</code>），
+所以在不同版本上训练的任意两个模型仍能逐电子对齐比较。14 个 meta 列为：file_idx、event_idx、
+charge、p<sub>T,reco</sub>、p<sub>T,true</sub>、η、φ、z0_m、真值 p<sub>x</sub>、真值 p<sub>y</sub>、
+真值 p<sub>z</sub>、真值 E、p<sub>T,trk</sub>、p<sub>trk</sub>。回归目标
+y = log(p<sub>T,true</sub>/p<sub>T,reco</sub>)；v3 起还存 target_trk = log(p<sub>T,true</sub>/p<sub>T,trk</sub>)。</p>
+<table class="data" id="tab-versions">
+<caption>四代数据。全部包含相同顺序的相同电子。</caption>
+<thead><tr><th>版本</th><th>提取脚本</th><th>cell 块</th><th>其他块</th><th>动机</th></tr></thead>
+<tbody>
+<tr><td>data_v2</td><td><code>extract.py</code></td><td>≤64 个 cell × 15 个特征，ΔR(cell, e) &lt; 0.2</td><td>25 个全局量；meta（12 列）</td><td>幻灯片基线复现（CT-S、CT）</td></tr>
+<tr><td>data_v3</td><td><code>extract_trk.py</code></td><td>≤64 个 cell × 22 个特征（增加相对 E、B 落点的位置、E/p<sub>trk</sub> 比值）</td><td>56 个全局量（加入径迹）；meta（14 列）；target_trk；<code>pf_*.npz</code>（w<sub>e</sub>、w<sub>up</sub>、8 个标量、14 个径迹拟合统计量）；<code>seg_*.npz</code>（56×14 径迹击中、26 个分段拟合量，一项平行研究）</td><td>加入径迹（T1–T12）与第一代粒子流（P1–P3）</td></tr>
+<tr><td>data_v4</td><td><code>extract_v4.py</code></td><td>≤96 个 cell × 23 个特征，<em>不做 ΔR 截断</em>（增加到光子通道的距离）</td><td>8 个邻近簇 token × 12 个特征；80 个全局量；meta（14 列）；对齐的 <code>pf_*.npz</code></td><td>S1–S4、P4–P7 与 BERYL 的全信息输入集</td></tr>
+<tr><td>data_v5</td><td><code>extract_win.py</code>（+ <code>desat_profile.py</code>）</td><td>≤96 个邻域 digit × 13 个特征：来自全事件 digit 文件的、种子 cell 和每个饱和 cell 周围 7×7 窗口内事件的<em>全部</em> ECAL digit</td><td>窗口掩码、逐 digit 的 w<sub>e</sub>/w<sub>up</sub>；<code>desat_*.npz</code> 经典去饱和能量</td><td>饱和攻关 P7a/P7b（<a href="#ch11" class="xref"></a>）</td></tr>
+</tbody>
+</table>
+<p><a href="#fig-data_ncells" class="xref"></a> 定量描述了一个电子在最终（v4）表示下的样子：平均
+41.1 个 cell（中位数 41，最多 84——96 的上限从未触到）、平均 3.53 个邻近簇（19.8% 的电子没有；
+20.9% 触顶 8 个）、平均 1.27 个饱和 cell，99.1% 的电子至少有一个、最多 4 个。饱和 cell 只占全部
+cell 的 3.1%，但在 98.4% 的情况下恰好是电子最亮的 cell。</p>
+<figure id="fig-data_ncells"><img src="figures/zh/data_ncells.png" alt="每个电子的 cell 数、簇数与饱和 cell 数"><figcaption>测试样本的逐电子计数：cell 数（平均 41.1，最多 84，远低于 96 的上限）、邻近簇数（平均 3.53，上限 8，21% 的电子触顶）、饱和 cell 数（平均 1.27，99.1% 的电子至少有一个）。饱和 cell 占全部 cell 的 3.1%，却握有最亮的沉积。</figcaption></figure>
+
+<h2>默认重建在本样本上做了什么</h2>
+<p>修正是锚在默认重建上的，所以值得精确测量 RECO 在本样本上的行为。
+<a href="#fig-data_reco_vs_trk" class="xref"></a> 比较默认重建 p<sub>T</sub> 与径迹 p<sub>T</sub>
+（都除以真值）：93.9% 的电子两者在 10<sup>−4</sup> 精度内完全相同——BremAdder 什么都没加。其余
+6.1% 被加上了光子能量，重建/径迹比值中位数为 3.88；而全部电子中有 1.4% 在真值显示没有磁铁前辐射的
+情况下被加进了光子。总体上，径迹本身的 p<sub>T,trk</sub>/p<sub>T,true</sub> 中位数为 0.921，默认
+重建为 0.925——光子恢复对平均值的改善不到半个百分点。这就是 <a href="#ch02" class="xref"></a> 的
+RECO 失效模式的定量表述，也是学习型修正有如此大改进空间的原因。</p>
+<figure id="fig-data_reco_vs_trk"><img src="figures/zh/data_reco_vs_trk.png" alt="默认重建与径迹动量对比"><figcaption>左：默认重建 p<sub>T</sub> 对径迹 p<sub>T</sub>（均除以 MC 真值 p<sub>T</sub>）的二维分布；93.9% 的电子正好在对角线上——默认重建没有为它们加回任何光子。右：6.1% 被 BremAdder 加上光子的电子的 p<sub>T</sub>(重建)/p<sub>T</sub>(径迹) 分布（比值中位数 3.88）。</figcaption></figure>
+
+<h2>辐射份额</h2>
+<p>理解本手册每一个结果，最重要的真值量是磁铁前辐射掉的动量份额 f<sub>b</sub>。它的分布
+（<a href="#fig-brem_frac_dist" class="xref"></a>）强烈非高斯：中位数 6.81%、均值 15.5%；13.8% 的
+电子辐射不足其动量的 10<sup>−4</sup>，而 27.2% 辐射超过 20%。图中标出的六个分档——&lt;0.5%、
+0.5–3%、3–10%、10–20%、20–40%、&gt;40%，电子占比依次为 22.2/15.4/19.8/15.5/16.5/10.6%——是
+<a href="#ch04" class="xref"></a> 和整个第二部分分解偏差与分辨率的标准网格。与之相关但不同的是
+筛选研究用的操作性“无辐射”定义：径迹动量在真值 ±3% 以内的电子，占 31.3%。</p>
+<figure id="fig-brem_frac_dist"><img src="figures/zh/brem_frac_dist.png" alt="真实辐射动量份额的分布"><figcaption>46,901 个测试电子在磁铁前真实辐射掉的动量份额（MC 真值，对数横轴；≤ 10<sup>−4</sup> 的值画在第一格）。虚线是六个标准分档边界及各档电子占比：&lt;0.5% 22.2%、0.5–3% 15.4%、3–10% 19.8%、10–20% 15.5%、20–40% 16.5%、&gt;40% 10.6%。中位数只有 6.81%，但 27.2% 的电子辐射掉超过 20% 的动量。</figcaption></figure>
+
+<h2>Z→μμ 样本</h2>
+<p>参照样本由 Z→μμ ntuple 经三步筛选得到（实现在 <code>pipeline/pf2_mu_page.py</code> 的
+<code>load_mu()</code>）：</p>
+<table class="data" id="tab-musel">
+<caption>Z→μμ 筛选流程：从原始 ntuple 到最终参照样本。</caption>
+<thead><tr><th>步骤</th><th>要求</th><th>剩余事件</th></tr></thead>
+<tbody>
+<tr><td>0</td><td>ntuple 中的候选（大多是组合本底）</td><td>12,274</td></tr>
+<tr><td>1</td><td>两条径迹都真值匹配到来自 Z 的 μ<sup>+</sup>μ<sup>−</sup></td><td>789</td></tr>
+<tr><td>2</td><td>60 &lt; M<sub>重建</sub> &lt; 120 GeV（与 Z→ee 预选相同的质量窗）</td><td>704</td></tr>
+<tr><td>3</td><td>两个缪子都在 2 &lt; η &lt; 4.5 内；每事件取一个候选</td><td>573</td></tr>
+</tbody>
+</table>
+<p>最终样本为 573 个事件、1,146 个缪子。两项谱检查验证它作为分辨率参照的资格：缪子真值能量谱比
+电子硬（中位数 456 对 403 GeV——缪子穿透力强，筛选会接受更多高能尾巴），但 p<sub>T</sub> 谱在统计
+上完全一致（两个样本中位数都是 42 GeV），真值质量线形也一致（KS 检验 p = 0.24）。由于径迹的动量
+分辨率由 p<sub>T</sub> 和方向决定而不是能量，缪子响应 σ68 = 0.0144 可以直接与电子响应比较。</p>
+
+<h2>全事件 ECAL digit 文件</h2>
+<p>研究后期还引入了一份数据：<code>zee_mc_ecal_digits_merged.root</code> 包含每个事件的<em>全部</em>
+ECAL digit——不只是分析 ntuple 里电子关联簇的那些。它按 run 号和事件号与主样本匹配（99.7% 的测试
+电子找到了自己的事件），<code>extract_win.py</code> 用它构建 data_v5 邻域：事件内落在电子种子 cell
+和每个饱和 cell 周围 7×7 窗口中的所有 ECAL digit，作为饱和攻关 P7a/P7b 的额外 token。这个文件
+<em>不</em>包含的两样东西，正是 <a href="#ch11" class="xref"></a> 指出可能打破饱和天花板的信息：
+逐 cell 的前簇射（preshower）读数——前簇射在这些能量下不饱和，能独立约束光子能量——以及饱和 cell
+的时间采样，后者能让人从脉冲形状估计被削掉的脉冲高度。</p>
+
+<h2 id="sec-pitfalls">早期尝试踩过的坑，以及流水线如何避免</h2>
+<p>在本流水线建立之前，一系列早期尝试（保留在旧目录 <code>code/</code>、<code>data/</code>、
+<code>runs/</code>、<code>eval*/</code> 中）产出过看似合理实则无效的结果。共确认了四个不同的 bug；
+每一个在当前流水线里都有专门的防护。把它们记录在这里，是因为重做这项工作时最容易犯的正是这些错：</p>
+<table class="data" id="tab-pitfalls">
+<caption>早期尝试的四个致命 bug 与当前流水线中对应的防护。</caption>
+<thead><tr><th>早期尝试的 bug</th><th>后果</th><th>当前流水线的防护</th></tr></thead>
+<tbody>
+<tr><td>测试集泄漏：训练把全部电子混在一起随机<em>按电子</em> 80/10/10 切分；“测试集”却按文件取</td><td>约 80% 的“测试电子”参与过训练；报告的质量峰（91.0 GeV）没有意义</td><td>按文件切分在提取时一次完成；训练脚本只打开 <code>train.npz</code>，早停与一切模型选择用 <code>val.npz</code>，图与指标用 <code>test.npz</code></td></tr>
+<tr><td>内/外区对调：按 CellID 的数值范围“猜”区域，而不是按位字段解码</td><td>内区电子被当作外区、外区当作内区；两个区的全部几何特征都是错的</td><td>按官方位布局解码 CaloCellID（<a href="#tab-cellid" class="xref"></a>）；解码经种子 cell/簇心最小二乘拟合（残差 10–20 mm）和 <a href="#fig-geom_ecal" class="xref"></a> 的三区地图双重验证</td></tr>
+<tr><td>cell 尺寸错误（40/80/160 mm），且 cell 偏移相对最强 cell 而不是簇心</td><td>cell 位置全错；ΔR 过滤“杀掉 99% 的 cell”而被迫放弃</td><td>cell 尺寸由数据拟合（122.1/61.24/40.9 mm）；偏移相对簇心计算；需要时 ΔR 过滤正常工作</td></tr>
+<tr><td>cell 重复计数：digit 列表按簇串接（电子簇 Hypothesis 10 + 轫致辐射光子簇 Hypothesis 4），共享 cell 出现两次（每个电子最多 9 个）</td><td>共享能量被求和两次；网络输入里出现重复 token</td><td>按 CaloCellID 去重、保留电子主簇那一份，并用显式的 <code>is_brem</code> 标志特征代替重复</td></tr>
+</tbody>
+</table>
+<p>在这些防护之上，每个评估脚本还运行两项全局一致性检查：任意预测文件与数据库之间的电子对齐断言
+（<code>np.allclose(meta[:, :12], ...)</code>），以及 data_v2/v3/v4 之间完全相同的电子计数。两者合起来，
+让上面这些错误在结构上不可能发生，而不仅仅是不大可能。</p>
+</section>

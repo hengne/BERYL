@@ -1,0 +1,71 @@
+SOURCE FILE: BERYL_v1.0.0_end_to_end_validation_report_P5EC_vs_truth_default_reco_Zmumu_author_HengneLi_2026-10-02_1526_selfcontained.html
+
+BERYL validation
+
+BERYL v1.0.0 — end-to-end validation on the Z→ee test ntuples
+
+Author: Hengne Li <Hengne.Li@cern.ch> · generated 2026-10-02 15:25 · scripts/validate_e2e.py · model version string in the files: BERYL-1.0.0 spec 1.0 d332edbe7dd0
+
+0. Definitions
+
+ | Name | Meaning
+
+ | Default reconstruction | LHCb standard electron momentum from the ntuple (ep_PX …), including the standard bremsstrahlung recovery
+
+ | BERYL (P5-EC) | Default four-momentum × <P>_BERYL_Scale, where the scale factor is the ensemble of three seeds of the particle-flow mixture-density network (median read-out) followed by the width-binned calibration — the research recipe "P5-EC"
+
+ | MC truth | Generator-level electron four-momentum (TRUEP_*) after final-state radiation
+
+ | Z→μμ muons | Default reconstruction of truth-matched muons from Z decays, 60 < M < 120 GeV, both 2 < η < 4.5; the resolution reference, scaled to the electron count in the figures
+
+ | σ68 | Half of the 16–84 % inter-quantile range
+
+1. What was run
+
+beryl-correct zeeroot/<file>.root work/e2e/<file>_beryl.root --backend onnx --mode friend on the 22 test-split files
+(29171 entries, 58342 electron candidates). Status bits over all rows: ok 48679, missing input 6887,
+outside training domain 2776, truncated 0. The four-vector branches equal the default four-vector × Scale for every row, and Scale = 1 for every missing-input row.
+
+2. Agreement with the research recipe
+
+All 46901 electrons of the research test sample (data_v4/test.npz) were found in the friend files by (file, entry, charge). The ROOT-path log scale factor
+(ONNX backend, features recomputed from the ntuple) differs from the P5-EC recipe recomputed from the stored research predictions by at most 2.66e-07
+(median 1.9e-08); the predicted width differs by at most 1.4e-07. 0 of these electrons carry a non-zero status bit.
+
+3. Resolution
+
+ | Quantity (test electrons, 46901) | Default reconstruction | BERYL | Z→μμ muons
+
+ | Median of pT / truth | 0.9247 | 1.0002 | —
+
+ | σ68 of pT / truth | 0.1375 | 0.0445 | 0.0144 (from the muon study)
+
+ | Fraction within ±2 % | 25.2% | 41.6% | —
+
+ | mll σ68 [GeV] (18600 pairs / 573 μμ events) | 10.53 | 4.58 | 3.55
+
+ | mll DSCB μ / σ [GeV] | 86.89 / 3.71 (covariance not defined: the peak is not Crystal-Ball shaped) | 90.34 ± 0.05 / 3.33 ± 0.08 | 90.76 ± 0.12 / 2.37 ± 0.16
+
+ | mll DSCB μ / σ, MC truth | 91.06 ± 0.04 / 1.21 ± 0.05
+
+ | Variable | Default: median residual | Default: σ68 | BERYL: median residual | BERYL: σ68
+ | p_T | -3.10 | 5.92 | 0.01 | 1.88
+ | p_x | 0.00 | 3.88 | -0.00 | 1.19
+ | p_y | -0.00 | 3.61 | 0.00 | 1.06
+ | p_z | -28.41 | 63.13 | 0.07 | 19.63
+ | p | -28.66 | 63.45 | 0.07 | 19.75
+ | E | -28.66 | 63.45 | 0.07 | 19.75
+ | m_ll | -11.04 | 10.10 | -0.12 | 3.47
+
+Residuals are reconstructed − truth in GeV; the muon entry in the mass figure is mμμ − mZ.
+
+4. Standard comparison figures
+
+p_T
+[IMAGE: (embedded)]p_x
+[IMAGE: (embedded)]p_y
+[IMAGE: (embedded)]p_z
+[IMAGE: (embedded)]p
+[IMAGE: (embedded)]E
+[IMAGE: (embedded)]m_ll
+[IMAGE: (embedded)]

@@ -1,0 +1,239 @@
+<section class="chapter" id="ch14" data-title="架构与设计">
+<h1>架构与设计</h1>
+
+<table class="data" id="tab-defs"><caption>本章使用的算法代号。</caption>
+<thead><tr><th>代号</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td>P5</td><td>粒子流混合密度模型：电子自己簇的 ECAL cell（至多 96 个）、至多 8 个邻近重建簇和 80 个全局量输入一个三层 Transformer，输出 log(p<sub>true</sub>/p<sub>reco</sub>) 的高斯混合分布（K = 4），按中位数读出。单训练种子 42。</td></tr>
+<tr><td>P5-E</td><td>三个 P5 种子（42、7、123）的集成：三个 log 尺度预测取平均。</td></tr>
+<tr><td>P5-C</td><td>单种子 P5 加上按宽度分箱的后校准。</td></tr>
+<tr><td>P5-EC</td><td>集成加后校准：最终的研究方案，打包为模型包 BERYL-v1.0.0。</td></tr>
+<tr><td>RECO</td><td>ntuple 中的默认重建（LHCb 标准电子动量，分支 <code>ep_P</code>、<code>ep_PT</code> 等），是 BERYL 修正的基线。</td></tr>
+</tbody>
+</table>
+
+<p>本章介绍研究模型 P5-EC（<a href="#ch10" class="xref"></a> 中集成加校准的粒子流混合密度模型）如何变成一套软件：包的名字及其含义、支配其结构的设计原则、随包发布的模型包格式，以及模型包的存放、定位与运行方式。算法本身——特征、网络、读出——是 <a href="#ch15" class="xref"></a> 的内容；安装与首次使用见 <a href="#ch16" class="xref"></a>。</p>
+
+<h2>名字及其含义</h2>
+
+<p>BERYL 得名于元素<em>铍</em>（beryllium）——LHCb 用它制作束流管和顶点探测器（VELO）的 RF 膜。选用铍正是因为它的低原子序数能最大限度减少轫致辐射（bremsstrahlung，电子穿过物质时辐射光子的过程）：探测器上每去掉一克低 Z 材料，就有一份动量留在电子里而不是被辐射掉。这个软件对重建电子做的事，正是铍对探测器做的事——把轫致辐射从测量中拿掉。它无法阻止辐射，但它能从电子周围的量能器（calorimeter）cell 和径迹（track）中学出有多少动量在磁铁前被辐射掉，并把这部分动量放回四动量。</p>
+
+<p>绿柱石（beryl）也是一种矿物——祖母绿和海蓝宝石都是它的变种——元素的名称正来自这种矿物的澄澈。这是名字的另一半含义：一个要应用到分析中每个电子上的修正，应当是透明、可被理解的，而不是黑箱。本手册的存在正是为此。</p>
+
+<p>如果偏好缩写，BERYL 展开为 <strong>B</strong>remsstrahlung-aware <strong>E</strong>lectron <strong>R</strong>egression <strong>Y</strong>ielding <strong>L</strong>ikelihoods（轫致辐射感知、产出似然的电子回归）。“Likelihoods（似然）”一词是刻意的：网络返回的不是一个数，而是修正量的完整概率密度——log(p<sub>true</sub>/p<sub>reco</sub>) 的高斯混合——中心值、逐电子不确定度和估计辐射比例都从这个密度上读出（<a href="#ch15" class="xref"></a>）。随之确定的命名约定是：</p>
+
+<table class="data" id="tab-naming"><caption>软件包的命名约定。</caption>
+<thead><tr><th>项目</th><th>名称</th></tr></thead>
+<tbody>
+<tr><td>软件包 / 仓库</td><td>BERYL（Python 包 <code>beryl</code>，发行名 <code>beryl-lhcb</code>）</td></tr>
+<tr><td>输出分支前缀</td><td><code>BERYL_</code>（如 <code>ep_BERYL_PX</code>）</td></tr>
+<tr><td>模型包版本</td><td><code>BERYL-v1.0.0</code></td></tr>
+<tr><td>命令行入口</td><td><code>beryl-correct</code>、<code>beryl-validate</code>、<code>beryl-export</code></td></tr>
+<tr><td>模型包定位</td><td>环境变量 <code>BERYL_MODEL_PATH</code> 或 <code>--model</code> 选项</td></tr>
+</tbody>
+</table>
+
+<h2>设计原则</h2>
+
+<p>四项在 1.0 系列内固定不动的决定塑造了包的方方面面。<a href="#tab-decisions" class="xref"></a> 加以汇总，下面逐条解释。</p>
+
+<table class="data" id="tab-decisions"><caption>BERYL v1.0 固定的设计决定。</caption>
+<thead><tr><th>项目</th><th>决定</th></tr></thead>
+<tbody>
+<tr><td>包名</td><td>BERYL（Python 包 <code>beryl</code>，分支前缀 <code>BERYL_</code>，模型版本 <code>BERYL-v1.0.0</code>，入口 <code>beryl-correct</code>）</td></tr>
+<tr><td>默认输出方式</td><td>friend 树：新文件只含新分支，绝不修改输入文件</td></tr>
+<tr><td>ONNX</td><td>交付：<code>ensemble.onnx</code> 是模型包的一部分</td></tr>
+<tr><td>训练代码</td><td>在包内 <code>beryl/train</code>（可选安装组件 <code>[train]</code>）</td></tr>
+<tr><td>DaVinci 集成</td><td>仅以接口形式写文档（<code>docs/INTEGRATION_LHCB.md</code>，<a href="#ch21" class="xref"></a>），v1.0 不实现</td></tr>
+</tbody>
+</table>
+
+<h3>训练流程生产模型包，软件包只消费模型包</h3>
+
+<p>研究流程与软件包之间最重要的责任划分是：<strong>训练流程生产“模型包”，推理软件包只消费“模型包”。</strong>模型包（<a href="#tab-bundle" class="xref"></a>）是一个自描述的目录，包含推理所需的一切——权重、归一化统计、校准表、清单——除此之外别无他物。包内不存在对 <code>data_v4/</code>、<code>runs_v2/</code>、<code>pipeline/</code> 等研究目录的任何路径依赖：<code>beryl/</code> 里没有任何代码在运行时导入研究代码或读取研究数据。正因如此，这个包可以装在任何机器上，并对着一份冻结的产物做测试。</p>
+
+<p>这条规则还有另一半。训练侧与推理侧之间<em>唯一</em>共享的代码是 <code>beryl/features.py</code> 和 <code>beryl/featurespec.py</code>，而且训练也必须使用它们。特征计算是训练与推理唯一可能悄悄分叉的地方——115 个输入里有一个的缩放不同，修正就会退化而不报任何错误——所以全系统只有一份实现，写在包里一次，两侧共用。训练样本抽取（<code>beryl/train/extract_training.py</code>）调用的正是生产命令 <code>beryl-correct</code> 调用的同一个 <code>compute_features</code>。</p>
+
+<h3>推理时无真值、不筛选</h3>
+
+<p>推理时不读任何真值信息，也不丢弃任何行。训练选择条件（p<sub>T</sub> &gt; 20 GeV、2 &lt; η &lt; 4.5、E/p &gt; 0.1、有量能器关联）在推理时变成<em>状态标志</em>而不是截断：适用域外的电子仍然得到预测，只是带上“域外”状态位；输入确实缺失的电子得到恒等修正（Scale = 1）和“缺输入”状态位（<a href="#ch15" class="xref"></a>）。因此输出的行数永远与输入严格相等，这正是 <a href="#ch17" class="xref"></a> 的 friend 树机制安全可靠的前提。</p>
+
+<h3>只缩放、不动方向</h3>
+
+<p>修正后四动量 = 默认重建四动量 × 一个逐电子的比例因子；方向取默认重建的方向，也就是径迹方向。径迹方向误差映射到 p<sub>x</sub>/p<sub>y</sub> 上只有 10–20 MeV，约为动量误差的 1/200，因此不需要学出来的方向修正；而把方向与径迹解耦反而会在标准轫致辐射恢复把光子加错一侧时出错。只缩放既最简单也最稳健。</p>
+
+<h2>包的结构</h2>
+
+<p>仓库包含 Python 包 <code>beryl/</code>、随包发布的模型包 <code>models/BERYL-v1.0.0/</code>、一致性测试套件 <code>tests/</code>、文档 <code>docs/</code> 和端到端验证脚本 <code>scripts/validate_e2e.py</code>。<a href="#tab-modules" class="xref"></a> 列出包的各模块及其一句话职责；每个模块的绑定接口契约是 <code>docs/INTERFACES.md</code>，完整函数签名汇总在 <a href="#ch18" class="xref"></a>。</p>
+
+<table class="data" id="tab-modules"><caption><code>beryl</code> 包的模块及其职责。</caption>
+<thead><tr><th>模块</th><th>职责</th></tr></thead>
+<tbody>
+<tr><td><code>beryl/featurespec.py</code></td><td>特征规范：几何常数、特征名列表（23 个 cell、12 个簇、80 个全局）、选择阈值、状态位取值、规范版本与 <code>spec_hash()</code>。纯常数，无数据。</td></tr>
+<tr><td><code>beryl/features.py</code></td><td>特征计算：ntuple 分支 →（cells 96×23、mask、clus 8×12、kmask、glob 80、状态位）。纯 numpy；训练与推理共用的唯一实现。</td></tr>
+<tr><td><code>beryl/model.py</code></td><td><code>PFMDN</code> 网络定义（仅推理，无训练代码）和 <code>load_seed()</code>（以 <code>strict=True</code> 加载模型包的 <code>seedNN.pt</code> 检查点）。</td></tr>
+<tr><td><code>beryl/mixture.py</code></td><td>一维高斯混合的读出（只用 numpy）：在混合累积分布函数上二分求分位数，内置向量化的 Chebyshev 误差函数。</td></tr>
+<tr><td><code>beryl/calibration.py</code></td><td>按宽度分箱的后校准：log 空间的查表减除，以及从验证集生成校准表的函数。</td></tr>
+<tr><td><code>beryl/bundle.py</code></td><td>模型包的读取与校验：清单、统计量、校准表、可选的校验和验证（<code>SHA256SUMS</code>），torch 惰性导入。</td></tr>
+<tr><td><code>beryl/corrector.py</code></td><td><code>Corrector</code> 类：<code>from_bundle()</code> → <code>predict()</code> / <code>correct()</code>；后端选择（ONNX Runtime 或 torch）；模型包搜索逻辑。</td></tr>
+<tr><td><code>beryl/io_root.py</code></td><td>用 uproot 做 ROOT 文件 I/O：分块读树、算特征、应用 <code>Corrector</code>、写 friend 树或（经 PyROOT 子进程）合并副本。</td></tr>
+<tr><td><code>beryl/_merge_root.py</code></td><td><code>--mode merge</code> 的子进程辅助模块：PyROOT <code>AddFriend</code> + RDataFrame <code>Snapshot</code>；独立成进程使 ROOT 永不与 torch/onnxruntime 同进程。</td></tr>
+<tr><td><code>beryl/validate.py</code></td><td>模型包验证：在 <code>data_v4</code> 格式的 npz 上复现模型包的测试集 σ68 指标。</td></tr>
+<tr><td><code>beryl/export_onnx.py</code></td><td>把种子集成导出为一张 ONNX 图并检查 torch/ONNX 一致性；重写 <code>SHA256SUMS</code>。</td></tr>
+<tr><td><code>beryl/cli.py</code></td><td>三个命令行入口：<code>beryl-correct</code>、<code>beryl-validate</code>、<code>beryl-export</code>。</td></tr>
+<tr><td><code>beryl/train/</code></td><td>训练与打包（可选组件 <code>[train]</code>）：<code>extract_training.py</code>（带真值的样本抽取）、<code>train.py</code>（训练循环）、<code>make_bundle.py</code>（三个运行目录 → 模型包）。见 <a href="#ch19" class="xref"></a>。</td></tr>
+</tbody>
+</table>
+
+<p>依赖 footprint 刻意保持最小：硬依赖只有 numpy、uproot 和 awkward，网络前向传播再加 onnxruntime 或 torch 之一。读出路径上的全部数值计算都是纯 numpy——连误差函数都是本地实现的，因此评估混合分位数既不需要 scipy 也不需要 torch。</p>
+
+<h2>特征规范及其哈希</h2>
+
+<p>特征规范是训练好的模型与喂数代码之间的契约。它位于 <code>beryl/featurespec.py</code>，只由常数组成：Run 2 ECAL 理想化网格的几何（外/中/内区 cell 尺寸 122.1 / 61.24 / 40.9 mm，cell 平面 z 位置 12 650 / 12 650 / 12 658 mm，网格中心索引 31.5，ADC 饱和值 3839）、token 上限（96 个 cell、8 个簇、邻近簇搜索半径 600 mm）、训练适用域阈值、三个严格有序的特征名列表，以及状态位取值。<a href="#tab-spec" class="xref"></a> 给出完整的常数集。</p>
+
+<table class="data" id="tab-spec"><caption>特征规范的常数（<code>beryl/featurespec.py</code>，规范版本 1.0）。</caption>
+<thead><tr><th>常数</th><th>取值</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td><code>SPEC_VERSION</code></td><td><code>"1.0"</code></td><td>规范自身的版本</td></tr>
+<tr><td><code>MAX_CELLS</code>、<code>MAX_CLUS</code></td><td>96、8</td><td>cell token 与邻近簇 token 的最大数目</td></tr>
+<tr><td><code>CLUS_R</code></td><td>600.0 mm</td><td>邻近簇保留在光子“走廊”此距离之内</td></tr>
+<tr><td><code>CELL_SIZE</code></td><td>(122.1, 61.24, 40.9) mm</td><td>ECAL 0/1/2 区（外/中/内）的 cell 尺寸</td></tr>
+<tr><td><code>CELL_Z</code></td><td>(12650.0, 12650.0, 12658.0) mm</td><td>各区 cell 平面的 z</td></tr>
+<tr><td><code>GRID_CENTER</code></td><td>31.5</td><td>cell 中心 =（索引 − 31.5）× 尺寸</td></tr>
+<tr><td><code>Z_ECAL</code></td><td>12650.0 mm</td><td>径迹直线外推的参考 z</td></tr>
+<tr><td><code>ADC_SAT</code></td><td>3839.0</td><td>ADC 饱和值（约 10 GeV E<sub>T</sub>）</td></tr>
+<tr><td><code>DOMAIN</code></td><td>p<sub>T</sub> &gt; 20 000 MeV、2.0 &lt; η &lt; 4.5、E/p &gt; 0.1</td><td>训练选择；定义“域外”状态位</td></tr>
+<tr><td><code>CELL_NAMES</code>、<code>CLUS_NAMES</code>、<code>GLOB_NAMES</code></td><td>23、12、80 个名字</td><td>特征名，逐字复制自研究抽取代码（<a href="#ch15" class="xref"></a>）</td></tr>
+<tr><td><code>STATUS_*</code></td><td>0 / 1 / 2 / 4</td><td>状态位：正常 / 缺输入 / 域外 / 截断</td></tr>
+</tbody>
+</table>
+
+<p>把模型包与规范绑定的机制是<strong>规范哈希（spec hash）</strong>。<code>spec_hash()</code> 把模块中的全部常数——版本、几何、阈值、三个完整的名字列表和状态位——按字典序序列化为 JSON，再取 SHA256 十六进制摘要。任何常数的任何改动，包括仅调换某一个特征名的顺序，都会改变哈希。模型训练时所用规范的哈希记录在模型包清单里（<code>spec_hash</code> 字段）；构造 <code>Corrector</code> 时会用已安装代码重算 <code>spec_hash()</code> 并与清单比对。</p>
+
+<div class="note"><p>接口契约（<code>docs/INTERFACES.md</code>）规定哈希不一致时必须<em>拒绝加载</em>，计划中的 C++ 移植（<a href="#ch21" class="xref"></a>）也要求在不一致时拒绝运行。v1.0.0 的 Python 实现刻意 softer：它抛出 <code>RuntimeWarning</code> 并列出两个哈希，但仍然运行，以便开发期间能用修改过的规范试跑模型包。在生产使用中请把这条警告当作错误：喂给模型的特征与其训练规范不同，产出的是错误的数值，而不是异常。</p></div>
+
+<p>写入每个输出文件的版本字符串 <code>BERYL-1.0.0 spec 1.0 d332edbe7dd0</code> 包含模型包版本、规范版本和规范哈希的前 12 个字符——足以精确复现是哪一份特征定义产生了这些数值（<a href="#ch17" class="xref"></a>）。</p>
+
+<h2>模型包</h2>
+
+<p>模型包是一个名为 <code>BERYL-vX.Y.Z/</code> 的目录，内容固定，见 <a href="#tab-bundle" class="xref"></a>。推理所需的一切都在包里；只在训练时才需要的东西（数 GB 的 npz 训练样本、运行目录）留在研究区，仅以校验和的形式记录在 <code>provenance.json</code> 中。</p>
+
+<table class="data" id="tab-bundle"><caption>BERYL 模型包的内容（随包发布的 <code>models/BERYL-v1.0.0/</code>）。</caption>
+<thead><tr><th>文件</th><th>内容</th></tr></thead>
+<tbody>
+<tr><td><code>manifest.json</code></td><td>名称、版本、特征规范版本与哈希、anchor、K、网络超参、种子文件名、ONNX 文件名、校准文件名、读出规则、集成规则、训练描述、测试指标、创建日期、作者（<a href="#tab-manifest" class="xref"></a>）。</td></tr>
+<tr><td><code>stats.npz</code></td><td>训练集的特征归一化统计：<code>cell_mean/cell_std</code>（23）、<code>clus_mean/clus_std</code>（12）、<code>glob_mean/glob_std</code>（80），float32。</td></tr>
+<tr><td><code>seed42.pt</code>、<code>seed7.pt</code>、<code>seed123.pt</code></td><td>三个种子的 torch <code>state_dict</code>，各 96 174 个参数（每文件约 396 KB，CPU 张量）。</td></tr>
+<tr><td><code>ensemble.onnx</code></td><td>三个种子导出为一张图，批次轴动态。输入 <code>cells (N,96,23)</code>、<code>mask (N,96)</code>、<code>clus (N,8,12)</code>、<code>kmask (N,8)</code>、<code>glob (N,80)</code>；输出 <code>logpi</code>、<code>mu</code>、<code>sig</code>，各为 <code>(S,N,K)</code>，S = 3 个种子。读出留在图外，用 numpy（DaVinci 层用 C++）。</td></tr>
+<tr><td><code>calibration.json</code></td><td>按宽度分箱的后校准表：9 个区间边界和 10 个修正值，以及它们的导出来源（<a href="#ch15" class="xref"></a>）。</td></tr>
+<tr><td><code>provenance.json</code></td><td>训练用到的每个源文件的 SHA256、运行目录名、训练历史摘要。</td></tr>
+<tr><td><code>SHA256SUMS</code></td><td>包内每个文件的校验和；由 <code>beryl.bundle.verify_checksums</code> 按需验证。</td></tr>
+</tbody>
+</table>
+
+<p>清单（manifest）是模型包的自我描述；<a href="#tab-manifest" class="xref"></a> 列出 BERYL-v1.0.0 实际发布的各字段。由于清单给出了超参数、种子文件、读出与集成规则，推理代码中除 <code>PFMDN</code> 结构本身外不含任何硬编码的模型细节：换了种子或换了校准表的重训模型包是即插即用的替换件。</p>
+
+<table class="data" id="tab-manifest"><caption>随包发布的 <code>manifest.json</code> 各字段（BERYL-v1.0.0 的取值）。</caption>
+<thead><tr><th>字段</th><th>取值 / 含义</th></tr></thead>
+<tbody>
+<tr><td><code>name</code>、<code>version</code></td><td><code>"BERYL"</code>、<code>"1.0.0"</code></td></tr>
+<tr><td><code>spec_version</code>、<code>spec_hash</code></td><td><code>"1.0"</code>、<code>d332edbe7dd0…</code>——模型训练时使用的特征规范</td></tr>
+<tr><td><code>anchor</code></td><td><code>"reco"</code>——目标是默认重建的 log(p<sub>true</sub>/p<sub>reco</sub>)</td></tr>
+<tr><td><code>K</code></td><td>4 个混合分量</td></tr>
+<tr><td><code>hparams</code></td><td><code>d_model 64, n_heads 4, n_layers 3, d_ffn 64, d_global 32, d_head 48</code></td></tr>
+<tr><td><code>seeds</code></td><td><code>["seed42.pt", "seed7.pt", "seed123.pt"]</code></td></tr>
+<tr><td><code>onnx</code>、<code>calibration</code></td><td>包内 ONNX 集成图与校准表的文件名</td></tr>
+<tr><td><code>readout</code>、<code>ensemble</code></td><td><code>"median"</code>、<code>"mean_of_log_scale"</code></td></tr>
+<tr><td><code>training</code></td><td>自由格式描述：目标、数据、损失函数、每种子 96 174 参数、50 个 epoch、批 1024、学习率 3×10<sup>−4</sup>、权重衰减 10<sup>−4</sup>、种子、各种子最佳验证 NLL</td></tr>
+<tr><td><code>metrics_test</code></td><td>模型包的测试集指标：46 901 个电子，σ68 从 0.1375（RECO）→ 0.0458（单种子）→ 0.0447（集成）→ <strong>0.0445</strong>（集成 + 校准），比值中位数 1.0002</td></tr>
+<tr><td><code>created</code>、<code>author</code></td><td>创建时间戳（UTC）与作者</td></tr>
+</tbody>
+</table>
+
+<p>版本管理遵循三段规则（<a href="#tab-versioning" class="xref"></a>）。其道理是：特征规范是模型身份的一部分——同一权重在另一套规范下是<em>另一个模型</em>，故升主版本；同规范下重训保持接口和每个分支的含义不变，故升次版本；只改文档不改变任何数值，故升修订号。</p>
+
+<table class="data" id="tab-versioning"><caption>模型包的版本规则。</caption>
+<thead><tr><th>改动</th><th>版本位</th><th>示例</th></tr></thead>
+<tbody>
+<tr><td>特征规范变化（特征增删、重排、缩放改变；几何变化）</td><td>主版本</td><td>去掉 Prs/Spd 特征的 Run 3 规范 → v2.0.0</td></tr>
+<tr><td>重训、换种子、换校准表（规范不变）</td><td>次版本</td><td>用更多 MC 重训 → v1.1.0</td></tr>
+<tr><td>仅文档改动</td><td>修订号</td><td>清单文字修订 → v1.0.1</td></tr>
+</tbody>
+</table>
+
+<h2>存放与部署</h2>
+
+<p>一个完整模型包约 2 MB——三个各约 396 KB 的检查点、ONNX 集成图、统计量、校准表和元数据。这足够小，因此存放位置只取决于使用阶段（<a href="#tab-storage" class="xref"></a>）。开发期间模型包放在仓库内的 <code>models/</code>，纳入版本控制：小到不值得单独管理，且每次检出都自带可复现的模型。协作组生产使用时，模型包应按 LHCb 发布权重文件的标准做法，作为 LHCb 数据包（ParamFiles 或专用的 <code>BerylModels</code> 包）经 CVMFS 分发，每个版本一个目录——所有机器上完全一致。</p>
+
+<table class="data" id="tab-storage"><caption>模型包按阶段的存放方式。</caption>
+<thead><tr><th>阶段</th><th>位置</th><th>理由</th></tr></thead>
+<tbody>
+<tr><td>开发 / 本机</td><td>仓库内 <code>models/</code>，纳入版本控制（约 2 MB）</td><td>小到不值得单独管理；可复现</td></tr>
+<tr><td>协作组 / 生产</td><td>LHCb 数据包经 CVMFS 分发，每版本一目录</td><td>LHCb 发布权重文件的标准做法；所有机器一致</td></tr>
+</tbody>
+</table>
+
+<p>实际使用的模型包按以下顺序定位：(1) 命令行参数 <code>--model</code> 或 <code>Corrector.from_bundle()</code> 的 <code>path</code> 参数；(2) 环境变量 <code>BERYL_MODEL_PATH</code>；(3) 随已安装包发布的最新的 <code>models/BERYL-v*</code> 目录（版本号按数值比较）。三者都没有则报错并明确提示。这个顺序保证生产作业不会误拾开发模型包：把 <code>BERYL_MODEL_PATH</code> 指向 CVMFS 路径，随包的模型包即被忽略。</p>
+
+<h2>运行时后端</h2>
+
+<p>网络前向传播有两个后端。<strong>ONNX Runtime 是首选后端</strong>，理由有三：它让推理安装摆脱 torch 依赖（onnxruntime 体积只是 torch 的零头，且在 LCG 软件栈中自带）；同一张 <code>ensemble.onnx</code> 图可以在 C++ 中使用，这正是 DaVinci 集成层所需（<a href="#ch21" class="xref"></a>）；导出的图在导出时与 torch 参照实现做过数值核对（混合参数差异须小于 10<sup>−4</sup>，原始 log 尺度小于 10<sup>−5</sup>）。torch 路径保留为参照实现并用于训练。</p>
+
+<p>后端选择是自动的：<code>--backend auto</code>（默认）下 <code>Corrector</code> 在 onnxruntime 可导入时用它，否则退回 torch。ONNX 会话使用 CPU 执行提供器；每次调用至多评估 4 096 个电子为一批。前向传播之外的一切——特征计算、混合读出、校准、四动量缩放——在两个后端上是完全相同的 numpy 代码，因此后端选择在物理输出上的差异不可能超过已验证的 10<sup>−5</sup> 量级。端到端验证（<a href="#ch20" class="xref"></a>）在整个测试集上确认了这一点：ONNX 后端经 ROOT 路径算出的 log 尺度与研究方案最多相差 2.66×10<sup>−7</sup>（中位数 1.9×10<sup>−8</sup>）。</p>
+
+<h2>系统架构</h2>
+
+<p><a href="#fig-arch" class="xref"></a> 把各部分拼在一起。左侧训练侧——位于研究区、不分发——通过包的训练组件把带真值的 Z → ee 模拟 ntuple 变成模型包。模型包是越过边界的唯一产物。右侧生产侧只消费它：与产生训练样本完全相同的特征代码计算分析 ntuple 中每个电子的特征，<code>Corrector</code> 评估三个种子、取平均、校准，I/O 层把结果写成 friend 树（或可选的合并副本）。边界下方是两个未来的集成层：DaVinci 层通过 ONNX Runtime 复用同一模型包并配以 C++ 版特征计算；重建层是 Run 3 重训之后的长期选项（<a href="#ch21" class="xref"></a>）。</p>
+
+<figure id="fig-arch"><svg viewBox="0 0 900 430" style="width:170mm" font-family="Helvetica, Arial, sans-serif">
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#164f50"/></marker></defs>
+<rect x="10" y="30" width="380" height="290" rx="8" fill="#f4f8f6" stroke="#1f6f62" stroke-width="1.5"/>
+<text x="200" y="22" font-size="14" text-anchor="middle" fill="#0f3d3e" font-weight="bold">训练侧（研究区，不分发）</text>
+<rect x="30" y="50" width="340" height="52" rx="5" fill="#ffffff" stroke="#7aa89b"/>
+<text x="200" y="72" font-size="12" text-anchor="middle">Z→ee MC ntuple（含真值）</text>
+<text x="200" y="90" font-size="12" text-anchor="middle">beryl.train.extract_training</text>
+<rect x="30" y="122" width="340" height="44" rx="5" fill="#ffffff" stroke="#7aa89b"/>
+<text x="200" y="141" font-size="12" text-anchor="middle">beryl.train.train × 3 个种子（42、7、123）</text>
+<text x="200" y="157" font-size="12" text-anchor="middle">使用 beryl.features——与推理同一份代码</text>
+<rect x="30" y="186" width="340" height="40" rx="5" fill="#ffffff" stroke="#7aa89b"/>
+<text x="200" y="211" font-size="12" text-anchor="middle">beryl.train.make_bundle + 校准表</text>
+<rect x="30" y="246" width="340" height="54" rx="5" fill="#ffffff" stroke="#7aa89b"/>
+<text x="200" y="268" font-size="12" text-anchor="middle">一致性测试：特征逐位一致，</text>
+<text x="200" y="286" font-size="12" text-anchor="middle">σ68 = 0.0445 复现，ONNX ≡ torch</text>
+<rect x="470" y="30" width="420" height="290" rx="8" fill="#eef6fb" stroke="#3b82b6" stroke-width="1.5"/>
+<text x="680" y="22" font-size="14" text-anchor="middle" fill="#164f50" font-weight="bold">生产侧（分发）</text>
+<rect x="490" y="50" width="380" height="44" rx="5" fill="#ffffff" stroke="#7aa89b"/>
+<text x="680" y="69" font-size="12" text-anchor="middle">分析 ntuple（Run 2：digit、簇、径迹）</text>
+<text x="680" y="85" font-size="12" text-anchor="middle">beryl.features.compute_features——与训练同一份代码</text>
+<rect x="490" y="114" width="380" height="52" rx="5" fill="#ffffff" stroke="#7aa89b"/>
+<text x="680" y="135" font-size="12" text-anchor="middle">Corrector：3 个种子（ONNX Runtime 或 torch）</text>
+<text x="680" y="151" font-size="12" text-anchor="middle">→ log 尺度取平均 → 按宽度分箱校准</text>
+<rect x="490" y="186" width="380" height="44" rx="5" fill="#ffffff" stroke="#7aa89b"/>
+<text x="680" y="205" font-size="12" text-anchor="middle">beryl.io_root：friend 树（默认）或合并副本</text>
+<text x="680" y="221" font-size="12" text-anchor="middle">beryl-correct INPUT.root OUTPUT.root</text>
+<rect x="490" y="250" width="380" height="50" rx="5" fill="#ffffff" stroke="#7aa89b"/>
+<text x="680" y="271" font-size="12" text-anchor="middle">分支 &lt;P&gt;_BERYL_PX/PY/PZ/PE/PT/P、</text>
+<text x="680" y="289" font-size="12" text-anchor="middle">Scale/Sigma/Q16/Q84/BremFrac/Status、BERYL_Version</text>
+<rect x="240" y="350" width="420" height="56" rx="8" fill="#fdf6ec" stroke="#e08a1e" stroke-width="1.5"/>
+<text x="450" y="372" font-size="12" text-anchor="middle" font-weight="bold">模型包 BERYL-vX.Y.Z</text>
+<text x="450" y="390" font-size="11.5" text-anchor="middle">开发期：仓库内 models/（约 2 MB）· 生产期：CVMFS 数据包</text>
+<line x1="200" y1="320" x2="380" y2="350" stroke="#164f50" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="520" y1="350" x2="680" y2="320" stroke="#164f50" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="450" y="338" font-size="11.5" text-anchor="middle" fill="#164f50">越过边界的唯一产物</text>
+<rect x="10" y="380" width="200" height="44" rx="5" fill="#ffffff" stroke="#b9c7c3"/>
+<text x="110" y="398" font-size="11" text-anchor="middle">B 层（仅接口）：DaVinci</text>
+<text x="110" y="414" font-size="11" text-anchor="middle">C++ 特征 + onnxruntime</text>
+<rect x="700" y="380" width="190" height="44" rx="5" fill="#ffffff" stroke="#b9c7c3"/>
+<text x="795" y="398" font-size="11" text-anchor="middle">C 层（长期）：Rec</text>
+<text x="795" y="414" font-size="11" text-anchor="middle">Run 3 重训，去掉 Prs/Spd</text>
+<line x1="240" y1="380" x2="110" y2="380" stroke="#b9c7c3" stroke-width="1" marker-end="url(#arr)"/>
+<line x1="660" y1="380" x2="795" y2="380" stroke="#b9c7c3" stroke-width="1" marker-end="url(#arr)"/>
+</svg>
+<figcaption>BERYL 系统架构。训练侧（左）生产模型包（中）；生产侧（右）只消费它。跨越边界共享的唯一代码是特征计算。B 层（DaVinci）与 C 层（重建级）复用同一模型包，仅以接口形式写文档（<a href="#ch21" class="xref"></a>）。</figcaption>
+</figure>
+
+<p>这个架构有两条性质值得明说。第一，模型包是研究与生产之间<em>唯一</em>的耦合：发布新模型就是发布一个新的模型包目录，而分析通过把 <code>BERYL_MODEL_PATH</code> 指向某个带版本的目录来锁定自己的模型。第二，设计可以优雅降级：没有 torch、没有 PyROOT、没有任何 LHCb 软件，包仍然可以安装、在 CPU 上跑 ONNX 后端、只用 uproot 写出 friend 树。各可选部件（torch、PyROOT、训练组件）都挂在定义清晰的接缝上。</p>
+
+<div class="warn"><p>特征计算是整个系统中安全攸关的部分。面对新的输入格式时绝不要临时重写一份：先做移植，然后在同一批电子上与 <code>beryl.features</code> 证明一致性（包自带的测试正是这样对研究 npz 文件做的，容差为每个特征 10<sup>−6</sup> 绝对 / 10<sup>−5</sup> 相对，即 float32 舍入量级）。悄悄分叉的特征不会崩溃——它只是悄悄地把每个动量都变差。</p></div>
+
+</section>

@@ -1,0 +1,228 @@
+<section class="chapter" id="ch05" data-title="The calorimeter-only Cell Transformer">
+<h1>Reproducing the slides: the calorimeter-only Cell Transformer</h1>
+
+<p>This chapter describes the first step of the research programme: a faithful, leak-free
+reproduction of the Cell Transformer (CT) baseline from the slides
+<em>Enhancing Electron Energy Resolution at LHCb with Cell Transformer Regression</em>.
+The reproduction matters for two reasons. First, it validates the whole data pipeline —
+cell decoding, geometry, truth matching, training and evaluation — against an external
+reference result. Second, it establishes the calorimeter-only performance level that every
+later algorithm in <a href="#ch06" class="xref"></a> to <a href="#ch08" class="xref"></a>
+must beat. The data samples, the file-level split and the truth matching are described in
+<a href="#ch03" class="xref"></a>; the metrics (response R, σ68, DSCB fits) in
+<a href="#ch04" class="xref"></a>.</p>
+
+<table class="data" id="tab-ch05-defs"><caption>Algorithm codes used in this chapter.</caption>
+<thead><tr><th>Code</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>RECO</td><td>Default LHCb electron reconstruction: track momentum plus BremAdder bremsstrahlung-photon recovery; no machine learning</td></tr>
+<tr><td>CT-S</td><td>Calorimeter-only Cell Transformer, small network (29,889 parameters); the slide reproduction</td></tr>
+<tr><td>CT</td><td>Calorimeter-only Cell Transformer, large network (80,833 parameters)</td></tr>
+<tr><td>MU</td><td>Z→μμ muons with the default reconstruction; resolution reference only, not an electron result</td></tr>
+</tbody></table>
+
+<h2>Motivation</h2>
+
+<p>The default reconstruction (RECO) measures the electron momentum from the track deflection
+in the dipole magnet and adds back bremsstrahlung photons found by the BremAdder near the
+photon impact point. On this sample it fails in two characteristic ways
+(<a href="#ch02" class="xref"></a>): for 93.9% of the electrons no photon is added at all, so
+the reconstructed momentum equals the post-radiation track momentum, and the calorimeter
+cells are saturated at E<sub>T</sub> ≈ 10 GeV, so even the energy that is recorded is clipped.
+The response of RECO has a median of 0.925 and a σ68 of 0.1375, and the reconstructed
+Z→ee mass peaks at 84.0 GeV (DSCB fit), far below the Z mass.</p>
+
+<p>The slides proposed to treat the ECAL cells of the electron cluster as tokens of a small
+Transformer and to regress the correction directly. This is attractive because the cell
+pattern — how much energy sits in saturated versus unsaturated cells, and how it is
+distributed around the electron and photon impact points — contains exactly the information
+that the default reconstruction ignores. Reproducing the result with our own data handling
+also exposed three defects of an earlier attempt that had to be fixed before any number
+could be trusted: a test-set leak (training had used a random per-electron split, so about
+80% of the "test" electrons had been seen in training), a wrong ECAL geometry decoding
+(inner and outer areas swapped, wrong cell sizes), and double-counted cells shared between
+the electron cluster and a bremsstrahlung cluster. The pipeline of
+<a href="#ch03" class="xref"></a> fixes all three: the split is by ntuple file
+(165/20/22 files for train/validation/test), the CaloCellID bit layout is decoded properly,
+and digits are de-duplicated by cell identifier.</p>
+
+<h2>Method</h2>
+
+<h3>Inputs: cell tokens and global features</h3>
+
+<p>Every ECAL cell within ΔR &lt; 0.2 of the electron direction becomes one token, after
+de-duplication and sorting by decreasing energy, with at most 64 cells kept (the test-sample
+mean is 41 cells per electron, so the cap is rarely reached). Each cell carries 15 features:
+the eleven of the slides — energy e, transverse energy e<sub>T</sub>, cell centre
+(x, y, z), column and row indices, η, φ, and the offsets dx, dy from the main-cluster
+centre — plus four added in this work: the ADC count, a saturation flag (ADC = 3839), a flag
+for membership in a BremAdder photon cluster rather than the main cluster, and the energy
+fraction of a shared cell assigned to this cluster. The saturation flag is what lets the
+network treat clipped cells differently from genuinely small deposits; the photon-cluster
+flag tells it which cells the default reconstruction already attributed to bremsstrahlung.</p>
+
+<p>Alongside the cell tokens, 25 global features summarise the electron and the event: the
+default-reconstruction momentum vector (P, p<sub>T</sub>, p<sub>x</sub>, p<sub>y</sub>,
+p<sub>z</sub>, E), η and φ, the cluster energy sums E1, E4 and E9 around the seed cell, the
+cluster position and energies (HypoX, HypoY, ClusterE, HypoE, HypoEt), calorimeter
+identification quantities (CaloChargedEcal, CaloEoverP), and seven additions: preshower and
+SPD energies, the BremMatch variable, the number of clusters, the number of input cells, the
+number of saturated cells, and the track p<sub>T</sub> as a feature (the track momentum
+vector itself is <em>not</em> used — that is the step of <a href="#ch06" class="xref"></a>).
+All inputs are z-score normalised with training-set means and standard deviations and
+clipped to ±8.</p>
+
+<h3>Network: small and large</h3>
+
+<p>The architecture follows the slides. Each cell vector is linearly embedded into a
+d<sub>model</sub>-dimensional space and processed by a pre-norm Transformer encoder with
+GELU activations and dropout 0.1; padding masks hide empty token slots. The cell outputs are
+combined by masked mean pooling. The global features pass through a small MLP
+(LayerNorm + ReLU), are concatenated with the pooled cell vector, and a regression head
+produces a single number ŷ. Two sizes were trained:</p>
+
+<ul>
+<li><strong>CT-S</strong> (the slide configuration): d<sub>model</sub> = 48, 3 attention
+heads, 2 encoder layers, FFN width 32 — 29,889 parameters;</li>
+<li><strong>CT</strong>: d<sub>model</sub> = 64, 4 heads, 3 layers, FFN width 64 —
+80,833 parameters.</li>
+</ul>
+
+<p>Both are tiny by modern standards (the large model is about 0.3 MB in float32). The point
+of training the two sizes is to separate the gain from the <em>information content</em> of
+the inputs from the gain from raw capacity: if a physics-relevant input is missing, making
+the network larger should not fix it — and the later chapters show exactly this pattern.</p>
+
+<h3>Target, loss and correction</h3>
+
+<p>The regression target is the logarithm of the ratio of true to reconstructed transverse
+momentum,</p>
+<div class="eq" id="eq-ch05-target" data-tex="y = \log \frac{p_{T,\mathrm{true}}}{p_{T,\mathrm{reco}}}, \qquad p_{T,\mathrm{corr}} = p_{T,\mathrm{reco}} \cdot \exp(\hat{y})"></div>
+<p>and the loss is the log-cosh of the residual,</p>
+<div class="eq" id="eq-ch05-loss" data-tex="\mathcal{L} = \log \cosh \left( y - \hat{y} \right)"></div>
+<p>which behaves like the squared error for small residuals and like the absolute error for
+large ones. This choice is deliberate: the residual distribution has a long tail (electrons
+that radiated 40% or more of their momentum before the magnet), and a pure squared error
+would let those few events dominate the training, degrading the bulk. Working in log space
+makes the correction multiplicative, so the network only ever learns a positive scale
+factor; the direction is taken unchanged from the track, because the track direction error
+corresponds to only 10–20 MeV on p<sub>x</sub> and p<sub>y</sub> — about 1/200 of the
+momentum error (<a href="#ch04" class="xref"></a>).</p>
+
+<p>Training uses AdamW with learning rate 3×10<sup>−4</sup>, cosine annealing after a 3%
+warm-up, batch size 1024, at most 50 epochs with early stopping on the validation loss, on
+355,587 training electrons. One CT-S training takes about 13 minutes on an Apple M3 Max;
+the large model about 40 minutes.</p>
+
+<h2>Results</h2>
+
+<p>On the held-out test set of 46,901 electrons (18,600 Z candidates), the Cell Transformer
+transforms the result, as summarised in <a href="#tab-ch05-results" class="xref"></a>.
+The single-electron response median moves from 0.925 (RECO) to 1.014 (CT-S) and 1.001 (CT),
+and σ68 shrinks from 0.1375 to 0.0689 and 0.0633 — a factor of two. The Z→ee mass peak moves
+from 84.0 GeV to 90.61 GeV for CT-S, within 0.6 GeV of the value expected from the true
+electron kinematics, and the DSCB width of the peak narrows from 5.45 GeV to 5.02 GeV (CT-S)
+and 4.75 GeV (CT).</p>
+
+<table class="data" id="tab-ch05-results"><caption>Test-set results of the calorimeter-only Cell Transformers. Response R = p<sub>T,corr</sub>/p<sub>T,true</sub>; m<sub>ee</sub> peak position and width from the DSCB fit (<a href="#ch04" class="xref"></a>).</caption>
+<thead><tr><th>Code</th><th>Parameters</th><th>R median</th><th>R σ68</th><th>Within ±2%</th><th>m<sub>ee</sub> DSCB μ [GeV]</th><th>m<sub>ee</sub> DSCB σ [GeV]</th></tr></thead>
+<tbody>
+<tr><td>RECO</td><td>—</td><td>0.925</td><td>0.1375</td><td>25.2%</td><td>83.96</td><td>5.45</td></tr>
+<tr><td>CT-S</td><td>29,889</td><td>1.014</td><td>0.0689</td><td>24.7%</td><td>90.61</td><td>5.02</td></tr>
+<tr><td>CT</td><td>80,833</td><td>1.001</td><td>0.0633</td><td>29.0%</td><td>89.47</td><td>4.75</td></tr>
+<tr><td>MU (reference)</td><td>—</td><td>1.000</td><td>0.0144</td><td>76.8%</td><td>90.76</td><td>2.37</td></tr>
+</tbody></table>
+
+<p>Three observations from this table deserve emphasis. First, the large network is better in
+resolution (0.0633 vs 0.0689) and unbiasedness (median 1.001 vs 1.014), so capacity helps —
+but only modestly, and both remain a factor of 4.4–4.8 above the muon reference of 0.0144.
+Second, the ±2% fraction barely improves over RECO for CT-S: the network recovers the
+<em>average</em> electron very well, but the per-event width is limited by something the
+calorimeter alone cannot provide. Third, the CT mass peak (89.47 GeV) sits lower than the
+CT-S peak (90.61 GeV) even though CT is the better model — an apparent paradox that is
+resolved below: the peak position is not a resolution metric.</p>
+
+<p>The ablations of the reproduction report quantify where the performance comes from.
+Keeping only the eleven slide cell features and eighteen slide globals degrades σ68 to
+0.074; replacing the Transformer with an MLP over per-cell summary statistics gives 0.079;
+and using only the 25 global features, with no cells at all, gives 0.089. The cell-level
+attention over individual deposits is therefore the essential ingredient, and the added
+features (saturation flag, ADC, cluster membership) contribute measurably. The three
+training seeds of the small model give m<sub>ee</sub> peaks of 90.61, 89.89 and 89.92 GeV
+(mean 90.14 ± 0.41 GeV), showing that the seed-to-seed variation of the peak position is
+several times larger than the fit error on a single seed — a warning against tuning
+algorithms on the peak position alone.</p>
+
+<figure id="fig-train_curves_CT"><img src="figures/en/train_curves_CT.png" alt="Training and validation loss of CT versus epoch"><figcaption>Training of CT (run cellT_big_seed42): 47 epochs were run, the best epoch is 37 (dotted line) with validation loss 0.0067; the last epoch reaches train/validation losses of 0.0060/0.0068. The model has 80,833 parameters and trained for 0.7 h. There is no sign of overfitting divergence — the validation loss is flat after its minimum, which is why the later, larger trainings of <a href="#ch06" class="xref"></a>–<a href="#ch08" class="xref"></a> simply run 50 epochs and pick the best epoch on the validation set.</figcaption></figure>
+
+<h2>Why the corrected peak does not sit at the Z mass</h2>
+
+<p>The regression target is the true momentum of each individual electron, not the Z mass, so
+a perfect per-electron correction does not automatically place the m<sub>ee</sub> peak at
+91.2 GeV. The reproduction report decomposes the remaining gap into three contributions.
+(1) The truth target is the bare electron without final-state-radiation photons, which caps
+the achievable peak at about 91.07 GeV — a 0.1 GeV effect. (2) The truth mass distribution
+has a low-mass tail; convolving it with a finite per-electron resolution pulls the mode down
+by 0.4–0.8 GeV for the 5–7% resolutions relevant here. (3) The per-electron residual is
+correlated with the event kinematics (regression to the mean: large-loss electrons are
+under-corrected, small-loss electrons over-corrected), which contributes another ≈0.8 GeV.
+None of these is a training failure; they are intrinsic to per-electron median regression
+with finite resolution. The practical consequence, used throughout this manual, is that
+algorithms are ranked by σ68 and by per-bin response medians — never by how close their
+m<sub>ee</sub> peak sits to 91.2 GeV.</p>
+
+<h2>The standard comparison figures</h2>
+
+<p><a href="#fig-cmp_repro_pT" class="xref"></a> to <a href="#fig-cmp_repro_mee" class="xref"></a>
+are the standard seven-variable comparison set for this family (how to read these figures is
+explained in <a href="#ch04" class="xref"></a>): for each of p<sub>T</sub>, p<sub>x</sub>,
+p<sub>y</sub>, p<sub>z</sub>, p, E and m<sub>ee</sub>, the left panel overlays the
+distributions with the MC truth in grey, and the right panel shows the residual to the truth
+with its median and σ68. The dashed muon curve is the Z→μμ default reconstruction, scaled to
+the electron entry count — a resolution reference, not an electron result.</p>
+
+<p>The pattern is uniform across all seven variables. RECO is shifted (median −3.10 GeV on
+p<sub>T</sub>, −28.4 GeV on p<sub>z</sub>) and wide; CT-S removes the shift only partially
+(median +0.56 GeV on p<sub>T</sub>) while CT is nearly unbiased (+0.03 GeV) and
+significantly narrower (σ68 2.69 vs 5.92 GeV on p<sub>T</sub>, 4.74 vs 10.10 GeV on
+m<sub>ee</sub>). Yet the electron curves remain far from the muon reference (0.62 GeV on
+p<sub>T</sub>, 1.10 GeV on m<sub>μμ</sub>): the calorimeter-only network has squeezed out
+what the cell pattern offers, and the remainder — as <a href="#ch06" class="xref"></a> shows —
+must come from the track.</p>
+
+<figure id="fig-cmp_repro_pT"><img src="figures/en/cmp_repro_pT.png" alt="Standard comparison repro for pT"><figcaption>Standard comparison set "repro", variable p<sub>T</sub>: RECO versus the calorimeter-only Cell Transformers (CT-S small, CT large). Left: distributions with MC truth (grey); right: residual reco − truth, σ68 [GeV]: RECO 5.92, CT-S 2.88, CT 2.69, muons 0.62. The muon curve is the Z→μμ default reconstruction scaled to the electron count, a resolution reference only.</figcaption></figure>
+
+<figure id="fig-cmp_repro_px"><img src="figures/en/cmp_repro_px.png" alt="Standard comparison repro for px"><figcaption>Set "repro", variable p<sub>x</sub>. Residual σ68 [GeV]: RECO 3.88, CT-S 1.89, CT 1.71, muons 0.36. All three reconstructions are nearly unbiased in p<sub>x</sub> (medians ≈ 0); the gain is purely in width, because the direction is taken from the track and only the scale is corrected.</figcaption></figure>
+
+<figure id="fig-cmp_repro_py"><img src="figures/en/cmp_repro_py.png" alt="Standard comparison repro for py"><figcaption>Set "repro", variable p<sub>y</sub>. Residual σ68 [GeV]: RECO 3.61, CT-S 1.64, CT 1.48, muons 0.35. Same pattern as p<sub>x</sub>.</figcaption></figure>
+
+<figure id="fig-cmp_repro_pz"><img src="figures/en/cmp_repro_pz.png" alt="Standard comparison repro for pz"><figcaption>Set "repro", variable p<sub>z</sub>. Residual σ68 [GeV]: RECO 63.13, CT-S 29.31, CT 27.52, muons 8.22. The dominant momentum component shows the same factor-of-two gain; the RECO median of −28.4 GeV is the integrated bremsstrahlung loss.</figcaption></figure>
+
+<figure id="fig-cmp_repro_p"><img src="figures/en/cmp_repro_p.png" alt="Standard comparison repro for p"><figcaption>Set "repro", variable p. Residual σ68 [GeV]: RECO 63.45, CT-S 29.53, CT 27.76, muons 8.24.</figcaption></figure>
+
+<figure id="fig-cmp_repro_E"><img src="figures/en/cmp_repro_E.png" alt="Standard comparison repro for E"><figcaption>Set "repro", variable E. The energy residual is numerically identical to that of p because the electron mass is negligible at these momenta (σ68 [GeV]: RECO 63.45, CT-S 29.53, CT 27.76, muons 8.24).</figcaption></figure>
+
+<figure id="fig-cmp_repro_mee"><img src="figures/en/cmp_repro_mee.png" alt="Standard comparison repro for mee"><figcaption>Set "repro", variable m<sub>ee</sub>, built from the two electrons of each event. Residual σ68 [GeV]: RECO 10.10, CT-S 5.08, CT 4.74, muons (m<sub>μμ</sub> − m<sub>μμ,true</sub>) 1.10. The RECO median of −11.0 GeV is why the uncorrected Z peak sits at 84 GeV.</figcaption></figure>
+
+<h2>Interpretation</h2>
+
+<p>The reproduction confirms the central claim of the slides on an independent, leak-free
+pipeline: a small Transformer over ECAL cells halves the resolution of the default
+reconstruction and restores the Z peak to within a per mille of where per-electron truth
+regression can put it. It also draws the map of what is left. The residual response is still
+five times wider than the track-only measurement of a non-radiating electron, the bias at
+large radiated fraction remains (the response median still drops in the highest-radiation
+bins, quantified in <a href="#ch06" class="xref"></a>), and
+the network can only <em>infer</em> the energy hidden in saturated cells from the
+neighbouring pattern — it has no access to the one quantity that is measured precisely for
+every electron: the track momentum. Adding the track is the subject of
+<a href="#ch06" class="xref"></a>.</p>
+
+<div class="lessons"><h3>Lessons</h3><ul>
+<li>A leak-free pipeline is a precondition, not a refinement: with a random per-electron split the earlier attempt reported a peak at 91.0 GeV that could not be trusted; the honest, file-split reproduction gives 90.61 GeV with σ68 0.069.</li>
+<li>A small Transformer over calorimeter cells (29,889–80,833 parameters) already halves the resolution of the default reconstruction: σ68 0.1375 → 0.0689 (CT-S) / 0.0633 (CT), m<sub>ee</sub> peak 84.0 → 90.61 GeV.</li>
+<li>Cell-level attention is the essential ingredient — globals alone reach only 0.089, an MLP over cell summaries 0.079.</li>
+<li>Rank algorithms by σ68 and per-bin medians, never by the m<sub>ee</sub> peak position: the better model (CT) has the lower peak because peak position mixes resolution with regression-to-the-mean correlations.</li>
+<li>The calorimeter alone saturates as an information source: the remaining resolution gap to the muon reference (a factor ≈ 4.4) requires the track (<a href="#ch06" class="xref"></a>).</li>
+</ul></div>
+</section>

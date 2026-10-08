@@ -1,0 +1,66 @@
+<section class="chapter" id="ch13" data-title="Research conclusions">
+<h1>Research conclusions</h1>
+
+<p>This chapter closes Part II: it distils the dozens of runs of <a href="#ch05" class="xref"></a> to <a href="#ch12" class="xref"></a> into seven conclusions, states what limits further gains, and lists the recommended next steps by priority. <a href="#fig-summary_s68_bar" class="xref"></a> is the overview of all algorithms.</p>
+
+<table class="data" id="tab-ch13-codes"><caption>Codes used in this chapter (the full list is defined in <a href="#ch01" class="xref"></a>).</caption>
+<thead><tr><th>Code</th><th>Meaning</th><th>Test σ68</th></tr></thead>
+<tbody>
+<tr><td>RECO</td><td>Default reconstruction (track momentum + BremAdder photon recovery)</td><td>0.1375</td></tr>
+<tr><td>CT</td><td>Calorimeter-only Cell Transformer, large</td><td>0.0633</td></tr>
+<tr><td>T1 / T7</td><td>CT + track, small network: single-value regression / mixture-density output</td><td>0.0576 / 0.0575</td></tr>
+<tr><td>T6 / T9</td><td>CT + track, large network: single-value regression / mixture-density output (strict control)</td><td>0.0521 / 0.0485</td></tr>
+<tr><td>S1 / S2 / S3</td><td>Two-stage algorithm / S1 without stage B / S1 with the ΔR cell cut re-applied</td><td>0.0528 / 0.0595 / 0.0734</td></tr>
+<tr><td>P4 / P5</td><td>Particle-flow inputs + mixture-density output: track anchor (pinned no-radiation component) / reco anchor</td><td>0.0467 / 0.0458</td></tr>
+<tr><td>P5-E</td><td>P5 three-seed ensemble (mean of log predictions)</td><td>0.0447</td></tr>
+<tr><td>P5-EC</td><td>P5 three-seed ensemble + width-binned post-calibration = BERYL v1.0.0</td><td>0.0445</td></tr>
+<tr><td>P1c</td><td>Control (not usable): MC-truth energies in saturated cells</td><td>0.0261</td></tr>
+<tr><td>P6</td><td>P5 + track-hit tokens and segment refit quantities (closure test)</td><td>0.0456</td></tr>
+<tr><td>P7a / P7b</td><td>P5 + 7×7 neighbourhood digits / plus classical desaturation inputs (saturation attacks)</td><td>0.0523 / 0.0498</td></tr>
+<tr><td>Z1</td><td>T9 + Z-mass-constrained pair fit (valid only for known Z→ee; not directly comparable)</td><td>0.0428</td></tr>
+<tr><td>MU</td><td>Z→μμ muons, default reconstruction (resolution reference)</td><td>0.0144</td></tr>
+</tbody></table>
+
+<h2>The seven conclusions</h2>
+
+<p><strong>1. Saturation is the bottleneck.</strong> A median 79.8% of an electron's deposited energy lies in saturated cells, and the hidden energy is a median 46.3% of the true momentum; every algorithm stalls at σ68 ≈ 0.10–0.115 inside the &gt;40% true-radiation bin. The P1c control (MC-truth energies in saturated cells) improves σ68 from 0.0566 to 0.0261, pricing the wall directly; both frontal attacks — neighbourhood digits (P7a) and classical profile desaturation (P7b) — failed (<a href="#ch11" class="xref"></a>).</p>
+
+<p><strong>2. The distributional output wins on unbiasedness.</strong> T6 and T9 share inputs, network and training; only the output form differs: 0.0521 versus 0.0485. Once the bias is decomposed away (each electron's response divided by its radiation-bin median), their intrinsic resolutions are nearly identical (0.0477 versus 0.0474) — the entire advantage of the mixture density comes from removing the systematic bias: single-value regression over-corrects non-radiating electrons and under-corrects strongly radiating ones (regression to the mean), while the distributional output can express 'this electron may have radiated nothing, or 20%' (<a href="#ch06" class="xref"></a>).</p>
+
+<p><strong>3. Mixture densities need capacity.</strong> At small network size the mixture density (T7, 0.0575) is no better than single-value regression (T1, 0.0576); the advantage of the distributional output only appears with the ~80k-parameter large network. Intuitively, learning a per-electron distribution needs more degrees of freedom than learning a single number (<a href="#ch06" class="xref"></a>).</p>
+
+<p><strong>4. The mixture gives calibrated per-electron uncertainties.</strong> The nominal 68% interval covers 70–71% in reality (slightly conservative, the harmless direction); the predicted width tracks the actual error across an order of magnitude; keeping only the best-predicted half of the electrons lowers σ68 to about 0.026 (P5-EC 0.0250). The uncertainty can be used directly for analysis selections and weights (<a href="#ch09" class="xref"></a>, <a href="#ch12" class="xref"></a>).</p>
+
+<p><strong>5. Stage B of the two-stage design contributes nothing; the complete, uncut cell set is the most valuable input.</strong> S1 and its stage-B-less variant S2 are practically identical (0.0528; the same-epoch validation losses differ little) — the second stage learned an almost identity correction — while re-applying the ΔR cut to S1's cells (S3) degrades to 0.0734, the worst of all ablations. This directly motivated the input design of P4/P5 (<a href="#ch08" class="xref"></a>).</p>
+
+<p><strong>6. The muon is the ceiling reference, and the best electron algorithm is still 3.1 times away.</strong> The Z→μμ track-momentum σ68 = 0.0144 sits at the same level as 'the track of a non-radiating electron' (0.0133) and the ideal limit 'track + true pre-magnet photon energy' (0.0151); the final recipe P5-EC reaches 0.0445. <a href="#fig-summary_debias" class="xref"></a> shows that P5-EC's bias contribution is already squeezed small — what remains is almost entirely intrinsic resolution, and the intrinsic resolution is set by saturation.</p>
+
+<p><strong>7. Residual bias: non-radiating electrons remain ~+1.4% high.</strong> Every distribution-output algorithm has a high median on truly non-radiating electrons (P5 1.0135), pulled up by the wide mixture components; ensemble and post-calibration remove only part of it (P5-EC 1.0097). This is the largest known bias of the final recipe (<a href="#ch10" class="xref"></a>).</p>
+
+<figure id="fig-summary_s68_bar"><img src="figures/en/summary_s68_bar.png" alt="all algorithms σ68"><figcaption>Response σ68 of all algorithms, sorted from best to worst; the dashed line is the Z→μμ muon reference, 0.0144. The default reconstruction RECO has 0.1375; among usable algorithms the best is P5-EC (0.0445), followed by P5-E (0.0447), still 3.1 times the muon reference. The hatched bars P1c (0.0261, control with MC-truth energies in saturated cells) and Z1 (0.0428, Z-mass constrained) are not comparable with the others.</figcaption></figure>
+
+<figure id="fig-summary_debias"><img src="figures/en/summary_debias.png" alt="de-bias analysis"><figcaption>De-biasing analysis: each electron's response is divided by the median of its true-radiation bin before σ68 is computed; the solid part is the de-biased σ68 and the hatched part the bias contribution. RECO falls from 0.1375 to 0.0417, T9 from 0.0485 to 0.0474, P5 from 0.0458 to 0.0443 and P5-EC from 0.0445 to 0.0430; P5's bias contribution (0.0015) is far smaller than RECO's (0.0958).</figcaption></figure>
+
+<h2>What limits further gains</h2>
+
+<p>Three boundaries have been mapped. First, the <strong>information boundary</strong>: the content of saturated cells is unrecoverable in the existing data — the ntuples hold neither per-cell preshower energies nor time samples, and the track is blind to pre-magnet radiation (<a href="#ch10" class="xref"></a>). Second, the <strong>statistical/training boundary</strong>: the seed spread of a single training (0.0008) already exceeds the statistical error of σ68 (0.0003), so no tuning of training details can reliably squeeze out gains beyond that scale. Third, the <strong>method boundary</strong>: the output form (mixture density), the input information (all cells + neighbour clusters + track), ensembling and calibration are all in place, and the P4–P7 comparisons show that architecture-level increments are exhausted.</p>
+
+<h2>Recommended next steps (by priority)</h2>
+
+<ol>
+<li><strong>An explicit desaturation network</strong>: supervised with the per-cell truth w<sub>e</sub> of saturated cells, learning the distribution of the hidden energy and feeding it into the mixture-density framework. This is the only direction that could approach the ideal limit of 0.0151 (<a href="#ch11" class="xref"></a>). If per-cell preshower read-outs or time samples become available, they should be added first.</li>
+<li><strong>Validation on real data</strong>: this study is entirely based on MagDown Z→ee MC. Before applying to data, the energy scale must be validated on Z→ee in data (m<sub>ee</sub> peak position, width, width-binned response), and the impact of MC/data differences on the calibration table must be studied.</li>
+<li><strong>Improve the width-binned calibration</strong>: the current 10-bin quantile calibration removes only about half of the residual bias; a finer width parametrisation or joint binning in (p<sub>T</sub>, η) may compress the no-brem bias further.</li>
+<li><strong>More seeds</strong>: P4, P6, P7a/P7b and others exist only as single seeds; confirming their small differences from P5 needs 2–3 more seeds each so that rankings stay solid against the 0.0008 seed spread.</li>
+<li><strong>A Z1-style pair fit on P5 for Z analyses</strong>: applying the Z-mass-constrained pair fit to P5's (instead of T9's) densities is expected to push the single-electron σ68 below 0.04 — but only for analyses on known Z→ee, and m<sub>ee</sub> can no longer serve as a check.</li>
+</ol>
+
+<div class="lessons"><h3>Lessons</h3><ul>
+<li>The final recipe P5-EC (BERYL v1.0.0) reaches σ68 = 0.0445: 3.1 times better than the default reconstruction, and still 3.1 times from the muon ceiling reference.</li>
+<li>Every step of the research path has an identified physical source of gain: the distributional output removes bias, the complete cell inputs add information, ensemble and calibration remove noise and residual bias — and architecture-level increments are exhausted.</li>
+<li>The remaining gap is almost entirely due to ECAL saturation: unsolvable with the existing data, the only direction is a w<sub>e</sub>-supervised explicit desaturation network.</li>
+<li>Known residue: a ~+1.0–1.4% overestimate on non-radiating electrons.</li>
+<li>Data validation, calibration refinement, more seeds for ranking stability, and a Z1-style pair fit for Z analyses are the remaining next steps, in priority order.</li>
+</ul></div>
+
+</section>

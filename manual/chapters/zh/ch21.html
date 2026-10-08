@@ -1,0 +1,108 @@
+<section class="chapter" id="ch21" data-title="集成进 LHCb 软件">
+<h1>集成进 LHCb 软件</h1>
+
+<p>BERYL v1.0.0 交付的是 ntuple 后处理（tier A）。本章说明算法所需的输入信息在 LHCb 各数据层级中是否存在、向 LHCb 软件栈集成的三层方案（A/B/C）、B 层（DaVinci 内 C++ 工具）的接口设计、可复用的官方组件，以及 Run 3 的注意事项。本章内容对应软件包文档 <code>docs/INTEGRATION_LHCB.md</code>；凡文中标注“（待核实）”的论断表示尚未在 LHCb 软件栈中查证。</p>
+
+<table class="data" id="tab-ch21-defs"><caption>本章用到的代号与术语</caption>
+<thead><tr><th>代号</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td>RECO</td><td>默认重建（LHCb 标准电子：径迹 + BremAdder 恢复），BERYL 的比例因子作用于它的四动量</td></tr>
+<tr><td>P5-EC</td><td>BERYL v1.0.0 交付的算法（粒子流混合密度，三种子集成 + 后校准）</td></tr>
+<tr><td>DST / µDST</td><td>LHCb 的完整与精简（Stripping）数据层</td></tr>
+<tr><td>Turbo / FULL (Sprucing)</td><td>Run 3 的两类流：Turbo 只持久化选中候选，FULL 保留更多重建信息供离线筛选</td></tr>
+<tr><td>TupleTool</td><td>DaVinci 中向 ntuple 逐个候选写分支的 C++ 工具；产生本研究 ntuple 的 TupleTool 已会读取 digit、簇与径迹测量</td></tr>
+<tr><td>tier A / B / C</td><td>三层集成方案：ntuple 后处理 / DaVinci 内算法 / 重建级（Rec）</td></tr>
+</tbody></table>
+
+<h2>输入信息在哪些数据层存在</h2>
+
+<p>BERYL 的硬需求是 <strong>cell 级 digit 信息</strong>（电子自己簇的 CaloDigit：能量、ADC、饱和），加上事件全部重建簇、径迹拟合结果（含 Kalman 节点残差）与量能器汇总量。这些信息在各数据层的可用性：</p>
+
+<table class="data" id="tab-ch21-tiers"><caption>所需信息在 LHCb 数据层中的可用性</caption>
+<thead><tr><th>信息</th><th>Run 2 DST</th><th>Run 2 µDST（Stripping）</th><th>Run 3 Turbo</th><th>Run 3 FULL / Sprucing</th><th>本研究 ntuple</th></tr></thead>
+<tbody>
+<tr><td>电子簇的 CaloDigit（能量、ADC、饱和）</td><td>有</td><td>通常无</td><td>需显式持久化</td><td>可以有</td><td>有</td></tr>
+<tr><td>事件全部重建簇</td><td>有</td><td>无</td><td>需显式持久化</td><td>有</td><td>有</td></tr>
+<tr><td>径迹测量残差（Kalman 节点）</td><td>有（fit result）</td><td>无</td><td>无</td><td>需持久化 fit result</td><td>有</td></tr>
+<tr><td>Prs/Spd 能量</td><td>有</td><td>有</td><td>探测器已拆除</td><td>不存在</td><td>有</td></tr>
+</tbody></table>
+
+<p>两点结论：</p>
+
+<ul>
+<li><strong>能不能直接在“DST 层面”运行？</strong>可以，但仅限完整 DST 或显式持久化了 digit 与 fit result 的流；在 µDST 与默认 Turbo 上输入缺失，放不下。这正是本研究的 TupleTool 要把 digit 自己写进 ntuple 的原因。</li>
+<li><strong>Run 3 需要重训。</strong>80 个全局量中有 2 个是 Prs/Spd 能量，训练 MC 又是 Run 2 几何与 L0 触发；特征规范必须去掉这两项（模型包主版本 +1）并用 Run 3 MC 重训（见 <a href="#ch19" class="xref"></a>）。网络结构本身与数据年代无关。</li>
+</ul>
+
+<h2>三层集成方案</h2>
+
+<table class="data" id="tab-ch21-abc"><caption>集成层 A / B / C</caption>
+<thead><tr><th>层</th><th>形态</th><th>需要改什么</th><th>何时</th></tr></thead>
+<tbody>
+<tr><td>A. ntuple 后处理（<strong>已交付</strong>）</td><td>Python 包 + CLI（<code>beryl-correct</code>），读现有 ntuple，写 friend 树或合并副本</td><td>不碰 LHCb 框架</td><td>现在</td></tr>
+<tr><td>B. DaVinci 内算法（仅接口文档）</td><td>C++ <code>TupleToolBeryl</code>（或 ThOr functor）：从 ProtoParticle → Track（fit result）、CaloHypo → CaloCluster → CaloDigit 重算同一套特征，调 onnxruntime，直接写分支</td><td>Gaudi 内特征计算的 C++ 复刻 + onnxruntime 链接 + 与 Python 的逐电子一致性测试</td><td>中期</td></tr>
+<tr><td>C. 重建级（Rec，长期）</td><td>替代/补充电子假设的 brem 恢复，使修正后动量成为 ProtoParticle/Particle 的动量</td><td>合作组评审、Run 3 无 Prs/Spd 重训、CPU 预算评估、事件模型中修正动量及其不确定度的存放方式</td><td>长期</td></tr>
+</tbody></table>
+
+<h2>B 层：C++ TupleTool 接口设计</h2>
+
+<p>B 层目前<strong>只有接口规范，没有交付实现</strong>。设计原则是“逐行复刻 Python 特征 + 调用同一张 ONNX 图”，使 B 层输出与 A 层逐电子一致。产生本研究 ntuple 的现有 TupleTool 就是骨架：它已经逐个候选检索 digit、簇与径迹测量，B 层只需在特征算完之后加一步推理。</p>
+
+<h3>输入及其来源（Gaudi 事件模型）</h3>
+
+<table class="data" id="tab-ch21-inputs"><caption>B 层输入：来源与所喂特征</caption>
+<thead><tr><th>输入</th><th>来源</th><th>喂给哪些特征</th></tr></thead>
+<tbody>
+<tr><td>径迹量：P、PT、PX、PY、PZ、χ²/NDoF、NDoF、ghost 概率、Velo/T/match 拟合 χ² 与 NDoF、nLHCbID、首态（X, Y, Z, TX, TY）、存储态（location, TX, TY）、测量的探测器/z/残差/残差误差</td><td>ProtoParticle → Track，含 fit result</td><td>全局量、6 个斜率变化量、14 个拟合残差统计量、径迹入口点 (x<sub>b</sub>, y<sub>b</sub>)</td></tr>
+<tr><td>电子簇 digit：CellID、E、ADC、fraction；簇的 seed、E、ET、digit 偏移与计数</td><td>CaloHypo → CaloCluster → CaloDigit</td><td>96 个 cell token × 23 特征、主簇/轫致辐射簇归属</td></tr>
+<tr><td>ECAL 匹配量：是否有主簇、主簇索引、主簇 E/X/Y、径迹 X/Y、ΔR；CaloEoverP、CaloEcalE、CaloPrsE、CaloSpdE、CaloBremMatch、CaloBremChi2、InAccBrem</td><td>现有 Calo/brem 匹配工具</td><td>全局量、径迹出口点 (x<sub>e</sub>, y<sub>e</sub>)、光子走廊</td></tr>
+<tr><td>事件簇容器：每个重建簇的 seed、size、E、ET、X、Y、带电荷关联数</td><td>事件级 CaloCluster 容器</td><td>至多 8 个邻近簇 token（各 12 特征）</td></tr>
+<tr><td>粒子四动量（默认重建）</td><td>Particle</td><td>全局量 1–8；修正后四动量的基</td></tr>
+</tbody></table>
+
+<h3>接口的四条硬性要求</h3>
+
+<ol>
+<li><strong>特征计算。</strong>C++ 代码必须是 <code>beryl/features.py</code> 的逐行移植（常数取自 <code>beryl/featurespec.py</code>），产出 <code>cells (96,23)</code>、<code>mask (96)</code>、<code>clus (8,12)</code>、<code>kmask (8)</code>、<code>glob (80)</code>、状态位与 p<sub>trk</sub>；归一化用模型包的 <code>stats.npz</code>。移植必须用<strong>同一批事件上的逐电子一致性测试</strong>验证：Python 包跑 ntuple、C++ 工具跑同一输入，逐电子逐特征比较（float32 舍入容差，与 Python 一致性测试相同）。</li>
+<li><strong>模型加载。</strong>用 onnxruntime 从模型包（由 <code>BERYL_MODEL_PATH</code> 或数据包路径定位）加载 <code>ensemble.onnx</code>；核对模型包的 <code>spec_hash</code> 与编译进 C++ 特征代码的哈希，不一致拒绝运行。</li>
+<li><strong>推理与读出。</strong>输入 <code>cells, mask, clus, kmask, glob</code>；输出 <code>logpi, mu, sig</code>，形状 (S,N,K)。C++ 侧复现 <code>beryl.mixture.quantiles</code> 的读出（CDF 网格上线性插值求中位数与 16 %/84 % 分位）、种子间平均，以及 <code>calibration.json</code>（<code>log_scale − corr[digitize(width, edges)]</code>）。</li>
+<li><strong>输出。</strong>与 Python 包相同的分支：<code>&lt;P&gt;_BERYL_PX/PY/PZ/PE/PT/P/Scale/Sigma/Q16/Q84/BremFrac/Status</code> 与版本字符串，状态位定义相同。</li>
+</ol>
+
+<div class="warn">开工前必须解决的已知差异：研究特征的 (x<sub>b</sub>, y<sub>b</sub>) 是<strong>用首态做直线外推</strong>到 ECAL 得到的；C++ 里惯例上会改用官方外推器（<code>ITrackExtrapolator</code>），这会轻微改变这些特征。两条路：要么 Python 侧同步改（新特征规范版本，重训或至少重验证），要么 C++ 移植保留直线规则。这一选择必须在 B 层启动时拍板，因为它决定 B 层能否复用现有模型包。</div>
+
+<h2>可复用的官方组件（B 层）</h2>
+
+<table class="data" id="tab-ch21-reuse"><caption>B 层可复用的 LHCb 组件</caption>
+<thead><tr><th>需求</th><th>组件</th><th>备注</th></tr></thead>
+<tbody>
+<tr><td>径迹外推到 ECAL 入口/出口</td><td><code>ITrackExtrapolator</code></td><td>当前 (x<sub>b</sub>, y<sub>b</sub>) 是首态直线外推；换用会改变特征（见上方警告）</td></tr>
+<tr><td>digit 与簇的访问、cellID 解码</td><td><code>LHCb::Detector::Calo::CellID</code></td><td>代替 Python 侧的位操作解码</td></tr>
+<tr><td>量能器几何</td><td><code>DeCalorimeter</code></td><td>代替硬编码的理想化网格（cell 尺寸 122.1/61.24/40.9 mm、z ≈ 12,650 mm）</td></tr>
+<tr><td>brem 匹配量</td><td><code>CaloBremMatch</code>、<code>CaloBremChi2</code>、<code>InAccBrem</code> 背后的官方 Calo 工具</td><td>现成量，直接取</td></tr>
+<tr><td>神经网络推理</td><td>LCG 软件栈中的 onnxruntime</td><td>ONNX Runtime 在 LCG 栈中可用（依据设计讨论，未逐一核对版本）</td></tr>
+<tr><td>LHCb 栈内现成的 ONNX 封装</td><td><strong>（待核实）</strong></td><td>LHCb 栈是否已有统一的 ONNX 封装尚未查证；B 层开工前应检索 Rec 仓库</td></tr>
+<tr><td>TupleTool 骨架</td><td>产生本 ntuple 的现有 TupleTool</td><td>已会取 digit、簇与径迹测量；B 层 = 它 + 一次推理</td></tr>
+</tbody></table>
+
+<h2>Run 3 注意事项</h2>
+
+<ul>
+<li><strong>Prs/Spd 已拆除。</strong>Run 3 模型必须用不含这两项（80 → 78 个全局量）的新特征规范重训（主版本 +1），不能沿用 v1.0.0 的模型包。</li>
+<li><strong>训练 MC。</strong>需要 Run 3 的 Z→ee 模拟样本；当前训练 MC 是 Run 2 几何与 L0 触发条件。Run 3 MC 的可用性是开工前提（待核实）。</li>
+<li><strong>数据层。</strong>Turbo 流默认不含 digit 与 fit result，需要显式持久化相应对象；FULL/Sprucing 路径可以带这些信息。哪些流能持久化 digit 与 fit result，需要与数据流负责人确认（待核实）。</li>
+<li><strong>触发层面的使用</strong>不在当前方案内；tier C 才涉及重建级集成，需要合作组评审与 CPU 预算评估。</li>
+</ul>
+
+<h2>待决问题</h2>
+
+<ol>
+<li>LHCb 栈是否已有可复用的 ONNX 封装（在 Rec 仓库中核实）。</li>
+<li>(x<sub>b</sub>, y<sub>b</sub>) 的外推器选择：保留直线规则，还是改用 <code>ITrackExtrapolator</code>（特征规范变更）。</li>
+<li>B 层是否纳入下一轮工作，以及哪些数据流可以持久化 digit 与 fit result。</li>
+<li>Run 3：重训用 Run 3 MC 的可用性，以及无 Prs/Spd 的精确特征清单。</li>
+<li>Z→ee 数据上的数据/MC 验证（峰位与宽度，可能的尺度与分辨率修正）——在软件包范围之外，见 <a href="#ch22" class="xref"></a>。</li>
+<li>C 层：修正动量能否在重建级被采纳，以及其不确定度在事件模型中的存放方式。</li>
+</ol>
+
+</section>

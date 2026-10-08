@@ -1,0 +1,123 @@
+<section class="chapter" id="ch11" data-title="The saturation problem">
+<h1>The saturation problem</h1>
+
+<p>Every preceding chapter kept hitting the same wall: the saturation of the ECAL read-out. This chapter describes the wall itself — how large it is, how much energy it hides, why all algorithms stall at the same resolution on strongly radiating electrons, and why two frontal attacks on it (neighbourhood digits and classical desaturation) both failed. The conclusion is that further progress needs information that does not exist in the current data.</p>
+
+<table class="data" id="tab-ch11-codes"><caption>Algorithm codes used in this chapter (the full list is defined in <a href="#ch01" class="xref"></a>).</caption>
+<thead><tr><th>Code</th><th>Meaning</th><th>Test σ68</th></tr></thead>
+<tbody>
+<tr><td>RECO</td><td>Default reconstruction (track momentum + BremAdder photon recovery)</td><td>0.1375</td></tr>
+<tr><td>P3</td><td>Particle flow, large; its per-cell head t<sub>tot</sub> serves as the de-saturated-energy reference</td><td>0.0501</td></tr>
+<tr><td>P4</td><td>Particle-flow inputs + mixture-density output, track anchor</td><td>0.0467</td></tr>
+<tr><td>P5</td><td>Particle-flow inputs + mixture-density output, reco anchor (previously the best)</td><td>0.0458</td></tr>
+<tr><td>P7a</td><td>P5 + tokens for all ECAL digits in 7×7 windows around the seed and saturated cells (run pf_mdn_win)</td><td>0.0523</td></tr>
+<tr><td>P7b</td><td>P7a + classical shower-profile-compensated energies of saturated cells as extra inputs (pf_mdn_desat)</td><td>0.0498</td></tr>
+<tr><td>P1c</td><td>Control (not a usable algorithm): the P1 small network with MC-truth energies in saturated cells; measures the cost of saturation</td><td>0.0261</td></tr>
+<tr><td>MU</td><td>Z→μμ muons, default reconstruction (resolution reference)</td><td>0.0144</td></tr>
+</tbody></table>
+
+
+<h2>The read-out chain: from scintillation light to a clipped count</h2>
+
+<p>To understand how saturation happens, follow one cell's energy on its way to a number. The scintillation light produced by the shower in the shashlik is collected by the photomultiplier, and the front-end electronics shapes the current into an analog pulse a few tens of nanoseconds wide with a Landau-like shape. A 12-bit ADC then samples it at 40 MHz (one sample every 25 ns), with the dynamic range calibrated so that about 10 GeV of transverse energy fills the range; <strong>3839</strong> is the electronics clipping point. <a href="#fig-sat_pulse" class="xref"></a> draws this as a single curve:</p>
+
+<ul>
+<li><strong>The signal itself is not lost — the read-out is.</strong> The blue curve is the true pulse (peak about 6200 counts, illustrative): it really exists in the detector, and the MC-truth branches (w<sub>e</sub> in <a href="#ch03" class="xref"></a>) remember it. But the ADC clips the read-out at 3839: a saturated sample records only 3839, and whether the true peak was 4000 or 6200 can no longer be told apart. The red shaded area is the energy hidden in this single cell.</li>
+<li><strong>In principle recoverable, in practice no ingredients.</strong> If every time sample were stored, the unsaturated edge samples plus the known pulse template would constrain the true peak quite well — this is the idea behind classical desaturation (the P7b section below). But the ntuples of this project store a single clipped read-out value per cell, not the time samples; the ingredients for such a recovery simply do not exist in the data (<a href="#ch03" class="xref"></a> already confirmed that the merged-digit file contains neither per-cell time samples nor preshower information).</li>
+</ul>
+
+<figure id="fig-sat_pulse"><img src="figures/en/sat_pulse.png" alt="Pulse shape and ADC clipping"><figcaption>Illustration (not data): a Landau-like true analog pulse (peak about 6200 counts) and its read-out after clipping by the 12-bit ADC. The front-end electronics samples the pulse every 25 ns; everything above 3839 reads as a flat plateau (the red shading is the hidden energy). Saturated samples (red squares) record only 3839; the unsaturated edge samples (green circles) plus the known pulse template could in principle recover the peak, but the ntuples of this project store a single clipped read-out per cell, not the time samples.</figcaption></figure>
+
+<p>The precise meaning of "saturation" throughout this manual is therefore: <strong>the read-out energy of a single cell is unknown above about 10 GeV of transverse energy</strong> — the truth branches keep the real deposit, the read-out branches keep the clipped value. The next section quantifies how much energy is hidden this way.</p>
+
+<h2>The physics and the numbers of saturation</h2>
+
+<p>Each ECAL cell is read out by a 12-bit ADC; at the corresponding energy scale the ADC count is clipped at exactly <strong>3839</strong>, corresponding to about 10 GeV of transverse energy. <a href="#fig-sat_adc" class="xref"></a> shows the ADC distribution of all 1,926,096 cells of the test electrons: no cell exceeds 3839, and the clip accumulates every deposit that 'would have been higher'. Ten GeV sounds high, but the median true momentum of the electrons in this sample is 403 GeV, so the core cell of the shower exceeds it easily:</p>
+
+<ul>
+<li><strong>99.1%</strong> of the electrons have at least one saturated cell (mean 1.27, median 1, at most 4); saturated cells are only 3.1% of all cells but sit at the brightest positions — for <strong>98.4%</strong> of the electrons the highest-energy cell is saturated (<a href="#fig-data_ncells" class="xref"></a>).</li>
+<li>The median share of an electron's true energy deposit lying in saturated cells is <strong>79.8%</strong> (<a href="#fig-sat_frac_energy" class="xref"></a>, left); for the 28,919 electrons radiating more than 3% of p before the magnet, the median share of the photon energy in saturated cells is 73% (right). Most of the energy of both the electron and its photons sits in clipped cells.</li>
+<li>The hidden energy (truth minus clipped read-out in saturated cells) has a median of <strong>0.889</strong> relative to the sum of the electron's cell read-outs (16–84% range 0.44–1.58), and a median of <strong>46.3%</strong> of the true momentum (mean 44.9%) (<a href="#fig-sat_hidden" class="xref"></a>). Put plainly: the calorimeter read-out sees on average only a little over half of the energy.</li>
+</ul>
+
+<figure id="fig-sat_adc"><img src="figures/en/sat_adc.png" alt="ADC saturation"><figcaption>ADC distribution of all 1,926,096 cells of the test electrons (left, log scale) and a zoom around 3839 (right). The ADC is clipped at 3839; no cell exceeds it. 99.1% of the electrons have at least one saturated cell, and for 98.4% the brightest cell is saturated.</figcaption></figure>
+
+<figure id="fig-data_ncells"><img src="figures/en/data_ncells.png" alt="cell counts and saturation"><figcaption>Number of cells per test electron (mean 41.1, at most 84, well below the cap of 96), neighbouring clusters (mean 3.53, capped at 8; 21% of electrons reach the cap) and saturated cells (mean 1.27; 99.1% of electrons have at least one). Saturated cells are only 3.1% of all cells but include the brightest cell of the electron.</figcaption></figure>
+
+<figure id="fig-sat_frac_energy"><img src="figures/en/sat_frac_energy.png" alt="energy share of saturated cells"><figcaption>Left: share of each electron's true energy deposit that lies in saturated cells, median 80%. Right: for the 28,919 electrons that radiate more than 3% of p before the magnet, the share of the photon energy that lies in saturated cells, median 73%. For both the electron and its photons most of the energy sits in clipped cells.</figcaption></figure>
+
+<figure id="fig-sat_hidden"><img src="figures/en/sat_hidden.png" alt="hidden energy"><figcaption>Energy hidden by saturation (truth minus clipped read-out in the saturated cells). Left: relative to the sum of the electron's cell read-outs, median 0.89 (16–84% range 0.44–1.58); right: relative to the true momentum p, median 46%.</figcaption></figure>
+
+<h2>The wall that saturation sets</h2>
+
+<p>Saturation directly explains two phenomena that run through this manual.</p>
+
+<p><strong>First, the common plateau in the high-radiation bin.</strong> In <a href="#fig-res_vs_brem" class="xref"></a> of <a href="#ch09" class="xref"></a>, every algorithm's within-bin σ68 in the &gt;40% true-radiation bin stalls at 0.10–0.115, independent of architecture, capacity and output form. These are exactly the electrons that lost most of their energy into saturated cells: the hidden energy is unrecoverable, and different algorithms can only make their best 'guess' within the same residual range.</p>
+
+<p><strong>Second, a control experiment prices the wall directly.</strong> P1c replaces the saturated-cell energies in the inputs of the P1 small network with MC truth (not a usable algorithm, only a measuring device): σ68 falls from P1's 0.0566 to <strong>0.0261</strong> (a 54% improvement), and the DSCB σ of m<sub>ee</sub> from 3.94 to 2.40 GeV (<a href="#fig-sat_control" class="xref"></a>). Saturation alone therefore accounts for most of the gap between the best current algorithm and the ideal limit of 'track + true pre-magnet photon energy' (0.0151).</p>
+
+<figure id="fig-sat_control"><img src="figures/en/sat_control.png" alt="saturation control"><figcaption>The cost of saturation (control experiment). P1 is the small particle-flow network; P1c is the same network with MC-truth energies in the saturated cells (not a usable algorithm). The response σ68 falls from 0.0566 (P1) to 0.0261 (P1c), an improvement of 54%, and the DSCB σ of m<sub>ee</sub> from 3.94 to 2.40 GeV; the default reconstruction gives 0.1375 and 5.45 GeV.</figcaption></figure>
+
+<p><a href="#fig-resp_vs_nsat" class="xref"></a> groups the response by the number of saturated cells: for electrons with 1, 2, ≥3 saturated cells the P5-EC σ68 is 0.0415, 0.0504, 0.0683 respectively — monotonically worse. The class with 0 saturated cells (only 400 electrons) is worst of all (0.2066); that is not a virtue of saturation but a selection effect: electrons that never saturate are low-transverse-energy electrons, whose absolute resolution is poor to begin with.</p>
+
+<figure id="fig-resp_vs_nsat"><img src="figures/en/resp_vs_nsat.png" alt="response versus saturated cells"><figcaption>Response median and σ68 by number of saturated cells (electrons per class [400, 33,644, 12,484, 373]). P5-EC σ68: 0.2066 / 0.0415 / 0.0504 / 0.0683 for 0, 1, 2, ≥3 saturated cells; default reco 0.2031 / 0.1232 / 0.1668 / 0.1977. The 0-saturated class is worst because of the low-energy selection effect.</figcaption></figure>
+
+<h2>Frontal attack I: neighbourhood digits (P7a)</h2>
+
+<p>Since most cells of the electron's own cluster are saturated, a natural idea is to hand the network <em>all</em> read-outs around the saturated cells and let it infer the clipped core energy from the peripheral shower shape. A new dataset, <strong>data_v5</strong>, was produced for this: from zee_mc_ecal_digits_merged.root (1.9 GB, containing the ECAL digits of all cells of the event, matched to the main sample by run/event number with 99.7% of the test set matched), all digits in 7×7 windows around the seed cell and around each saturated cell of every electron were extracted, one token per digit (13 features: energy, ADC, saturation flag, whether it belongs to this electron's cluster, position, offset from the seed, energy over track momentum, area), at most 96 window tokens, entering the same encoder as the original inputs — this is P7a.</p>
+
+<p>The result is significantly worse: σ68 = <strong>0.0523</strong> against P5's 0.0458, paired bootstrap +0.0066 ± 0.0004 (17.2σ; the seed spread of ~0.0008 rules out a fluctuation). On a comparable footing the validation NLL worsened from −1.646 (P5) to −1.566 (P7a) — the training itself degraded, not the test-set luck. The reasons are both in the data and in the structure (<a href="#fig-win_tokens" class="xref"></a>):</p>
+
+<ul>
+<li><strong>Data</strong>: the electron's own digit list in the original sample already contains all cells of the 5×5 around the seed (median 41 cells; 24 of the 25 cells of the 5×5 are already in the list), so P3/P4/P5 have always seen these neighbours. Of the average 37.6 digits in the 7×7 window, 31.4 duplicate existing cell tokens; only 6.2 are new (median 4) — and they are outer-ring cells, which carry almost no shower energy.</li>
+<li><strong>Structure</strong>: the duplicated cells enter the encoder a second time under a different normalisation, creating redundant tokens; and since pooling averages over all tokens, dozens of essentially empty outer-ring tokens dilute the useful cell representations.</li>
+</ul>
+
+<figure id="fig-win_tokens"><img src="figures/en/win_tokens.png" alt="window tokens"><figcaption>The 7×7 neighbourhood window used by P7a: on average 37.6 digits per electron, of which 31.4 are already in the electron's own digit list; only 6.2 are new (median 4). The right panel gives the fraction already in the list by distance from the central cell: 100% for 3×3, 95% for 5×5 and 84% for the full 7×7 — the window adds little new information.</figcaption></figure>
+
+<figure id="fig-train_curves_P7a"><img src="figures/en/train_curves_P7a.png" alt="P7a training curves"><figcaption>Training and validation loss of P7a (run pf_mdn_win): 50 epochs, best epoch 44 (dotted line) with validation loss −1.4939; at the last epoch the train/validation loss is −1.4042 / −1.4930. 97,198 parameters, 5.4 h. The right panel shows val_nll. The validation loss sits clearly above P5's −1.5767 (the conventions differ slightly, but the trend is comparable).</figcaption></figure>
+
+<h2>Frontal attack II: classical profile desaturation (P7b)</h2>
+
+<p>The second path is compensate-first-train-second: estimate the clipped energy of each saturated cell with the classical lateral shower-profile method and hand the estimate to the network as extra features (P7b adds 4 quantities per window token: the compensated energy, its logarithm, its ratio to the track momentum, and a compensation flag). The task is hard: the true energy of a saturated cell is a median 2.5 times the read-out. Three classical variants use reconstructed quantities only, with templates calibrated on training-set truth; they are evaluated on the test set against the per-cell truth w<sub>e</sub> (<a href="#tab-ch11-desat" class="xref"></a>, <a href="#fig-desat_cell" class="xref"></a>).</p>
+
+<table class="data" id="tab-ch11-desat"><caption>Energy recovery in saturated cells: median and σ68 of log(estimate/truth) (smaller is better, the median should be near 0). 59,583 saturated cells. The network's per-cell head (P3's t<sub>tot</sub>) is listed for reference.</caption>
+<thead><tr><th>Method</th><th>per-cell median</th><th>per-cell σ68</th><th>correlation</th><th>per-electron hidden-energy median</th><th>σ68</th></tr></thead>
+<tbody>
+<tr><td>Clipped read-out as-is (stuck at 3839)</td><td>−0.91</td><td>0.46</td><td>0.74</td><td>−0.98</td><td>0.37</td></tr>
+<tr><td>A. Double-exponential radial profile fitted on unsaturated cells (used by P7b)</td><td>−0.52</td><td>0.45</td><td>0.79</td><td>−0.59</td><td>0.42</td></tr>
+<tr><td>B. Truth-binned template, centre at the track impact point, mean</td><td>−0.55</td><td>0.59</td><td>0.57</td><td>−0.60</td><td>0.59</td></tr>
+<tr><td>C. As B, finer position bins, median, least squares</td><td>−0.25</td><td>0.93</td><td>0.45</td><td>−0.21</td><td>0.93</td></tr>
+<tr><td>Network per-cell head (P3's t<sub>tot</sub>, truth-supervised)</td><td>+0.02</td><td>0.16</td><td>0.92</td><td>+0.02</td><td>0.07</td></tr>
+</tbody></table>
+
+<p>Even the best classical variant (A) underestimates the saturated-cell energy systematically (log median −0.52, i.e. it recovers only about 40% of the hidden energy) with a per-cell σ68 of 0.45 — about 50% error per saturated cell. Added to the network, P7b reaches σ68 = <strong>0.0498</strong>: better than P7a (−0.0025 ± 0.0003, 8.3σ) but still significantly worse than P5 with nothing added (+0.0040 ± 0.0003, 12.2σ).</p>
+
+<p>Why shape-based methods are doomed: <a href="#fig-desat_lateral" class="xref"></a> shows that the shower-to-shower fluctuation of the lateral profile is too large. The median share of a non-radiating electron's true energy in the seed cell is 0.63 (Inner) / 0.69 (Middle) / 0.86 (Outer), with a wide spread (Outer 16–84% range 0.39–0.94); the first ring of 8 cells around it carries a median share of only 13.8% (Outer), and the ratio of the 84% to the 16% quantile is 8 (Outer) to 4 (Inner). The root cause is geometry: the cell side of 40.9–122.1 mm is much larger than the Molière radius of about 35 mm, so the shower sits almost entirely in one cell, the surrounding ring carries little information to begin with, and sub-centimetre impact-position variations multiply it by factors. Inferring the ~80% in the core from those few per cent has an intrinsic error above 50% — the assumption of a fixed bump shape does not hold at this granularity.</p>
+
+<figure id="fig-desat_cell"><img src="figures/en/desat_cell.png" alt="desaturation comparison"><figcaption>Energy recovery in saturated cells: log(prediction / truth). The classical shower-profile desaturation (fitted on the unsaturated cells) has per-cell median −0.52 and σ68 0.45, only slightly better than the clipped read-out (median −0.91) and systematically low; the per-cell head t<sub>tot</sub> of the P3 network gives +0.02 / 0.16. The right panel makes the same comparison for the summed saturated-cell energy of each electron.</figcaption></figure>
+
+<figure id="fig-desat_lateral"><img src="figures/en/desat_lateral.png" alt="lateral profile spread"><figcaption>Why shape-based desaturation fails. Left: share of the true energy that falls into the central cell for no-brem electrons; medians 0.63 (Inner) / 0.69 (Middle) / 0.86 (Outer), with a wide spread. Middle: ratio of the read-out sum of the ring around a saturated central cell to the true central energy; the 84%/16% quantile ratio is 4 (Inner) and 8 (Outer). Right: the cell size of 40.9–122.1 mm is much larger than the Molière radius (about 35 mm), so most of the shower sits in the central cell and the ring carries little information.</figcaption></figure>
+
+<p>By contrast, the network's per-cell head reaches +0.02 / 0.16 not through shape but through the track-momentum constraint: the electron's own cluster satisfies E ≈ p<sub>trk</sub>, and the network effectively pulls the cell energies towards this constraint. That constraint does not exist for the saturated cells of radiated photons (photons have no track) — exactly the irreducible difficulty on strongly radiating electrons, and the reason P7b's compensation cannot help.</p>
+
+<h2>What information would actually be needed</h2>
+
+<p>After both frontal attacks failed, one can state precisely: the current ntuples contain no information that could unlock the content of saturated cells. Two kinds of read-out that would help are absent from the data:</p>
+<ul>
+<li><strong>Per-cell preshower (SPD/PS) energies</strong>: the detector has preshower layers in front of the ECAL whose read-out has a different dynamic range and does not saturate at the same energies; they would directly constrain the photon-cluster energy. The ntuples of this study keep only summary quantities, not per-cell preshower read-outs.</li>
+<li><strong>Time samples / waveforms of saturated cells</strong>: a pulse shape rather than a single ADC count would retain energy information around the saturation point. The current data keep only a single count.</li>
+</ul>
+
+<p>The conclusion of this chapter is therefore negative but precise: on the existing data, the only direction that can still advance substantially is an <strong>explicit desaturation network</strong> — supervised with the per-cell truth w<sub>e</sub> of saturated cells, learning the distribution of the hidden energy (not a point estimate) and feeding it into the mixture-density framework. This is the highest-priority next step listed in <a href="#ch13" class="xref"></a>; it could approach the ideal limit of 0.0151 ('track + true photon energy'), while every shape- or neighbourhood-readout-based method has been falsified in this chapter.</p>
+
+<div class="lessons"><h3>Lessons</h3><ul>
+<li>The ECAL's 12-bit ADC saturates at 3839 (≈10 GeV transverse energy); 99.1% of electrons have at least one saturated cell and for 98.4% the brightest cell is saturated; the hidden energy has a median of 46.3% of the true momentum — the read-out sees on average only a little over half of the energy.</li>
+<li>Saturation is why all algorithms plateau at σ68 ≈ 0.10–0.115 in the &gt;40% true-radiation bin; the P1c control (truth energies in saturated cells) improves σ68 from 0.0566 to 0.0261, pricing the wall directly.</li>
+<li>Neighbourhood 7×7 digits (P7a, 0.0523) are significantly worse: 84% of the window digits are already in the electron's own list, the new outer-ring cells carry almost no energy, and they dilute the pooled representation.</li>
+<li>Classical profile desaturation errs by ~50% per cell and is systematically low; P7b (0.0498) beats P7a but still loses to P5. Shape methods fail because the cells are much larger than the Molière radius and the lateral share fluctuates by factors.</li>
+<li>The network's per-cell head reaches 16% only through the E ≈ p<sub>trk</sub> constraint, which does not exist for photons; per-cell preshower read-outs and time samples are absent from the data.</li>
+<li>The only remaining direction is an explicit w<sub>e</sub>-supervised desaturation network, which could approach the 0.015 ideal limit.</li>
+</ul></div>
+
+</section>

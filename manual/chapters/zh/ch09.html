@@ -1,0 +1,189 @@
+<section class="chapter" id="ch09" data-title="P4 与 P5：粒子流输入与混合密度输出">
+<h1>P4 与 P5：粒子流输入与混合密度输出</h1>
+
+<p>前面几章分别找到了两个各自有效的改进方向：<a href="#ch06" class="xref"></a> 的 T9 证明混合密度输出能消除单值回归的系统性偏差，<a href="#ch07" class="xref"></a> 和 <a href="#ch08" class="xref"></a> 证明粒子流（particle flow）输入——全部 96 个 cell（不做 ΔR 截断）、邻近簇 token、80 个全局量、逐 cell 光子真值监督——携带了最多的信息量。本章把两者合并：用 S1 的全部输入，配 T9 的分布输出。由此得到的两个运行 P4 和 P5 是全部研究中最好的单模型，P5 后来成为 BERYL 的核心。</p>
+
+<table class="data" id="tab-ch09-codes"><caption>本章用到的算法代号（全集定义见 <a href="#ch01" class="xref"></a>）。</caption>
+<thead><tr><th>代号</th><th>含义</th><th>测试集 σ68</th></tr></thead>
+<tbody>
+<tr><td>RECO</td><td>默认重建（LHCb 标准电子：径迹动量 + BremAdder 轫致辐射光子恢复）</td><td>0.1375</td></tr>
+<tr><td>CT</td><td>只用量能器的 Cell Transformer，大网络（约 8 万参数）</td><td>0.0633</td></tr>
+<tr><td>T6</td><td>CT + 径迹特征，单值回归，大网络（T9 的对照，仅出现在示例图中）</td><td>0.0521</td></tr>
+<tr><td>T8</td><td>CT + 径迹特征，门控双头，大网络</td><td>0.0534</td></tr>
+<tr><td>T9</td><td>CT + 径迹特征，混合密度输出，大网络（此前最好）</td><td>0.0485</td></tr>
+<tr><td>P3</td><td>粒子流（径迹 + 逐 cell 光子能量求和），大网络，单值输出</td><td>0.0501</td></tr>
+<tr><td>S1</td><td>两级算法：P3 式第一级 + 两层第二级 Transformer 整体修正</td><td>0.0528</td></tr>
+<tr><td>P4</td><td>粒子流输入 + 混合密度输出，以径迹动量为锚，分量 0 钉住“没辐射”（运行 pf_mdn_trk）</td><td>0.0467</td></tr>
+<tr><td>P5</td><td>与 P4 同一网络，以默认重建为锚、无固定分量（运行 pf_mdn_reco，种子 42）</td><td>0.0458</td></tr>
+<tr><td>P5-EC</td><td>P5 三种子集成 + 后校准（= BERYL v1.0.0，<a href="#ch10" class="xref"></a> 完整定义，仅出现在对比图中）</td><td>0.0445</td></tr>
+<tr><td>MU</td><td>Z→μμ 缪子的默认重建（分辨率参考，不是电子结果）</td><td>0.0144</td></tr>
+</tbody></table>
+
+<h2>动机：把最好的输入和最好的输出合在一起</h2>
+
+<p>到 T9 为止，所有带径迹的模型都只用 64 个 ΔR &lt; 0.2 的 cell 和 56 个全局量。但 <a href="#ch08" class="xref"></a> 的消融实验（S3，把 S1 的 cell 重新做 ΔR 截断后 σ68 从 0.0528 恶化到 0.0734）表明，被 ΔR 截掉的 cell——尤其是辐射光子的外围沉积——恰恰是信息量最大的部分。反过来，P3 和 S1 虽然用上了全部输入，输出却仍是一个数（S1 的整体修正 r<sub>B</sub>）或逐 cell 能量求和，因此继承了单值回归的通病：对没辐射的电子多加、对辐射大的少加（回归到平均），S1 在辐射 &gt; 40% 一档的中位数只有 0.892。</p>
+
+<p>自然的下一步是把两条线合并，这就是本章的两个运行：</p>
+<ul>
+<li><strong>P4</strong>：粒子流的参数化思想——最终动量 = 径迹 + 光子——被直接写进目标量：网络输出 <span class="m" data-tex="u = \log(p_{\mathrm{true}}/p_{\mathrm{trk}})"></span> 的概率分布，没辐射时 u ≈ 0，辐射了多少 u 就大约是多少。为了让“没辐射”这一情形有一个明确、不被网络自由度稀释的表示，混合分布的第 0 个分量的中心和宽度被钉住为两个全局参数（见下文）。</li>
+<li><strong>P5</strong>：同一网络、同一输入、同一训练，只把目标改回 T9 用的 <span class="m" data-tex="y = \log(p_{\mathrm{true}}/p_{\mathrm{reco}})"></span>，且没有固定分量。它原本是作为 P4 的对照设计的——用来量化“把目标明确定义为光子能量”这件事本身的价值——结果却成为全部运行中最好的一个。</li>
+</ul>
+
+<h2>网络结构（P4 与 P5 共用）</h2>
+
+<p>两个运行使用完全相同的编码器，只有输出目标和 P4 的固定分量不同。输入是三类 token：</p>
+
+<table class="data" id="tab-ch09-tokens"><caption>P4/P5 的三类输入 token（data_v4）。完整的逐变量清单见 <a href="#appA" class="xref"></a>。</caption>
+<thead><tr><th>token 类型</th><th>数量</th><th>每 token 特征数</th><th>内容</th></tr></thead>
+<tbody>
+<tr><td>ECAL cell</td><td>≤ 96（不做 ΔR 截断）</td><td>23</td><td>能量、位置、区域、到电子落点 E 与光子落点 B 的距离、能量/径迹动量之比等</td></tr>
+<tr><td>邻近簇</td><td>≤ 8</td><td>12</td><td>事件中不属于该电子的其他 ECAL 簇（21% 的电子触到 8 个上限）</td></tr>
+<tr><td>全局量</td><td>1（摘要 token）</td><td>80</td><td>径迹动量与拟合质量、两个落点、各段残差、斜率变化、邻簇摘要等</td></tr>
+</tbody></table>
+
+<p>三类 token 各自经线性投影后加上可学习的类型嵌入（type embedding），拼接成一条序列，进同一个 3 层预归一化（pre-norm）Transformer：d<sub>model</sub> = 64，4 个注意力头，前馈层宽度 64。编码器之后分两路：</p>
+<ul>
+<li><strong>逐 cell 头</strong>：对每个 cell token 输出 t<sub>up</sub>（其中磁铁前光子的能量）和 t<sub>tot</sub>（去饱和后的真实总能量），训练时用粒子流真值（w<sub>e</sub>、w<sub>up</sub>）做 log-cosh 监督，权重 λ = 5。这与 P3 的稠密监督完全相同，它的存在迫使 cell 表示里保留逐 cell 的能量信息，混合密度头才能利用。</li>
+<li><strong>混合密度头</strong>：对 cell token 做带掩码的平均池化（masked pooling），与摘要 token 拼接后输出 K = 4 个高斯分量的参数：每个分量的权重 π<sub>k</sub>（softmax 归一）、中心 μ<sub>k</sub>、宽度 σ<sub>k</sub>（softplus 保证为正），共 12 个数。预测的概率密度为
+<div class="eq" id="eq-ch09-mix" data-tex="p(u) = \sum_{k=0}^{3} \pi_k \, \mathcal{N}\left(u; \mu_k, \sigma_k^2\right)"></div></li>
+</ul>
+
+<p>训练损失是混合密度的负对数似然加逐 cell 监督：</p>
+<div class="eq" id="eq-ch09-loss" data-tex="L = -\log p\left(u_{\mathrm{true}}\right) + 5 \cdot \mathrm{mean}_{\mathrm{cells}}\ \mathrm{logcosh}\left(\hat{t} - t_{\mathrm{true}}\right)"></div>
+<p>训练配置与所有大运行一致：AdamW（lr 3×10<sup>−4</sup>，权重衰减 10<sup>−4</sup>），批大小 1024，50 个 epoch，3% 预热加余弦退火，梯度裁剪 1.0，dropout 0.1，种子 42，按验证集损失（混合密度 NLL，即 val_nll）选最优 epoch。P4 有 96,078 个参数，P5 有 96,174 个（差别在 P4 的固定分量参数化和锚的处理），各训练约 4.5 小时。<a href="#fig-train_curves_P4" class="xref"></a> 和 <a href="#fig-train_curves_P5" class="xref"></a> 给出训练曲线：P4 的最优 epoch 是第 35 个（验证损失 −1.5789），P5 是第 44 个（−1.5767），最后一个 epoch 的回升都很小，没有明显的过拟合发散。</p>
+
+<figure id="fig-train_curves_P4"><img src="figures/zh/train_curves_P4.png" alt="P4 训练曲线"><figcaption>P4（运行 pf_mdn_trk）的训练与验证损失随 epoch 的变化：共 50 个 epoch，最优为第 35 个（竖虚线），该处验证损失 −1.5789；末轮训练/验证损失 −1.4896 / −1.5589。96,078 个参数，训练 4.5 小时。右图是选最优 epoch 所用的 val_nll。损失定义随训练器而异，绝对值不能跨算法比较。</figcaption></figure>
+
+<figure id="fig-train_curves_P5"><img src="figures/zh/train_curves_P5.png" alt="P5 训练曲线"><figcaption>P5（运行 pf_mdn_reco）的训练与验证损失：最优 epoch 为第 44 个（验证损失 −1.5767），末轮训练/验证损失 −1.4849 / −1.5610。96,174 个参数，训练 4.5 小时。右图是 val_nll。</figcaption></figure>
+
+<h2>P4：以径迹为锚，并钉住“没辐射”分量</h2>
+
+<p>P4 的目标 <span class="m" data-tex="u = \log(p_{\mathrm{true}}/p_{\mathrm{trk}}) = \log\left(1 + E_{\gamma}/p_{\mathrm{trk}}\right)"></span> 有一个干净的物理读法：它就是“辐射光子能量占径迹动量比例”的对数形式。对没辐射的电子 u ≈ 0，分布应该是一根压在零附近的窄峰，宽度就是径迹动量分辨率本身。为了让网络把这个先验显式地学出来，P4 的第 0 个高斯分量的中心 μ₀ 和宽度 σ₀ 不作为逐电子输出，而是两个<strong>全局可学习参数</strong>——所有电子共用。训练收敛后：</p>
+<div class="eq" id="eq-ch09-pinned" data-tex="\mu_0 = +0.0070, \quad \sigma_0 = 0.0111"></div>
+<p>σ₀ = 0.0111 正是无辐射电子径迹动量的对数分辨率（该子集实测 σ68 = 0.0133，Z→μμ 缪子为 0.0144），μ₀ = +0.0070 则对应径迹动量相对真值的微小偏高（无辐射电子 u 的中位数为 +0.0072）。换句话说，网络自己重新发现了径迹动量的刻度偏差和分辨率——这是对模型没有跑偏的一个有力内部检查。</p>
+
+<p>每个电子对这个固定分量只学一个数：权重 π₀。它天然就是“这个电子没有发生磁铁前辐射”的概率，不需要像 T8 那样另外训练分类器。<a href="#fig-p4_pi0" class="xref"></a> 显示它的行为符合预期：真没辐射的电子 π₀ 中位数 0.320，辐射过的电子只有 0.030；用 π₀ 做判别量的 AUC 为 0.8854，若改用整个混合分布落在径迹窗口内的概率质量则达 0.9088。其余三个分量（各自的 π、μ、σ 都是逐电子输出）描述“辐射了多少”。最终动量为 <span class="m" data-tex="p = p_{\mathrm{trk}} \cdot \exp(\hat{u})"></span>，方向取径迹方向。</p>
+
+<figure id="fig-p4_pi0"><img src="figures/zh/p4_pi0.png" alt="P4 的固定分量"><figcaption>P4 的“无辐射”固定分量。左：π₀ 的分布，真无辐射电子的中位数 0.320，有辐射电子 0.030。中：以 π₀ 为判别量的 ROC 曲线，AUC = 0.8854（用分布落在径迹窗内的概率质量则为 0.9088）。右：无辐射电子的 u = log(p<sub>真</sub>/p<sub>径迹</sub>) 分布与学到的固定高斯，μ₀ = +0.0070、σ₀ = 0.0111，即约 1.1% 的径迹动量分辨率。</figcaption></figure>
+
+<h2>P5：以默认重建为锚</h2>
+
+<p>P5 与 P4 的差别只有目标定义：输出 <span class="m" data-tex="y = \log(p_{\mathrm{true}}/p_{\mathrm{reco}})"></span> 的混合分布，没有固定分量，最终动量 <span class="m" data-tex="p = p_{\mathrm{reco}} \cdot \exp(\hat{y})"></span>。选择默认重建做锚的理由是：默认重建（BremAdder）对约 6.1% 的电子已经加回了找到的光子簇，网络只需学习残余的修正，目标分布更窄、更集中在零附近；代价是目标的物理意义不如 P4 干净——它混入了默认重建自身的行为。究竟哪个锚更好，只能由实验回答。</p>
+
+<h2>读出方式：中位数、众数还是均值</h2>
+
+<p>有了一个完整的分布，还需要选定一个数作为逐电子的动量读出。候选是中位数、众数（最高分量峰）和均值，三者按验证集上的平均绝对误差（MAE）挑选。结果（<a href="#tab-ch09-readout" class="xref"></a>）有一个值得注意的不对称：<strong>P4 选了均值，P5 选了中位数</strong>。均值把右尾（辐射分量）的质量算进去，对锚在径迹上的 P4 有拉高作用；中位数对多峰分布更稳健。这也让两个运行的最终数字出自不同的读出——比较时需要注意。</p>
+
+<table class="data" id="tab-ch09-readout"><caption>P4 / P5 三种读出方式在测试集上的表现（粗体为各运行按验证集 MAE 选定的读出）。“无辐射/有辐射”按径迹动量是否在真值 ±3% 内划分。</caption>
+<thead><tr><th>读出</th><th>响应 σ68</th><th>±2% 内</th><th>无辐射 σ68</th><th>无辐射中位数</th><th>有辐射 σ68</th><th>总体中位数</th></tr></thead>
+<tbody>
+<tr><td>P4 中位数</td><td>0.0458</td><td>40.7%</td><td>0.0223</td><td>1.0110</td><td>0.0552</td><td>1.0009</td></tr>
+<tr><td>P4 众数</td><td>0.0486</td><td>40.5%</td><td>0.0184</td><td>1.0044</td><td>0.0620</td><td>0.9981</td></tr>
+<tr><td><strong>P4 均值（选定）</strong></td><td><strong>0.0467</strong></td><td>38.9%</td><td>0.0236</td><td>1.0152</td><td>0.0541</td><td>1.0012</td></tr>
+<tr><td><strong>P5 中位数（选定）</strong></td><td><strong>0.0458</strong></td><td>40.3%</td><td>0.0244</td><td>1.0135</td><td>0.0552</td><td>1.0060</td></tr>
+<tr><td>P5 众数</td><td>0.0501</td><td>39.5%</td><td>0.0213</td><td>1.0026</td><td>0.0629</td><td>0.9980</td></tr>
+<tr><td>P5 均值</td><td>0.0461</td><td>38.3%</td><td>0.0249</td><td>1.0184</td><td>0.0542</td><td>1.0064</td></tr>
+</tbody></table>
+
+<p>两点观察。第一，众数在两种锚下都明显更差（0.0486 / 0.0501）：多峰分布的最高峰经常不在真值附近，众数是一个不稳定的点估计。第二，均值把无辐射电子的中位数推高（P4 均值 1.0152），因为它把辐射分量的尾巴摊到了所有电子头上——这正是第 10 章残余 +1.4% 偏差的来源之一。</p>
+
+<h2>结果</h2>
+
+<p><a href="#tab-ch09-metrics" class="xref"></a> 汇总主要指标，<a href="#fig-cmp_best_pT" class="xref"></a> 至 <a href="#fig-cmp_best_mee" class="xref"></a> 是标准七变量对比图（p<sub>T</sub>、p<sub>x</sub>、p<sub>y</sub>、p<sub>z</sub>、p、E、m<sub>ee</sub>；读法见 <a href="#ch04" class="xref"></a>，图中同时画出最终组合 P5-EC 供参考，它的完整定义在 <a href="#ch10" class="xref"></a>）。</p>
+
+<table class="data" id="tab-ch09-metrics"><caption>主要指标汇总（测试集 46,901 个电子、18,600 对；σ68 统计误差约 0.0003）。m<sub>ee</sub> 宽度为 DSCB 拟合 σ。</caption>
+<thead><tr><th>算法</th><th>参数</th><th>响应中位数</th><th>响应 σ68</th><th>±2% 内</th><th>无辐射 σ68</th><th>有辐射 σ68</th><th>m<sub>ee</sub> 峰位 [GeV]</th><th>m<sub>ee</sub> DSCB σ [GeV]</th></tr></thead>
+<tbody>
+<tr><td>RECO</td><td>—</td><td>0.9247</td><td>0.1375</td><td>25.2%</td><td>0.0133</td><td>0.1416</td><td>83.96</td><td>5.45</td></tr>
+<tr><td>CT</td><td>80,833</td><td>1.0007</td><td>0.0633</td><td>29.0%</td><td>0.0305</td><td>0.0715</td><td>89.47</td><td>4.75</td></tr>
+<tr><td>T9</td><td>82,636</td><td>1.0068</td><td>0.0485</td><td>39.5%</td><td>0.0246</td><td>0.0602</td><td>91.00</td><td>3.44</td></tr>
+<tr><td>P3</td><td>85,924</td><td>1.0056</td><td>0.0501</td><td>38.0%</td><td>0.0309</td><td>0.0602</td><td>91.02</td><td>3.48</td></tr>
+<tr><td>S1</td><td>158,629</td><td>0.9971</td><td>0.0528</td><td>36.5%</td><td>0.0265</td><td>0.0609</td><td>89.77</td><td>3.65</td></tr>
+<tr><td>P4</td><td>96,078</td><td>1.0012</td><td>0.0467</td><td>38.9%</td><td>0.0236</td><td>0.0541</td><td>90.31</td><td>3.48</td></tr>
+<tr><td>P5</td><td>96,174</td><td>1.0060</td><td><strong>0.0458</strong></td><td>40.3%</td><td>0.0244</td><td>0.0552</td><td>90.96</td><td>3.46</td></tr>
+<tr><td>MU（参考）</td><td>—</td><td>1.0004</td><td>0.0144</td><td>76.8%</td><td>—</td><td>—</td><td>90.76</td><td>2.37</td></tr>
+</tbody></table>
+
+<p>两个新运行都超过了此前最好的 T9，P5 最好、P4 第二。P5 对 T9 的改善是 −0.0027 ± 0.0003（400 次配对自助法，9.1σ），在统计上非常显著；P4 与 P5 相差 0.0009 ± 0.0003（3.5σ），方向是默认重建锚更好。m<sub>ee</sub> 的 DSCB σ 三者相当（3.44–3.48 GeV）。值得强调的是，P4/P5 比 T9 多的只是输入（全部 96 个 cell、邻近簇、80 个全局量、逐 cell 监督），输出方式与 T9 完全相同——这 0.0027 的改善全部来自输入信息量。</p>
+
+<figure id="fig-cmp_best_pT"><img src="figures/zh/cmp_best_pT.png" alt="best 对比图 pT"><figcaption>标准对比图“best”，变量 p<sub>T</sub>：T9、P5 与 P5-EC。左：分布叠加（灰色填充为 MC 真值）；右：重建与真值之差。各曲线 σ68 [GeV]：RECO 5.92、CT 2.69、T9 2.05、P5 1.93、P5-EC 1.88、缪子 0.62。缪子曲线按电子条目数归一，只作分辨率参考。</figcaption></figure>
+
+<figure id="fig-cmp_best_px"><img src="figures/zh/cmp_best_px.png" alt="best 对比图 px"><figcaption>标准对比图“best”，变量 p<sub>x</sub>。σ68 [GeV]：RECO 3.88、CT 1.71、T9 1.30、P5 1.23、P5-EC 1.19、缪子 0.36。布局同 <a href="#fig-cmp_best_pT" class="xref"></a>。</figcaption></figure>
+
+<figure id="fig-cmp_best_py"><img src="figures/zh/cmp_best_py.png" alt="best 对比图 py"><figcaption>标准对比图“best”，变量 p<sub>y</sub>。σ68 [GeV]：RECO 3.61、CT 1.48、T9 1.15、P5 1.08、P5-EC 1.06、缪子 0.35。</figcaption></figure>
+
+<figure id="fig-cmp_best_pz"><img src="figures/zh/cmp_best_pz.png" alt="best 对比图 pz"><figcaption>标准对比图“best”，变量 p<sub>z</sub>。σ68 [GeV]：RECO 63.13、CT 27.52、T9 21.47、P5 20.34、P5-EC 19.63、缪子 8.22。</figcaption></figure>
+
+<figure id="fig-cmp_best_p"><img src="figures/zh/cmp_best_p.png" alt="best 对比图 p"><figcaption>标准对比图“best”，变量 p。σ68 [GeV]：RECO 63.45、CT 27.76、T9 21.62、P5 20.51、P5-EC 19.75、缪子 8.24。</figcaption></figure>
+
+<figure id="fig-cmp_best_E"><img src="figures/zh/cmp_best_E.png" alt="best 对比图 E"><figcaption>标准对比图“best”，变量 E（无质量近似下与 p 相同）。σ68 [GeV]：RECO 63.45、CT 27.76、T9 21.62、P5 20.51、P5-EC 19.75、缪子 8.24。</figcaption></figure>
+
+<figure id="fig-cmp_best_mee"><img src="figures/zh/cmp_best_mee.png" alt="best 对比图 mee"><figcaption>标准对比图“best”，变量 m<sub>ee</sub>（同一事件的两个电子；缪子曲线为 Z→μμ 的 m<sub>μμ</sub>，右图为其与真值之差）。σ68 [GeV]：RECO 10.10、CT 4.74、T9 3.90、P5 3.59、P5-EC 3.47、缪子 1.10。</figcaption></figure>
+
+<h2>按真实辐射量分解：偏差与本征分辨率</h2>
+
+<p>总体 σ68 把两件事混在一起：每个辐射档内部的散度（本征分辨率）和各档中位数的偏移（偏差）。<a href="#fig-bias_vs_brem" class="xref"></a> 与 <a href="#fig-res_vs_brem" class="xref"></a> 按真实辐射比例（磁铁前辐射掉的动量份额，MC 真值）分六档拆开这两者，<a href="#fig-resp_by_bin_0" class="xref"></a> 至 <a href="#fig-resp_by_bin_5" class="xref"></a> 给出每档的完整响应分布，<a href="#tab-ch09-bybin" class="xref"></a> 是数值表。</p>
+
+<table class="data" id="tab-ch09-bybin"><caption>按真实辐射比例分档的响应中位数与档内 σ68（测试集；“去偏后”= 每个电子的响应除以所在档的中位数后再算总体 σ68，用到了真值，只作诊断）。</caption>
+<thead><tr><th>算法</th><th>&lt;0.5%<br>(10,389)</th><th>0.5–3%<br>(7,213)</th><th>3–10%<br>(9,289)</th><th>10–20%<br>(7,259)</th><th>20–40%<br>(7,760)</th><th>&gt;40%<br>(4,991)</th><th>去偏后 σ68</th><th>总体 σ68</th></tr></thead>
+<tbody>
+<tr><td>RECO 中位数 / σ68</td><td>0.996 / 0.018</td><td>0.983 / 0.016</td><td>0.938 / 0.027</td><td>0.854 / 0.037</td><td>0.729 / 0.066</td><td>0.595 / 0.141</td><td>0.0417</td><td>0.1375</td></tr>
+<tr><td>T9 中位数 / σ68</td><td>1.018 / 0.044</td><td>1.008 / 0.027</td><td>0.998 / 0.039</td><td>1.000 / 0.056</td><td>0.994 / 0.064</td><td>0.981 / 0.115</td><td>0.0474</td><td>0.0485</td></tr>
+<tr><td>P3 中位数 / σ68</td><td>1.015 / 0.046</td><td>1.007 / 0.033</td><td>1.007 / 0.041</td><td>1.000 / 0.053</td><td>0.987 / 0.064</td><td>0.962 / 0.109</td><td>0.0485</td><td>0.0501</td></tr>
+<tr><td>S1 中位数 / σ68</td><td>1.018 / 0.040</td><td>1.008 / 0.028</td><td>0.994 / 0.037</td><td>0.981 / 0.050</td><td>0.958 / 0.057</td><td>0.892 / 0.111</td><td>0.0461</td><td>0.0528</td></tr>
+<tr><td>P4 中位数 / σ68</td><td>1.020 / 0.038</td><td>1.008 / 0.025</td><td>0.994 / 0.034</td><td>0.985 / 0.048</td><td>0.974 / 0.055</td><td><strong>0.940</strong> / 0.102</td><td><strong>0.0431</strong></td><td>0.0467</td></tr>
+<tr><td>P5 中位数 / σ68</td><td>1.018 / 0.041</td><td>1.008 / 0.026</td><td>0.998 / 0.038</td><td>0.998 / 0.051</td><td>0.991 / 0.057</td><td><strong>0.977</strong> / 0.098</td><td>0.0443</td><td><strong>0.0458</strong></td></tr>
+</tbody></table>
+
+<p>这分解回答了“为什么 P5 比 P4 好”。两者的本征分辨率几乎相同（去偏后 P4 0.0431、P5 0.0443，都好于 T9 的 0.0474），差别全在偏差：P4 在辐射超过 40% 的一档系统性低估（中位数 0.940），P5 只到 0.977。原因在锚：P4 的目标从径迹动量出发，光子能量必须全部由网络从零预测；默认重建已经替 P5 加回了一部分光子，起点更高，尾部就更不容易低估。偏差贡献的展宽 P4 为 +0.0036、P5 只有 +0.0015。与此同时，P4 的固定分量在无辐射档带来了最好的档内 σ68（0.0384 对 P5 的 0.0413）——钉住的分量确实起了作用，只是它赢得的地方（无辐射）没有它输的地方（大辐射尾部）重要。</p>
+
+<figure id="fig-bias_vs_brem"><img src="figures/zh/bias_vs_brem.png" alt="偏差随辐射量"><figcaption>各算法响应中位数随真实辐射比例分档的变化。默认重建在 “&gt;40%” 档只有 0.595，P5 为 0.977、P5-EC 为 0.971；在 “&lt;0.5%” 档默认重建 0.9958，P5 1.0182、P5-EC 1.0142。</figcaption></figure>
+
+<figure id="fig-res_vs_brem"><img src="figures/zh/res_vs_brem.png" alt="分辨率随辐射量"><figcaption>各算法在每个辐射比例档内部的 σ68（对数纵轴）。无辐射档（&lt;0.5%）P5-EC 为 0.0387、P5 0.0413，默认重建 0.0183；大辐射档（&gt;40%）所有算法都在 0.10–0.12（P5-EC 0.097，默认重建 0.141）——这是饱和设下的墙，见 <a href="#ch11" class="xref"></a>。</figcaption></figure>
+
+<figure id="fig-resp_by_bin_0"><img src="figures/zh/resp_by_bin_0.png" alt="响应分布 bin0"><figcaption>真实辐射比例 &lt; 0.5% 的 10,389 个电子（占 22.2%）的响应分布（范围 0.7–1.3，范围外的不画）。默认重建中位数 0.996、σ68 0.018；P5 1.018 / 0.041；P5-EC 1.014 / 0.039；T9 1.018 / 0.044。注意默认重建在这一档最窄——没有辐射可丢时径迹本来就准，但所有学习算法为全局最优付出了这一档的宽度。</figcaption></figure>
+
+<figure id="fig-resp_by_bin_1"><img src="figures/zh/resp_by_bin_1.png" alt="响应分布 bin1"><figcaption>真实辐射比例 0.5–3% 的 7,213 个电子（15.4%）的响应分布。默认重建 0.983 / 0.016；P5 1.008 / 0.026；P5-EC 1.003 / 0.024；T9 1.008 / 0.027。</figcaption></figure>
+
+<figure id="fig-resp_by_bin_2"><img src="figures/zh/resp_by_bin_2.png" alt="响应分布 bin2"><figcaption>真实辐射比例 3–10% 的 9,289 个电子（19.8%）的响应分布。默认重建 0.938 / 0.027；P5 0.998 / 0.038；P5-EC 0.991 / 0.036；T9 0.998 / 0.039。</figcaption></figure>
+
+<figure id="fig-resp_by_bin_3"><img src="figures/zh/resp_by_bin_3.png" alt="响应分布 bin3"><figcaption>真实辐射比例 10–20% 的 7,259 个电子（15.5%）的响应分布。默认重建 0.854 / 0.037；P5 0.998 / 0.051；P5-EC 0.989 / 0.049；T9 1.000 / 0.056。</figcaption></figure>
+
+<figure id="fig-resp_by_bin_4"><img src="figures/zh/resp_by_bin_4.png" alt="响应分布 bin4"><figcaption>真实辐射比例 20–40% 的 7,760 个电子（16.5%）的响应分布。默认重建 0.729 / 0.066（36% 的电子落到图外）；P5 0.991 / 0.057；P5-EC 0.981 / 0.055；T9 0.994 / 0.064。</figcaption></figure>
+
+<figure id="fig-resp_by_bin_5"><img src="figures/zh/resp_by_bin_5.png" alt="响应分布 bin5"><figcaption>真实辐射比例 &gt; 40% 的 4,991 个电子（10.6%）的响应分布。默认重建 0.595 / 0.141（73% 落到图外）；P5 0.977 / 0.098；P5-EC 0.971 / 0.097；T9 0.981 / 0.115；P4 在这一档的中位数为 0.940，是它输给 P5 的地方。</figcaption></figure>
+
+<h2>混合分布长什么样</h2>
+
+<p><a href="#fig-mdn_examples" class="xref"></a> 画出 9 个测试电子的 P5 预测分布。无辐射的电子（第一行）分布窄而集中在零附近；中等辐射（第二行）出现明显的非高斯、多峰结构；大辐射（第三行）分布又宽又偏，最极端的例子里真值落在 log 值约 +0.3 处，与主峰分离。这正是单值回归做不到的：网络在说“我不知道这一个电子辐射了多少，但我知道概率分布是这样”。逐电子的分布形状本身就是对饱和信息损失的如实反映——<a href="#ch11" class="xref"></a> 会说明为什么这个不确定性不可能再小。</p>
+
+<figure id="fig-mdn_examples"><img src="figures/zh/mdn_examples.png" alt="MDN 示例"><figcaption>9 个测试电子（固定种子随机抽取）的 P5 混合密度：第一行无辐射（真实辐射 0.0%、0.0%、0.0%），第二行中等辐射（8.3%、12.4%、14.9%），第三行大辐射（46%、86%、41%）。虚线为 4 个高斯分量，实线为总和；灰线是真值，点划线是 P5 读出（中位数），紫色点线是 T6 的单值预测。无辐射时分布窄而集中，大辐射时出现宽的多峰结构。</figcaption></figure>
+
+<p><a href="#fig-mdn_components" class="xref"></a> 给出全部 46,901 个电子的分量统计。把每个电子的 4 个分量按 μ 升序编号后，平均权重依次为 0.176、0.380、0.314、0.130，μ 的中位数为 0.014、0.078、0.130、0.194，σ 的中位数从 0.022 单调升到 0.067。也就是说网络自发地把分量组织成了“修正越小、峰越窄”的结构：分量 0 基本承担无辐射电子的窄峰，分量 3 承担大修正的宽尾。权重最大的分量的中位权重为 0.50——多数电子的分布由一个主导分量加一个尾巴组成。</p>
+
+<figure id="fig-mdn_components"><img src="figures/zh/mdn_components.png" alt="MDN 分量统计"><figcaption>P5 全部 46,901 个电子的混合密度参数：权重 π（左）、中心 μ（中）、按权重加权的 μ–σ 平面（右）；每个电子的 4 个分量按 μ 升序编号。平均权重 0.176 / 0.380 / 0.314 / 0.130，μ 中位数 0.014 / 0.078 / 0.130 / 0.194，σ 中位数 0.022–0.067。权重最大的分量的中位权重为 0.50。</figcaption></figure>
+
+<h2>不确定度可信吗：PIT、覆盖率与按宽度筛选</h2>
+
+<p>分布输出的价值取决于它是否校准：声称的 68% 区间应该真的 68% 地盖住真值。<a href="#fig-pit_P5" class="xref"></a> 是 PIT（probability integral transform，真值在预测分布中的累积概率）直方图，校准完美时应平坦。实测与平坦的均方根偏差 P5 为 0.190、T9 为 0.198（P4 更平坦，0.069；注意 P4 以径迹为锚，其 PIT 相对 log(p<sub>真</sub>/p<sub>径迹</sub>) 计算）。<a href="#fig-coverage" class="xref"></a> 把名义覆盖率与实际覆盖率对照：名义 68% 的中心区间实际覆盖 P5 71.1%、P4 70.1%、T9 70.5%；名义 95% 区间实际覆盖 95.4–95.6%。覆盖率略高于名义值，说明预测区间稍微偏宽（保守），这在下游使用中是无害的方向。</p>
+
+<figure id="fig-pit_P5"><img src="figures/zh/pit_P5.png" alt="PIT 直方图"><figcaption>P5 与 T9 的 PIT 直方图（真值在各自预测混合分布中的累积概率，20 格）；校准良好的分布应是平坦的（=1）。68% 中心区间的实际覆盖率：P5 71.1%、T9 70.5%；与平坦的 rms 偏差：P5 0.190、T9 0.198。覆盖率高于名义值说明区间略偏保守。</figcaption></figure>
+
+<figure id="fig-coverage"><img src="figures/zh/coverage.png" alt="覆盖率"><figcaption>中心预测区间的名义覆盖率（10%–95%）与实际覆盖率。68% 区间（PIT 在 0.16–0.84）的实际覆盖：P5 71.1%、T9 70.5%、P4 70.1%；名义 95%：P5 95.4%、T9 95.4%、P4 95.6%。</figcaption></figure>
+
+<p>更有实际意义的是宽度与误差的对应关系。<a href="#fig-width_vs_error" class="xref"></a> 按预测宽度（16–84% 半宽）分 12 档，对比档内实际误差 |log R| 的 68% 分位：P5 最窄一档预测宽度 0.0161、实际误差 0.0135，最宽一档 0.157 对 0.150——预测宽度跨了一个数量级，实际误差始终跟住。这意味着预测宽度可以直接用来筛选：<a href="#fig-keep_best" class="xref"></a> 只保留预测最准的一半电子，σ68 从 0.0458 降到 0.0258（T9 同样做法 0.0485 → 0.0262，P4 为 0.0265；P5-EC 达 0.0250）。这一条“保留比例–分辨率”曲线是第 <a href="#ch12" class="xref"></a> 章工作点选择的直接基础。</p>
+
+<figure id="fig-width_vs_error"><img src="figures/zh/width_vs_error.png" alt="宽度对误差"><figcaption>预测宽度（12 个等统计量分档，档中位数）与实际误差 |log R| 的 68% 分位。虚线为“误差等于预测宽度”。P5 最窄一档 0.0161 对 0.0135，最宽一档 0.157 对 0.150；T9 最窄一档 0.0165 对 0.0138。</figcaption></figure>
+
+<figure id="fig-keep_best"><img src="figures/zh/keep_best.png" alt="保留最佳一半"><figcaption>按预测不确定度从小到大保留电子时的响应 σ68。保留最窄的一半：T9 0.0262、P5 0.0258、P5-EC 0.0250；全部电子分别为 0.0485、0.0458、0.0445。灰色点线是随机保留的参照，蓝色虚线是默认重建整体 σ68 = 0.1375。</figcaption></figure>
+
+<div class="lessons"><h3>本章要点</h3><ul>
+<li>把 S1 的全部输入（96 个 cell、8 个邻近簇、80 个全局量、逐 cell 监督）与 T9 的混合密度输出合并得到 P4 / P5，是全部单模型中最好的：σ68 = 0.0467 / 0.0458，对 T9 的 −0.0027 ± 0.0003（9.1σ）全部来自输入信息量。</li>
+<li>目标锚的选择是物理问题而不是形式问题：以径迹为锚（P4）本征分辨率最好（去偏后 0.0431），但在大辐射档系统性低估（中位数 0.940）；以默认重建为锚（P5）借助 BremAdder 已加回的部分光子，把大辐射档中位数抬到 0.977，总体更好。</li>
+<li>P4 钉住的“没辐射”分量学到了 μ₀ = +0.0070、σ₀ = 0.0111，即径迹动量的刻度偏差与分辨率——一个重要的内部自洽检查；其逐电子权重 π₀ 是免费的无辐射概率（AUC 0.885，用窗口概率质量 0.909）。</li>
+<li>读出要在验证集上选：P4 选了均值、P5 选了中位数；众数对多峰分布不稳定，两个锚下都最差。</li>
+<li>混合分布给出校准略偏保守的不确定度（68% 区间实际覆盖 70–71%），预测宽度与实际误差跨一个数量级保持对应，据此保留最好的一半电子可得 σ68 ≈ 0.026。</li>
+<li>与缪子参考（0.0144）仍有约 3.2 倍差距；大辐射档所有算法都压在 σ68 ≈ 0.10–0.115——瓶颈不在模型，在饱和（<a href="#ch11" class="xref"></a>）。</li>
+</ul></div>
+
+</section>

@@ -1,0 +1,117 @@
+<section class="chapter" id="ch20" data-title="验证与测试">
+<h1>验证与测试</h1>
+
+<p>BERYL 的正确性论证分两层：<strong>单元/一致性测试</strong>（随包发布，<code>python3 -m pytest tests -q</code>）证明软件的每个部件与研究阶段锁定的参考实现逐位一致；<strong>端到端验证</strong>（<code>scripts/validate_e2e.py</code>，报告随包发布在 <code>docs/validation/</code>）在 22 个真实测试 ntuple 上完整跑通生产命令，并把输出与真值、默认重建和 Z→μμ 参考对比。本章给出两层的内容、数字和重跑方法。</p>
+
+<table class="data" id="tab-ch20-defs"><caption>本章用到的代号与术语</caption>
+<thead><tr><th>代号</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td>RECO</td><td>默认重建（LHCb 标准电子：径迹 + BremAdder 恢复），测试集 σ68 = 0.1375</td></tr>
+<tr><td>P5-EC</td><td>三种子集成 + 宽度分箱后校准的粒子流混合密度算法 = BERYL v1.0.0，σ68 = 0.0445</td></tr>
+<tr><td>MU</td><td>Z→μμ 缪子的默认重建（分辨率参考）：573 个事件、1146 个缪子，σ68 = 0.0144</td></tr>
+<tr><td>σ68</td><td>16 % 到 84 % 分位的半宽；用于响应 R = p<sub>T</sub>/真值 与 m<sub>ll</sub> 分布</td></tr>
+<tr><td>DSCB</td><td>双边 Crystal Ball 函数，用于拟合 m<sub>ll</sub> 峰（1 GeV 分箱）</td></tr>
+<tr><td>状态位</td><td>0 正常；1 缺输入（不修正，Scale = 1）；2 适用域外（仍修正）；4 输入数组被截断；按位或</td></tr>
+<tr><td>研究配方</td><td>研究阶段存储的 P5-EC 预测（<code>runs_v2/pf_mdn_reco{,_s7,_s123}/test_pred.npz</code> 经集成与校准），是 ROOT 路径必须复现的参考</td></tr>
+</tbody></table>
+
+<h2>单元与一致性测试</h2>
+
+<p><code>tests/</code> 下的测试回答一个问题：软件包重算的每一步是否与研究阶段产生 BERYL v1.0.0 的参考产物完全一致。它们按“特征 → 抽取 → 配方 → 导出 → I/O → 训练”的顺序覆盖整条链：</p>
+
+<table class="data" id="tab-ch20-tests"><caption>随包测试一览</caption>
+<thead><tr><th>测试</th><th>检查内容</th><th>要求</th></tr></thead>
+<tbody>
+<tr><td><code>test_feature_parity.py</code></td><td>特征一致性：<code>beryl.features.compute_features</code> 直接从 ntuple 重算特征，与研究版 <code>extract_v4</code> 存储的 <code>data_v4/test.npz</code>（全部 46,901 个测试电子）及 2 万个训练电子抽样逐电子对比</td><td><code>cell_feats / cell_mask / clus_feats / clus_mask / glob_feats</code> 满足 <code>np.allclose(atol=1e-6, rtol=1e-5)</code>（仅 float32 舍入差），且这些电子的状态位全为 0</td></tr>
+<tr><td><code>test_extract_training.py</code></td><td>抽取一致性：<code>beryl.train.extract_training</code> 在 22 个测试文件上重跑训练样本抽取（含逐 cell 真值），与 <code>data_v4/test.npz</code> 和 <code>data_v4/pf_test.npz</code> 对比</td><td>主数组与 <code>w_e / w_up / scal / trkfit</code> 一致；12 进程约几十秒</td></tr>
+<tr><td><code>test_recipe.py</code></td><td>配方复现：<code>Corrector</code> 加载模型包，在测试 npz 上走完整预测配方（三种子 → 中位数 → 平均 → 校准）</td><td>torch 与 ONNX 两个后端都复现研究阶段 p5ec 的 σ68 = 0.0445；不需要 scipy</td></tr>
+<tr><td><code>beryl-export</code>（见 <a href="#ch19" class="xref"></a>）</td><td>ONNX 与 torch 数值一致</td><td>原始输出最大差 &lt; 1e-4；集成 log 比例因子中位差 &lt; 1e-5（硬断言）</td></tr>
+<tr><td><code>test_io_root.py</code></td><td>I/O：在 <code>tests/data/small_zee.root</code>（测试文件 zee_mc_subjob_0105 的前 40 个 entry，<code>zee/DecayTree</code> 全部 693 个分支 uproot 拷贝）上跑 friend 与 merge 两种模式</td><td>friend 树 entry 数与顺序一致、<code>AddFriend</code> 可用；merge 输出含全部原分支加新分支；分支值与直接 API 调用一致</td></tr>
+<tr><td><code>test_train_smoke.py</code></td><td>训练冒烟：1 轮、3000 个电子的微型训练</td><td>产物 <code>best.pt</code> 能被 <code>beryl.model.load_seed</code> 严格加载（训练器与推理模型键一致）</td></tr>
+</tbody></table>
+
+<p>其中特征一致性测试是最重的一条：它枚举研究测试集中每个电子的（文件、entry、电荷），从原始 ntuple 重算 96×23 + 8×12 + 80 维特征并与参考数组逐元素比较。这条测试把“研究阶段的特征定义”与“软件包的特征实现”锁死——任何一边的无意改动（几何常数、排序、截断、单位）都会让它失败。</p>
+
+<h2>端到端验证：跑了什么</h2>
+
+<p>端到端验证在 22 个测试切分文件上执行生产命令（ONNX 后端、friend 模式）：</p>
+
+<pre class="code"><code>beryl-correct zeeroot/&lt;file&gt;.root work/e2e/&lt;file&gt;_beryl.root --backend onnx --mode friend</code></pre>
+
+<p>合计 29,171 个 entry、58,342 个电子候选（每 entry 两个：ep、em）。全部行的状态位计数为：</p>
+
+<table class="data" id="tab-ch20-status"><caption>22 个测试文件、58,342 个电子候选的状态位计数</caption>
+<thead><tr><th>状态</th><th>计数</th><th>占比</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td>ok (0)</td><td>48,679</td><td>83.4 %</td><td>正常修正</td></tr>
+<tr><td>missing input (1)</td><td>6,887</td><td>11.8 %</td><td>无 calo 信息 / 无主簇 / 簇索引非法 / 无 digit：不修正，Scale = 1，Sigma/Q16/Q84/BremFrac 为 NaN</td></tr>
+<tr><td>out of domain (2)</td><td>2,776</td><td>4.8 %</td><td>p<sub>T</sub> / η / E/p 在训练适用域之外：仍给出修正，但属外推</td></tr>
+<tr><td>truncated (4)</td><td>0</td><td>0</td><td>输入数组被截断（本样本未发生）</td></tr>
+</tbody></table>
+
+<p>输出文件做了两项机械检查：所有行的四动量分支严格等于默认重建四动量乘以 Scale（方向不变）；所有 missing-input 行的 Scale 严格等于 1。每个文件还带有 <code>BERYL_Version</code> 字符串分支 <code>BERYL-1.0.0 spec 1.0 d332edbe7dd0</code>（模型包版本 + 特征规范版本与哈希），使输出文件自证其生产配置。</p>
+
+<h2>与研究配方的逐电子一致性</h2>
+
+<p>研究测试样本（<code>data_v4/test.npz</code>）的全部 46,901 个电子都在 friend 文件中按（文件、entry、电荷）找到。对每个电子，ROOT 路径（从 ntuple 重算特征、ONNX 后端、三种子集成加校准）得到的 log 比例因子与由存储的研究预测重算的 P5-EC 配方对比：</p>
+
+<table class="data" id="tab-ch20-parity"><caption>ROOT 路径与研究配方的一致性（46,901 个电子）</caption>
+<thead><tr><th>量</th><th>最大绝对差</th><th>中位绝对差</th></tr></thead>
+<tbody>
+<tr><td>log 比例因子 ŷ</td><td>2.66×10<sup>−7</sup></td><td>1.9×10<sup>−8</sup></td></tr>
+<tr><td>预测宽度（不确定度）</td><td>1.4×10<sup>−7</sup></td><td>—</td></tr>
+</tbody></table>
+
+<p>这 46,901 个电子中没有 1 个带非零状态位。差异的量级（10<sup>−7</sup>）就是 float32 网络前向在不同执行路径下的舍入差，对任何物理量都没有影响；换句话说，<strong>生产路径在逐电子意义上复现了研究配方</strong>，而不是仅仅复现了汇总指标。</p>
+
+<h2>最终指标</h2>
+
+<p>响应（p<sub>T</sub>,修正 / p<sub>T</sub>,真）与双轻子不变质量的主要数字（46,901 个测试电子、18,600 对、573 个 μμ 事件）：</p>
+
+<table class="data" id="tab-ch20-metrics"><caption>端到端验证的主要指标</caption>
+<thead><tr><th>量</th><th>默认重建</th><th>BERYL v1.0.0</th><th>Z→μμ 缪子（参考）</th></tr></thead>
+<tbody>
+<tr><td>响应 R 中位数</td><td>0.9247</td><td>1.0002</td><td>—</td></tr>
+<tr><td>响应 σ68</td><td>0.1375</td><td><strong>0.0445</strong></td><td>0.0144</td></tr>
+<tr><td>±2 % 内比例</td><td>25.2 %</td><td><strong>41.6 %</strong></td><td>—</td></tr>
+<tr><td>m<sub>ll</sub> σ68 [GeV]</td><td>10.53</td><td><strong>4.58</strong></td><td>3.55</td></tr>
+<tr><td>m<sub>ll</sub> DSCB μ [GeV]</td><td>86.89（协方差未定：峰不是 CB 形状）</td><td>90.34 ± 0.05</td><td>90.76 ± 0.12</td></tr>
+<tr><td>m<sub>ll</sub> DSCB σ [GeV]</td><td>3.71（同上）</td><td><strong>3.33 ± 0.08</strong></td><td>2.37 ± 0.16</td></tr>
+</tbody></table>
+
+<p>MC 真值的 m<sub>ee</sub> 峰为 DSCB μ = 91.06 ± 0.04 GeV、σ = 1.21 ± 0.05 GeV（m<sub>ee</sub> 分布本身的 σ68 为 3.44 GeV）。默认重建的电子峰位低约 4 GeV 且峰形严重非高斯（DSCB 拟合的协方差都无定义）；BERYL 把峰位修到离真值不到 1 GeV、宽度收到 3.33 GeV，距缪子参考的 2.37 GeV 还差约 40 %——剩余差距主要由 ECAL 饱和决定（见 <a href="#ch11" class="xref"></a> 与 <a href="#ch22" class="xref"></a>）。</p>
+
+<p>七个标准变量的残差（重建 − 真值，GeV；m<sub>ll</sub> 行的缪子条目为 m<sub>μμ</sub> − m<sub>Z</sub>）：</p>
+
+<table class="data" id="tab-ch20-resid"><caption>逐变量残差：中位数与 σ68（GeV）</caption>
+<thead><tr><th>变量</th><th>默认重建：中位数</th><th>默认重建：σ68</th><th>BERYL：中位数</th><th>BERYL：σ68</th></tr></thead>
+<tbody>
+<tr><td>p<sub>T</sub></td><td>−3.10</td><td>5.92</td><td>0.01</td><td>1.88</td></tr>
+<tr><td>p<sub>x</sub></td><td>0.00</td><td>3.88</td><td>−0.00</td><td>1.19</td></tr>
+<tr><td>p<sub>y</sub></td><td>−0.00</td><td>3.61</td><td>0.00</td><td>1.06</td></tr>
+<tr><td>p<sub>z</sub></td><td>−28.41</td><td>63.13</td><td>0.07</td><td>19.63</td></tr>
+<tr><td>p</td><td>−28.66</td><td>63.45</td><td>0.07</td><td>19.75</td></tr>
+<tr><td>E</td><td>−28.66</td><td>63.45</td><td>0.07</td><td>19.75</td></tr>
+<tr><td>m<sub>ll</sub></td><td>−11.04</td><td>10.10</td><td>−0.12</td><td>3.47</td></tr>
+</tbody></table>
+
+<h2>性能</h2>
+
+<p>端到端运行在笔记本 CPU（ONNX 后端）上完成。22 个文件的逐文件墙钟时间（<code>beryl-correct</code> 打印的 JSON 摘要）为：21 个约 1,300–1,470 entry 的文件每个 2.8–3.2 s，最后一个 377 entry 的文件 0.9 s；合计约 66 s 处理 29,171 个 entry，即每 entry 约 2.2 ms、每个电子候选约 1.1 ms。这个速度与 README 的参考值（一个 1,400 entry 的文件约 3 s）一致。批大小由 <code>--chunk</code>（默认 5,000 entry）控制，对吞吐影响不大，主要影响内存峰值。friend 模式只写新分支，I/O 开销很小；merge 模式要重写全部分支（单个输入文件可达 56 GB 量级），慢得多且需要 PyROOT，只应在确需单文件时使用（见 <a href="#ch17" class="xref"></a>）。</p>
+
+<h2>如何重跑</h2>
+
+<pre class="code"><code># 单元/一致性测试（特征与抽取一致性测试需要研究区的 data_v4/ 与 zeeroot/）
+python3 -m pytest tests -q
+
+# 复现模型包的测试集指标（npz 路径）
+beryl-validate --model models/BERYL-v1.0.0 --data /path/to/data_v4/test.npz
+
+# 端到端：先在每个测试文件上跑 beryl-correct（如上），再生成报告
+python3 scripts/validate_e2e.py --friends "work/e2e/*_beryl.root" --out docs/validation</code></pre>
+
+<p><code>validate_e2e.py</code> 只需要 numpy、uproot、matplotlib 和 scipy（DSCB 质量拟合），不需要 torch 和 onnxruntime：它读 friend 文件里的输出分支，与研究参考预测、真值和缪子样本对比，重建 <code>docs/validation/REPORT.html</code> 与 <code>summary.json</code>（本章全部数字的来源）。更换模型包版本后应重跑这条链并更新报告，使发布包中的验证数字始终与交付的权重一致。</p>
+
+<div class="note">数字出处：除特别说明外，本章数字来自 <code>BERYL/docs/validation/summary.json</code> 与端到端验证报告（<code>scripts/validate_e2e.py</code> 生成）；逐文件墙钟时间来自各次 <code>beryl-correct</code> 运行打印的 JSON 摘要。测试集汇总指标与研究阶段 facts 表（<a href="#appB" class="xref"></a>）在舍入内一致。</div>
+
+</section>

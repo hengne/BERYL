@@ -1,0 +1,123 @@
+<section class="chapter" id="ch11" data-title="饱和问题">
+<h1>饱和问题</h1>
+
+<p>前面所有章节反复撞向同一堵墙：ECAL 的读出饱和。本章把这堵墙本身讲清楚——它有多大、藏掉了多少能量、为什么所有算法在大辐射电子上都停在同一个分辨率，以及两种正面进攻它的尝试（周边 digit 与经典去饱和）为什么都失败了。最后的结论是：要再往前走，需要现有数据里不存在的信息。</p>
+
+<table class="data" id="tab-ch11-codes"><caption>本章用到的算法代号（全集定义见 <a href="#ch01" class="xref"></a>）。</caption>
+<thead><tr><th>代号</th><th>含义</th><th>测试集 σ68</th></tr></thead>
+<tbody>
+<tr><td>RECO</td><td>默认重建（径迹动量 + BremAdder 光子恢复）</td><td>0.1375</td></tr>
+<tr><td>P3</td><td>粒子流大网络；其逐 cell 头 t<sub>tot</sub> 是去饱和能量的对照</td><td>0.0501</td></tr>
+<tr><td>P4</td><td>粒子流输入 + 混合密度输出，径迹锚</td><td>0.0467</td></tr>
+<tr><td>P5</td><td>粒子流输入 + 混合密度输出，默认重建锚（此前最好）</td><td>0.0458</td></tr>
+<tr><td>P7a</td><td>P5 + 周边 7×7 窗口内全部 ECAL digit 作为 token（运行 pf_mdn_win）</td><td>0.0523</td></tr>
+<tr><td>P7b</td><td>P7a + 经典簇射轮廓法先补偿饱和 cell 的能量作为额外输入（pf_mdn_desat）</td><td>0.0498</td></tr>
+<tr><td>P1c</td><td>对照（不是可用算法）：P1 小网络，但饱和 cell 的能量换成 MC 真值，用来衡量饱和的代价</td><td>0.0261</td></tr>
+<tr><td>MU</td><td>Z→μμ 缪子默认重建（分辨率参考）</td><td>0.0144</td></tr>
+</tbody></table>
+
+
+<h2>读出链条：从闪烁光到被截断的计数</h2>
+
+<p>要理解饱和是怎么发生的，先看一个 cell 的能量是怎样变成数字的。簇射在 shashlik 的闪烁体里产生的光被光电倍增管收集，前端电子学把电流整形为一个几十纳秒宽、类 Landau 形状的模拟脉冲；随后 12 位 ADC 以 40 MHz（每 25 ns 一次）对它采样，动态范围按约 10 GeV 横能量标定，<strong>3839</strong> 是电子学截断点。<a href="#fig-sat_pulse" class="xref"></a> 把这个过程画成一条曲线：</p>
+
+<ul>
+<li><strong>信号本身并没有丢，丢的是读出。</strong> 蓝色曲线是真实脉冲（峰值约 6200 counts，示意值）——它真实存在于探测器里，MC 真值分支（第 <a href="#ch03" class="xref"></a> 章的 w<sub>e</sub>）也记得它。但 ADC 读数在 3839 处被削平：饱和采样点只记录 3839，真实峰值是 4000 还是 6200，从读出里再也分不出来。红色阴影区就是单个 cell 被藏掉的能量。</li>
+<li><strong>原则上可以反推，实际上没有原料。</strong> 如果保存了全部时间采样点，未饱和的边沿点加上已知的脉冲模板可以相当好地约束真实峰值——这就是经典去饱和（后面 P7b 一节）的思想来源。但本项目的 ntuple 里每个 cell 只存一个截断后的读数，不存时间采样；反推所需的原料在数据里根本不存在（第 <a href="#ch03" class="xref"></a> 章已确认 merged digit 文件同样没有 per-cell 时间采样与 preshower 信息）。</li>
+</ul>
+
+<figure id="fig-sat_pulse"><img src="figures/zh/sat_pulse.png" alt="脉冲形状与饱和截断"><figcaption>示意（非数据）：一个类 Landau 的真实模拟脉冲（峰值约 6200 counts）与它被 12 位 ADC 截断后的读出。前端电子学每 25 ns 采样一次；超过 3839 的部分被读成一个平台（红色阴影 = 被藏掉的能量）。饱和采样点（红方块）只记录 3839；未饱和的边沿采样点（绿圈）加上已知脉冲模板原则上可以反推峰值，但本项目 ntuple 每 cell 只存一个截断后的读数，不存时间采样。</figcaption></figure>
+
+<p>所以本手册里"饱和"一词的确切含义是：<strong>单个 cell 的读出能量在约 10 GeV 横能量以上未知</strong>——真值分支保存真实沉积，读出分支保存被削平的值。下一节量化这样被藏掉的能量到底有多少。</p>
+
+<h2>饱和的物理与数字</h2>
+
+<p>ECAL 每个 cell 的读出是 12 位 ADC；对应的能量标定下，ADC 计数在 <strong>3839</strong> 处被精确截断，约相当于 10 GeV 横能量。<a href="#fig-sat_adc" class="xref"></a> 显示测试电子全部 1,926,096 个 cell 的 ADC 分布：没有任何 cell 超过 3839，而截断处堆积了所有“本来会更高”的沉积。横能量 10 GeV 听起来很高，但本样本电子的真值动量中位数是 403 GeV，簇射核心 cell 很容易超过它：</p>
+
+<ul>
+<li><strong>99.1%</strong> 的电子至少有一个饱和 cell（平均 1.27 个，中位 1 个，最多 4 个）；饱和 cell 只占全部 cell 的 3.1%，却集中在最亮的位置——<strong>98.4%</strong> 的电子其最高能量 cell 是饱和的（<a href="#fig-data_ncells" class="xref"></a>）。</li>
+<li>饱和 cell 里集中的真值能量份额中位数为 <strong>79.8%</strong>（<a href="#fig-sat_frac_energy" class="xref"></a> 左）；对磁铁前辐射超过 3% p 的 28,919 个电子，光子能量落在饱和 cell 里的份额中位数为 73%（右）。也就是说电子自己和他辐射出的光子，大部分能量都落在被截断的 cell 里。</li>
+<li>被藏掉的能量（饱和 cell 中真值 − 截断读数）相对该电子全部 cell 读数之和的中位数为 <strong>0.889</strong>（16–84% 范围 0.44–1.58）；相对真值动量的中位数为 <strong>46.3%</strong>（均值 44.9%）（<a href="#fig-sat_hidden" class="xref"></a>）。直白地说：量能器读数平均只看到一半多一点的能量。</li>
+</ul>
+
+<figure id="fig-sat_adc"><img src="figures/zh/sat_adc.png" alt="ADC 饱和"><figcaption>测试电子全部 1,926,096 个 cell 的 ADC 分布（左，对数纵轴）和 3839 附近的放大（右）。ADC 在 3839 处截断；没有 cell 超过这个值。99.1% 的电子至少有一个饱和 cell，最亮 cell 饱和的电子占 98.4%。</figcaption></figure>
+
+<figure id="fig-data_ncells"><img src="figures/zh/data_ncells.png" alt="cell 数与饱和"><figcaption>测试电子的 cell 数（平均 41.1，最多 84，远低于 96 的上限）、邻近簇数（平均 3.53，上限 8，21% 的电子触顶）和饱和 cell 数（平均 1.27，99.1% 的电子至少有一个）。饱和 cell 约占所有 cell 的 3.1%，却集中了电子最亮的 cell。</figcaption></figure>
+
+<figure id="fig-sat_frac_energy"><img src="figures/zh/sat_frac_energy.png" alt="饱和 cell 的能量份额"><figcaption>左：每个电子的真值能量沉积中落在饱和 cell 的份额，中位数 80%。右：磁铁前辐射超过 3% p 的 28,919 个电子中，光子能量落在饱和 cell 的份额，中位数 73%。无论电子自身还是辐射光子，大部分能量都在被截断的 cell 里。</figcaption></figure>
+
+<figure id="fig-sat_hidden"><img src="figures/zh/sat_hidden.png" alt="隐藏能量"><figcaption>饱和造成的隐藏能量（饱和 cell 里真值减截断读数）。左：相对该电子所有 cell 读数之和，中位数 0.89（16–84% 范围 0.44–1.58）；右：相对真值动量 p，中位数 46%。</figcaption></figure>
+
+<h2>饱和设下的墙</h2>
+
+<p>饱和直接解释了两个贯穿本手册的现象。</p>
+
+<p><strong>第一，大辐射档的共同平台。</strong> 第 <a href="#ch09" class="xref"></a> 章的 <a href="#fig-res_vs_brem" class="xref"></a> 里，所有算法在真实辐射 &gt; 40% 档内的 σ68 都停在 0.10–0.115，与架构、容量、输出形式无关。这一档的电子恰恰是把大部分能量丢进饱和 cell 的电子：被藏能量不可恢复，不同算法只能在同一个残差范围内做最优的“猜测”。</p>
+
+<p><strong>第二，对照实验直接量化了墙的代价。</strong> P1c 把 P1 小网络输入里的饱和 cell 能量换成 MC 真值（不是可用算法，只是测量工具）：σ68 从 P1 的 0.0566 降到 <strong>0.0261</strong>（改善 54%），m<sub>ee</sub> 的 DSCB σ 从 3.94 降到 2.40 GeV（<a href="#fig-sat_control" class="xref"></a>）。也就是说，单单饱和一项就贡献了当前最好算法与“径迹 + 真值光子能量”理想上限（0.0151）之间差距的大部分。</p>
+
+<figure id="fig-sat_control"><img src="figures/zh/sat_control.png" alt="饱和对照"><figcaption>饱和的代价（对照实验）。P1 是粒子流小网络，P1c 是同一网络但饱和 cell 用 MC 真值能量（不是可用算法）。响应 σ68 从 P1 的 0.0566 降到 P1c 的 0.0261（改善 54%），m<sub>ee</sub> 的 DSCB σ 从 3.94 降到 2.40 GeV；默认重建分别为 0.1375 和 5.45 GeV。</figcaption></figure>
+
+<p><a href="#fig-resp_vs_nsat" class="xref"></a> 按饱和 cell 个数分组看响应：有 1、2、≥3 个饱和 cell 的电子，P5-EC 的 σ68 依次为 0.0415、0.0504、0.0683，单调变差。0 个饱和 cell 的一组（仅 400 个电子）反而最差（0.2066）——那不是饱和的功劳，而是选择效应：从不饱和的电子都是低横能量电子，其绝对分辨率本来就差。</p>
+
+<figure id="fig-resp_vs_nsat"><img src="figures/zh/resp_vs_nsat.png" alt="响应随饱和数"><figcaption>按饱和 cell 个数分类的响应中位数与 σ68（电子数 [400, 33,644, 12,484, 373]）。P5-EC σ68：0.2066 / 0.0415 / 0.0504 / 0.0683（0、1、2、≥3 个饱和 cell）；默认重建 0.2031 / 0.1232 / 0.1668 / 0.1977。0 饱和组最差是低能电子的选择效应。</figcaption></figure>
+
+<h2>正面进攻之一：周边 digit（P7a）</h2>
+
+<p>既然电子自己簇里的 cell 大多饱和，一个自然的想法是：把饱和 cell <em>周围</em> 的所有读出交给网络，让它从簇射的外围形状推断被切掉的核心能量。为此生成了新的数据集 <strong>data_v5</strong>：从 zee_mc_ecal_digits_merged.root（1.9 GB，含事件中全部 ECAL cell 的 digit，按 run/event 号与主样本匹配，测试集 99.7% 匹配上）提取每个电子种子 cell 和每个饱和 cell 周围 7×7 窗口内的全部 digit，每个 digit 一个 token（13 个量：能量、ADC、是否饱和、是否属于本电子簇、位置、到种子的偏移、能量/径迹动量、区域），最多 96 个窗口 token，与原有输入进同一个编码器——这就是 P7a。</p>
+
+<p>结果显著变差：σ68 = <strong>0.0523</strong> 对 P5 的 0.0458，配对自助法 +0.0066 ± 0.0004（17.2σ；种子开散度约 0.0008，不可能是涨落）。验证集 NLL 在可比口径下从 P5 的 −1.646 变为 −1.566——是训练本身变差，不是测试集涨落。原因在数据和结构两方面（<a href="#fig-win_tokens" class="xref"></a>）：</p>
+
+<ul>
+<li><strong>数据</strong>：原样本里电子自己的 digit 列表本来就已经包含种子周围 5×5 的全部 cell（中位 41 个 cell；5×5 的 25 个里 24 个本来就在列表里），P3/P4/P5 一直看得到这些邻居。7×7 窗口平均 37.6 个 digit 中 31.4 个与已有 cell token 重复，新增的只有 6.2 个（中位 4）——而且都是更外圈的 cell，那里几乎没有簇射能量。</li>
+<li><strong>结构</strong>:重复的 cell 以另一套归一化再进一次编码器，制造了冗余 token；而池化是对全部 token 取平均，几十个几乎没有能量的外圈 token 把有用的 cell 表示稀释了。</li>
+</ul>
+
+<figure id="fig-win_tokens"><img src="figures/zh/win_tokens.png" alt="窗口 token"><figcaption>P7a 使用的 7×7 邻域窗口：每个电子平均 37.6 个 digit，其中 31.4 个已经在电子自己的 digit 列表里，额外增加的只有 6.2 个（中位数 4）。右图按到中心 cell 的距离给出已在列表中的比例：3×3 为 100%，5×5 为 95%，整个 7×7 为 84%——窗口几乎不提供新信息。</figcaption></figure>
+
+<figure id="fig-train_curves_P7a"><img src="figures/zh/train_curves_P7a.png" alt="P7a 训练曲线"><figcaption>P7a（运行 pf_mdn_win）的训练与验证损失：共 50 个 epoch，最优为第 44 个（竖虚线），验证损失 −1.4939；末轮训练/验证损失 −1.4042 / −1.4930。97,198 个参数，训练 5.4 小时。右图为 val_nll。验证损失明显高于 P5 的 −1.5767（注意口径差别，趋势可比）。</figcaption></figure>
+
+<h2>正面进攻之二：经典轮廓去饱和（P7b）</h2>
+
+<p>第二条路是先离线补偿再训练：用经典的簇射横向轮廓（shower profile）方法估计每个饱和 cell 被切掉的能量，把估计值作为额外特征交给网络（P7b，每个窗口 token 再加 4 个量：补偿后能量、其对数、与径迹动量之比、是否被补偿）。任务本身很难：饱和 cell 的真实能量中位数是读数的 2.5 倍。三种经典变体都只用重建量，模板用训练集真值标定，评价在测试集上与逐 cell 真值 w<sub>e</sub> 对比（<a href="#tab-ch11-desat" class="xref"></a>，<a href="#fig-desat_cell" class="xref"></a>）。</p>
+
+<table class="data" id="tab-ch11-desat"><caption>饱和 cell 能量恢复的比较：log(估计/真值) 的中位数与 σ68（越小越好，中位数应接近 0）。59,583 个饱和 cell。网络的逐 cell 头（P3 的 t<sub>tot</sub>）一并列出作对照。</caption>
+<thead><tr><th>方法</th><th>逐 cell 中位数</th><th>逐 cell σ68</th><th>相关系数</th><th>每电子被藏能量中位数</th><th>σ68</th></tr></thead>
+<tbody>
+<tr><td>读数直接用（卡在 3839）</td><td>−0.91</td><td>0.46</td><td>0.74</td><td>−0.98</td><td>0.37</td></tr>
+<tr><td>A. 双指数径向轮廓，用未饱和 cell 拟合（P7b 所用）</td><td>−0.52</td><td>0.45</td><td>0.79</td><td>−0.59</td><td>0.42</td></tr>
+<tr><td>B. 真值表格化模板，中心取径迹落点，均值</td><td>−0.55</td><td>0.59</td><td>0.57</td><td>−0.60</td><td>0.59</td></tr>
+<tr><td>C. 同 B，细分位置档、取中位数、最小二乘</td><td>−0.25</td><td>0.93</td><td>0.45</td><td>−0.21</td><td>0.93</td></tr>
+<tr><td>网络逐 cell 头（P3 的 t<sub>tot</sub>，真值监督）</td><td>+0.02</td><td>0.16</td><td>0.92</td><td>+0.02</td><td>0.07</td></tr>
+</tbody></table>
+
+<p>最好的经典变体（A）对饱和 cell 能量的估计仍系统性偏低（对数中位数 −0.52，即只找回约 40% 的隐藏能量），逐 cell 离散度 σ68 = 0.45——约 50% 的逐 cell 误差。把它加进网络后 P7b 的 σ68 = <strong>0.0498</strong>：比 P7a 好（−0.0025 ± 0.0003，8.3σ），但仍显著差于什么都不加的 P5（+0.0040 ± 0.0003，12.2σ）。</p>
+
+<p>为什么形状法注定不行：<a href="#fig-desat_lateral" class="xref"></a> 显示横向轮廓的逐簇射涨落太大。无辐射电子的真值能量落在种子 cell 的份额，中位数为 0.63（内区）/ 0.69（中区）/ 0.86（外区），但分布很宽（外区 16–84% 范围 0.39–0.94）；相邻一圈 8 个 cell 分到的份额中位数只有 13.8%（外区），且 84% 与 16% 分位的比值达 8 倍（外区）到 4 倍（内区）。根源是几何：cell 边长 40.9–122.1 mm，远大于约 35 mm 的 Molière 半径，簇射几乎整个落在一个 cell 里，周围一圈携带的信息本来就少，还要乘上亚厘米级入射位置带来的几倍涨落。要从这百分之几反推核心的约 80%，本征误差必然在 50% 以上——“鼓包形状固定”的假设在这个颗粒度下不成立。</p>
+
+<figure id="fig-desat_cell"><img src="figures/zh/desat_cell.png" alt="去饱和比较"><figcaption>饱和 cell 的能量恢复：log(预测/真值)。经典簇射轮廓去饱和（用未饱和 cell 拟合）逐 cell 的中位数 −0.52、σ68 0.45，只比截断读数（中位数 −0.91）略好且系统性偏低；网络的逐 cell 头 t<sub>tot</sub> 为 +0.02 / 0.16。右为每个电子饱和 cell 能量之和的同样比较。</figcaption></figure>
+
+<figure id="fig-desat_lateral"><img src="figures/zh/desat_lateral.png" alt="横向轮廓涨落"><figcaption>为什么基于形状的去饱和失败。左：无辐射电子的真值能量落在中心 cell 的份额，三个区域的中位数 0.63（内）/ 0.69（中）/ 0.86（外），分布很宽。中：饱和中心 cell 周围一圈读数之和与中心真值之比，84%/16% 分位比值内区 4 倍、外区 8 倍。右：cell 边长 40.9–122.1 mm 远大于 Molière 半径（约 35 mm），簇射大部分落在中心 cell 里，周围一圈几乎没有信息。</figcaption></figure>
+
+<p>对照之下，网络的逐 cell 头能把去饱和做到 +0.02 / 0.16，靠的不是形状，而是径迹动量约束：电子自己的簇满足 E ≈ p<sub>trk</sub>，网络实质上是把 cell 能量向这个约束“拉”。但这个约束对辐射光子的饱和 cell 不存在（光子没有径迹）——这正是大辐射电子上无法绕开的困难，也是 P7b 的补偿帮不上忙的地方。</p>
+
+<h2>真正缺的是什么信息</h2>
+
+<p>两条正面进攻都失败后，可以明确地说：现有 ntuple 里不存在能解开饱和 cell 内容的信息。真正有用的是两类当前数据里没有的读出：</p>
+<ul>
+<li><strong>Preshower（SPD/PS）的逐 cell 能量</strong>：探测器在 ECAL 之前有前置簇射层，其读数动态范围不同、不在同一能量下饱和，能直接约束光子簇的总能量。本研究的 ntuple 只保存了摘要量，没有逐 cell 读出。</li>
+<li><strong>饱和 cell 的时间采样 / 波形</strong>：如果能看到脉冲形状而不是单个 ADC 计数，饱和点前后的形状仍携带能量信息。当前数据只保存了单个计数。</li>
+</ul>
+
+<p>因此本章的结论是消极但明确的：在现有数据上，唯一仍可能大幅推进的方向是<strong>显式的去饱和网络</strong>——以饱和 cell 的逐 cell 真值 w<sub>e</sub> 做监督，专门学习隐藏能量的分布（而不是点估计），并把学到的分布接入混合密度框架。这也是第 <a href="#ch13" class="xref"></a> 章列出的最高优先级下一步；它有可能接近“径迹 + 真值光子能量”的 0.0151 理想上限，而一切基于形状或周边读数的方法已经在本章被证伪。</p>
+
+<div class="lessons"><h3>本章要点</h3><ul>
+<li>ECAL 的 12 位 ADC 在 3839（约 10 GeV 横能量）处饱和；99.1% 的电子至少有一个饱和 cell，98.4% 的最亮 cell 饱和；饱和 cell 藏掉的能量中位数为真值动量的 46.3%——读数平均只看到一半多一点的能量。</li>
+<li>饱和是所有算法在真实辐射 &gt; 40% 档共同停在 σ68 ≈ 0.10–0.115 的原因；P1c 对照（饱和 cell 换真值）把 σ68 从 0.0566 降到 0.0261，直接量化了墙的代价。</li>
+<li>周边 7×7 digit（P7a，0.0523）显著变差：窗口里 84% 的 digit 本来就在电子自己的列表里，新增的外圈 cell 几乎无能量，反而稀释了池化表示。</li>
+<li>经典轮廓去饱和的逐 cell 误差约 50% 且系统性偏低；P7b（0.0498）好于 P7a 但仍差于 P5。形状法失败的根源是 cell 远大于 Molière 半径、横向份额涨落达数倍。</li>
+<li>网络的逐 cell 头能到 16% 靠的是 E ≈ p<sub>trk</sub> 约束，该约束对光子不存在；现有数据中没有 Preshower 逐 cell 读出和时间采样。</li>
+<li>唯一剩下的方向是显式的、以 w<sub>e</sub> 监督的去饱和网络，才可能接近 0.015 的理想上限。</li>
+</ul></div>
+
+</section>

@@ -1,0 +1,101 @@
+<section class="chapter" id="appD" data-title="附录 D：代码地图">
+<h1>附录 D：代码地图</h1>
+
+<p>本附录给出两套代码的一行式地图：研究流水线（<code>pipeline/*.py</code>，不分发，仅供复现与查证）和 BERYL 软件包（<code>beryl/*.py</code>，分发的部分）。研究脚本的输出目录：特征数据 <code>data_v2/ … data_v5/</code>，训练运行 <code>runs_v2/&lt;run&gt;/</code>（<code>best.pt</code>、<code>history.json</code>、<code>val_pred.npz</code>、<code>test_pred.npz</code>），评估图与指标 <code>eval_v2/&lt;study&gt;/</code>，交付页面 <code>deliverables/</code>。</p>
+
+<h2>D.1 研究流水线：数据提取</h2>
+
+<table class="data" id="tab-appD-extract"><caption>pipeline/：数据提取脚本</caption>
+<thead><tr><th>脚本</th><th>作用（输出）</th></tr></thead>
+<tbody>
+<tr><td><code>extract.py</code></td><td>特征 v2：正确几何、cell 去重、ΔR &lt; 0.2、≤64 cell × 15 特征 + 25 全局量（<code>data_v2/</code>）</td></tr>
+<tr><td><code>extract_trk.py</code></td><td>v3：v2 + 7 个 cell 特征（相对 E/B 落点偏移、能量/径迹动量等）+ 31 个径迹全局量（<code>data_v3/</code>）</td></tr>
+<tr><td><code>extract_v4.py</code></td><td>v4：96 cell（不做 ΔR 截断）× 23 特征（含到光子道距离）、8 邻近簇 × 12、80 全局量（<code>data_v4/</code>）——BERYL 特征的参考实现</td></tr>
+<tr><td><code>extract_pf.py</code></td><td>粒子流逐 cell 真值（w_e、w_up、scal、trkfit），<code>PF_DATA_DIR</code> 选 data_v3/v4（<code>pf_*.npz</code>）</td></tr>
+<tr><td><code>extract_seg.py</code></td><td>平行研究：径迹击中 token 与分段拟合量（<code>data_v3/seg_*.npz</code>）</td></tr>
+<tr><td><code>extract_win.py</code></td><td>data_v5：每个电子周围 7×7 窗口内全部 ECAL digit（来自全事件 digit 文件）</td></tr>
+</tbody></table>
+
+<h2>D.2 研究流水线：模型与训练</h2>
+
+<table class="data" id="tab-appD-train"><caption>pipeline/：模型与训练脚本</caption>
+<thead><tr><th>脚本</th><th>作用</th></tr></thead>
+<tbody>
+<tr><td><code>model.py</code></td><td><code>CellTransformerRegressor</code>（cell token Transformer + 全局量 MLP）、<code>FeatureNorm</code>、<code>MLPOnlyRegressor</code></td></tr>
+<tr><td><code>train.py</code></td><td>只用 Cell Transformer 基线（幻灯片复现，CT/CT-S；<code>cellT_*</code>）</td></tr>
+<tr><td><code>train_trk.py</code></td><td>T1–T9：CT + 径迹；--mode reg/gate/mdn、--anchor reco/track、--features base/trk、--K 4、--val_clip</td></tr>
+<tr><td><code>train_trk_hits.py</code></td><td>T10–T12：T9 + 击中 token（--hits）+ 分段拟合量（--seg）</td></tr>
+<tr><td><code>train_pf.py</code></td><td>P1–P3：粒子流 p = p_trk + p_ref(Σ t_up + δ)；--lam 逐 cell 监督权重（0 = P2）、--unsat（P1c 对照）</td></tr>
+<tr><td><code>train_pf2.py</code></td><td>S1–S4：两级；--n_layers_b、--dr_cut、--no_clus 消融</td></tr>
+<tr><td><code>train_pf_mdn.py</code></td><td>P4/P5/P6/P7：粒子流输入 + 混合密度输出；--anchor track（P4）/ reco（P5）、--hits/--seg（P6）、--win/--desat（P7）</td></tr>
+<tr><td><code>train_mass.py</code>、<code>train_chi2.py</code></td><td>平行研究：Z 质量约束、χ² 形状约束训练</td></tr>
+<tr><td><code>zfit.py</code></td><td>平行研究：Z 质量约束配对拟合（Z1，用混合分布做逐对拟合）</td></tr>
+<tr><td><code>predict_run.py</code></td><td>为早期没有验证预测的运行补生成 <code>val_pred.npz</code></td></tr>
+</tbody></table>
+
+<h2>D.3 研究流水线：评估与页面</h2>
+
+<table class="data" id="tab-appD-eval"><caption>pipeline/：评估、绘图与页面生成脚本</caption>
+<thead><tr><th>脚本</th><th>作用</th></tr></thead>
+<tbody>
+<tr><td><code>evaluate.py</code></td><td><code>Run</code> 类、<code>fit_peak</code>（m<sub>ee</sub> 的 DSCB 拟合，log 空间实现，1 GeV 分箱）、<code>sigma68</code>、<code>mee</code>、<code>MZ</code></td></tr>
+<tr><td><code>evaluate_trk.py</code></td><td>T1–T4 与基线的早期对比</td></tr>
+<tr><td><code>reference_plots.py</code></td><td>标准七变量对比图 <code>figure()</code>；颜色 <code>C</code>、标签 <code>LAB</code> 字典</td></tr>
+<tr><td><code>pf_page.py</code></td><td><code>metrics()</code>（全部标准指标）、<code>width_stats()</code>、<code>fit_bw_gauss()</code>（BW ⊗ 高斯，Γ<sub>Z</sub> 固定 2.4952）；粒子流讲解页</td></tr>
+<tr><td><code>pf_algo_section.py</code></td><td>粒子流讲解页的“算法详细说明、变量清单与训练参数”HTML 段</td></tr>
+<tr><td><code>pf2_page.py</code>、<code>pf2_mu_page.py</code></td><td>两级算法报告页（含变量描述字典）；+ 缪子版含 <code>load_mu()</code> 与 <code>publish()</code></td></tr>
+<tr><td><code>best_vs_mu_page.py</code></td><td>自动在全部有效运行里按 σ68 选最佳算法，与缪子对比的简化页</td></tr>
+<tr><td><code>t9_explain_page.py</code></td><td>T9 详解页：定义表、受控对比、按辐射分档偏差、不确定度校准；<code>fig_mu()</code>、<code>mixture()</code>、<code>quantiles()</code>；--update 原地更新加锁页</td></tr>
+<tr><td><code>p4_page.py</code></td><td>P4/P5 结果页；<code>calib_table</code>/<code>apply_calib</code>（宽度分箱校准的原型）</td></tr>
+<tr><td><code>p6_page.py</code></td><td>“了断”页：P6、P5 多种子集成与后校准（P5-E/C/EC）、配对 bootstrap <code>boot_diff</code></td></tr>
+<tr><td><code>p7_page.py</code></td><td>饱和一轮结果页：P7a（邻域 digit）、P7b（去饱和）、经典轮廓法极限</td></tr>
+<tr><td><code>p5_bremcut_page.py</code>、<code>p5_bremcut_norm_page.py</code></td><td>P5 按估计辐射比例截断（≤50 %、≤10 %）的对比页（面积归一化版为后者）</td></tr>
+<tr><td><code>r1_page.py</code></td><td>R1 研究页：筛选无辐射电子后只用径迹动量，保留比例扫描</td></tr>
+<tr><td><code>t10_page.py</code></td><td>想法 2 结果页：T10 vs T9、分段拟合分辨率、AUC、磁铁内辐射子集</td></tr>
+<tr><td><code>six_algo_page.py</code>、<code>six_algo_slides.py</code></td><td>六算法对比讲解页及其 16:9 幻灯片</td></tr>
+<tr><td><code>algo_page.py</code>、<code>algo_page_chi2.py</code></td><td>两级 + Z 质量拟合讲解页；χ² 形状约束讲解页</td></tr>
+<tr><td><code>mass_report.py</code></td><td>质量约束训练对比与报告</td></tr>
+<tr><td><code>kinematics_page.py</code>、<code>make_report.py</code>、<code>make_trk_report.py</code></td><td>早期报告页：运动学七变量、PPT 复现报告、T1–T8 径迹融合报告</td></tr>
+<tr><td><code>pf_slides.py</code></td><td>HTML → 16:9 幻灯片，headless Chrome 打印 PDF</td></tr>
+<tr><td><code>desat_profile.py</code></td><td>经典簇射轮廓去饱和（“补平被削掉的峰顶”），data_v5 窗口</td></tr>
+<tr><td><code>calibration_check.py</code></td><td>检查修正后 Z 峰为何比 PDG 质量低约 1–1.5 GeV（峰形不对称效应）</td></tr>
+<tr><td><code>basic_compare.py</code>、<code>zmumu_compare.py</code>、<code>toy_test.py</code></td><td>早期对比图；Z→μμ 样本处理练习；幻灯片想法的玩具验证</td></tr>
+<tr><td><code>variables_doc.py</code></td><td>全部变量（cell/全局/目标/标签/meta）的文档字典</td></tr>
+<tr><td><code>page_meta.py</code></td><td>交付文件命名/加锁规则的公共函数</td></tr>
+</tbody></table>
+
+<h2>D.4 研究流水线：运维脚本</h2>
+
+<table class="data" id="tab-appD-ops"><caption>pipeline/：启动、看门狗与发布</caption>
+<thead><tr><th>脚本</th><th>用法</th></tr></thead>
+<tbody>
+<tr><td><code>launch_run.sh / launch_pf.sh / launch_pf2.sh / launch_pf_mdn.sh / launch_trk_hits.sh</code></td><td><code>./launch_X.sh &lt;运行名&gt; &lt;训练参数…&gt;</code>：nohup 后台启动对应训练脚本，写 <code>runs_v2/&lt;名&gt;.log</code> 与 <code>.pid</code></td></tr>
+<tr><td><code>watch_runs.sh</code></td><td><code>watch_runs.sh &lt;状态文件&gt; 运行1 运行2…</code>：每事件只报一次 DONE / EARLY_STOP / CRASH / ERROR / STALL（默认 10 分钟无日志更新），全部结束报 ALL_TERMINAL；配合监控工具使用</td></tr>
+<tr><td><code>publish.sh</code></td><td><code>publish.sh &lt;文件&gt; &lt;主题&gt;</code>：复制到 <code>deliverables/YYYYMMDD-HHMM_&lt;主题&gt;_&lt;原名&gt;</code>，chmod 444 + chflags uchg 加锁</td></tr>
+</tbody></table>
+
+<h2>D.5 BERYL 软件包地图</h2>
+
+<table class="data" id="tab-appD-beryl"><caption>BERYL 包的模块（分发的部分）</caption>
+<thead><tr><th>模块</th><th>作用</th></tr></thead>
+<tbody>
+<tr><td><code>beryl/featurespec.py</code></td><td>特征规范：几何常数、特征名（23/12/80）、适用域阈值、状态位、spec 版本与 <code>spec_hash()</code></td></tr>
+<tr><td><code>beryl/features.py</code></td><td>特征计算 <code>compute_features</code>：ntuple 分支 → (cells 96×23, mask, clus 8×12, kmask, glob 80) + 状态位；纯 numpy，训练与推理共用；<code>REQUIRED_PARTICLE_BRANCHES</code> / <code>REQUIRED_EVENT_BRANCHES</code></td></tr>
+<tr><td><code>beryl/model.py</code></td><td>推理网络 <code>PFMDN</code>（无训练代码）、<code>DEFAULT_HPARAMS</code>、<code>load_seed()</code>（严格加载）、<code>trim_type_emb()</code></td></tr>
+<tr><td><code>beryl/mixture.py</code></td><td>混合分布读出：erf 近似、CDF 网格分位数（中位数/16 %/84 %）</td></tr>
+<tr><td><code>beryl/calibration.py</code></td><td>宽度分箱校准的查表应用 <code>apply</code> 与制表 <code>make_table</code></td></tr>
+<tr><td><code>beryl/bundle.py</code></td><td>模型包读写：清单、校验和（sha256、SHA256SUMS）、<code>load_bundle</code></td></tr>
+<tr><td><code>beryl/corrector.py</code></td><td><code>Corrector</code> 类：<code>from_bundle(path, backend)</code> → <code>predict/correct</code>；ONNX 与 torch 两个后端（auto = 有 onnxruntime 用 ONNX，否则 torch）；spec 哈希核对</td></tr>
+<tr><td><code>beryl/io_root.py</code></td><td>ROOT I/O：<code>correct_file</code> 读树、分块处理、写 friend 树（uproot）或合并副本；版本字符串分支</td></tr>
+<tr><td><code>beryl/_merge_root.py</code></td><td>merge 模式的 PyROOT 部分：AddFriend + RDataFrame Snapshot</td></tr>
+<tr><td><code>beryl/cli.py</code></td><td>命令行入口：<code>beryl-correct</code>、<code>beryl-validate</code>、<code>beryl-export</code></td></tr>
+<tr><td><code>beryl/validate.py</code></td><td><code>validate_bundle</code>：在 data_v4 风格 npz 上复现模型包的 σ68</td></tr>
+<tr><td><code>beryl/export_onnx.py</code></td><td>ONNX 导出（dynamo 优先、旧导出器回退、权重内联、动态批轴检查）+ torch/onnx 一致性断言</td></tr>
+<tr><td><code>beryl/train/extract_training.py</code></td><td>训练样本抽取（extract_v4 + extract_pf 的移植，含逐 cell 真值），80/10/10 文件切分</td></tr>
+<tr><td><code>beryl/train/train.py</code></td><td>训练一个种子（train_pf_mdn 的发布配置移植）：混合 NLL + 5 × 逐 cell log-cosh 监督</td></tr>
+<tr><td><code>beryl/train/make_bundle.py</code></td><td>三个运行目录 → 模型包：检查、校准表、测试指标、出处、校验和</td></tr>
+<tr><td><code>scripts/validate_e2e.py</code></td><td>端到端验证报告生成（只需 numpy/uproot/matplotlib/scipy），产出 <code>docs/validation/{REPORT.html,summary.json}</code></td></tr>
+<tr><td><code>tests/</code></td><td>一致性与 I/O 测试（test_feature_parity、test_extract_training、test_recipe、test_io_root、test_train_smoke）+ 40-entry 测试 ntuple</td></tr>
+</tbody></table>
+
+</section>

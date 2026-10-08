@@ -1,0 +1,253 @@
+<section class="chapter" id="ch02" data-title="Physics background">
+<h1>Physics background</h1>
+
+<p>This chapter uses only two algorithm codes, defined here; the learned models are introduced in Part&nbsp;II.</p>
+<table class="data" id="tab-defs">
+<caption>Codes used in this chapter.</caption>
+<thead><tr><th>Code</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>RECO</td><td>Default LHCb electron reconstruction: track momentum + BremAdder bremsstrahlung-photon recovery</td></tr>
+<tr><td>MU</td><td>Z&rarr;&mu;&mu; muons, default reconstruction; used as the resolution reference</td></tr>
+</tbody>
+</table>
+
+<h2>The LHCb detector along the electron path</h2>
+<p>LHCb is a single-arm forward spectrometer covering the pseudorapidity range 2&nbsp;&lt;&nbsp;&eta;&nbsp;&lt;&nbsp;5.
+An electron produced in a proton–proton collision at the interaction point traverses, in order, the following
+sub-detectors. Each of them plays a specific role in the electron-energy problem, and it is worth walking the
+path slowly, because the rest of the manual is essentially the story of two of them: the tracking system that
+measures the momentum <em>after</em> the radiation, and the calorimeter that should measure what was radiated
+but saturates.</p>
+<table class="data" id="tab-detector">
+<caption>Sub-detectors along the electron path, in order from the interaction point, and their role for the electron momentum measurement.</caption>
+<thead><tr><th>Sub-detector</th><th>Technology</th><th>Position along the path</th><th>Role for the electron momentum</th></tr></thead>
+<tbody>
+<tr><td>VELO</td><td>Silicon pixel/strip vertex detector around the beam pipe</td><td>First, closest to the interaction point</td><td>Precise direction and origin of the track; also the dominant source of material the electron crosses <em>before</em> the magnet — most pre-magnet bremsstrahlung happens here</td></tr>
+<tr><td>TT</td><td>Silicon-strip tracker (Tracker Turicensis)</td><td>Just in front of the magnet</td><td>Last tracking hits before the magnet; with the VELO fixes the pre-magnet direction used to extrapolate the photon path</td></tr>
+<tr><td>Dipole magnet</td><td>Warm dipole, bending integral &asymp;4&nbsp;Tm, bending in the horizontal (x–z) plane</td><td>Centre of the spectrometer</td><td>Bends the electron; the change of direction across the magnet is what measures the momentum. Polarities (MagUp/MagDown) invert the bend; the sample of this manual is all MagDown</td></tr>
+<tr><td>T stations (IT, OT)</td><td>Silicon strips (Inner Tracker) and straw tubes (Outer Tracker)</td><td>Behind the magnet</td><td>Track segment after the magnet; the momentum is obtained from the kink between the pre- and post-magnet segments</td></tr>
+<tr><td>RICH1, RICH2</td><td>Ring-imaging Cherenkov detectors</td><td>RICH1 before, RICH2 after the magnet</td><td>Electron/pion identification; not used for the momentum itself</td></tr>
+<tr><td>SPD/PS</td><td>Scintillator Pad Detector and Preshower, in front of the ECAL</td><td>Calorimeter front face, z &asymp; 12.3&nbsp;m</td><td>Charged/neutral discrimination and shower onset; only summary energies enter our ntuple (the preshower itself saturates near 0.28&nbsp;GeV in this sample)</td></tr>
+<tr><td>ECAL</td><td>Shashlik sampling calorimeter: lead absorber plates interleaved with scintillator tiles, read out by wavelength-shifting fibres</td><td>z &asymp; 12,650&nbsp;mm</td><td>Measures the energy of the electron <em>and</em> of the radiated photons — the only handle on the radiated energy; divided into three areas with cell sizes 40.9 / 61.24 / 122.1&nbsp;mm (Inner / Middle / Outer)</td></tr>
+<tr><td>HCAL</td><td>Iron/scintillator hadron calorimeter</td><td>Behind the ECAL</td><td>Hadron energy; essentially irrelevant for electrons except in background rejection</td></tr>
+<tr><td>Muon stations M1–M5</td><td>Multi-wire proportional chambers behind the HCAL and iron filters</td><td>Last</td><td>Muon identification — the reason muons can serve as a clean, purely track-based resolution reference</td></tr>
+</tbody>
+</table>
+<p>Two entries of <a href="#tab-detector" class="xref"></a> deserve a closer look because they set the scale of
+the whole problem. The <strong>ECAL</strong> is a shashlik sampling calorimeter: a stack of lead absorber
+plates and scintillator tiles, pierced by wavelength-shifting fibres that carry the scintillation light to
+the photodetectors. A high-energy electron or photon initiates an electromagnetic shower in the lead; only
+the fraction of the shower sampled in the scintillator is measured, and the total energy is inferred from
+that sample. The transverse readout granularity is the projective “cell”, and because the particle density
+falls steeply with the distance from the beam pipe, the ECAL is built in three concentric areas: the Inner
+area with the finest cells (40.9&nbsp;mm), surrounded by the Middle area (61.24&nbsp;mm), surrounded by the
+Outer area (122.1&nbsp;mm), keeping the occupancy per cell roughly uniform at a fraction of the detector cost
+a uniformly fine readout would have. <a href="#ch03" class="xref"></a> shows this layout as measured from the
+data themselves. The <strong>SPD/PS</strong> pair sits directly in front of the ECAL: the SPD is a
+scintillator pad layer that tells charged particles (which fire it) from neutrals (which do not), and the
+preshower adds a first sampling of the shower behind a thin converter. For this study their role is mostly
+diagnostic — the preshower energy is one of the global input features — but they matter conceptually:
+the preshower does <em>not</em> saturate at Z-boson energies, and <a href="#ch11" class="xref"></a> will
+conclude that per-cell preshower information, unavailable in our ntuple, is one of the two additions that
+could break the resolution ceiling set by ECAL saturation.</p>
+
+<p>The geometry that matters for the rest of the manual is summarised in the schematic below: the electron is
+created at the interaction point (z&nbsp;=&nbsp;0), crosses the VELO and TT (where it may radiate), is bent by the
+&asymp;4&nbsp;Tm dipole in the horizontal plane, passes the T stations and RICH2, and finally deposits its energy in
+the ECAL at z&nbsp;&asymp;&nbsp;12.65&nbsp;m. The bending happens in x; the y projection stays essentially straight,
+which is why all bremsstrahlung geometry in this manual is discussed in the x–z plane.</p>
+
+<div class="diagram">
+<svg viewBox="0 0 1010 310" xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:1080px;font-family:-apple-system,'PingFang SC',sans-serif">
+<rect x="55" y="40" width="60" height="220" fill="#e8eef7" stroke="#6b85ad"/><text x="85" y="32" text-anchor="middle" font-size="13">VELO</text>
+<rect x="180" y="40" width="22" height="220" fill="#e8eef7" stroke="#6b85ad"/><text x="191" y="32" text-anchor="middle" font-size="13">TT</text>
+<rect x="260" y="40" width="210" height="220" fill="#fdf1d6" stroke="#d9a53a"/><text x="365" y="32" text-anchor="middle" font-size="13">Magnet (bends the track only here)</text>
+<rect x="520" y="40" width="70" height="220" fill="#e8eef7" stroke="#6b85ad"/><text x="555" y="32" text-anchor="middle" font-size="13">T stations</text>
+<rect x="800" y="40" width="34" height="220" fill="#e3f3e6" stroke="#4d9a5b"/><text x="817" y="32" text-anchor="middle" font-size="13">ECAL</text>
+<path d="M40,170 L260,143.6 Q365,131 470,151 L800,213.7" fill="none" stroke="#1f4e9c" stroke-width="2.6"/>
+<path d="M112,161.4 L800,78.8" fill="none" stroke="#d62728" stroke-width="2" stroke-dasharray="7 5"/>
+<path d="M640,183.3 L800,207" fill="none" stroke="#e08a1e" stroke-width="2" stroke-dasharray="3 4"/>
+<circle cx="112" cy="161.4" r="4.5" fill="#d62728"/><circle cx="640" cy="183.3" r="4" fill="#e08a1e"/>
+<circle cx="800" cy="78.8" r="6" fill="#d62728"/><circle cx="800" cy="213.7" r="6" fill="#1f4e9c"/>
+<text x="455" y="106" text-anchor="middle" font-size="12.5" fill="#d62728">Pre-magnet brem photon: straight along the pre-magnet direction</text>
+<text x="790" y="72" text-anchor="end" font-size="13" fill="#d62728" font-weight="600">B: photon impact (straight-line extrapolation of pre-magnet track)</text>
+<text x="790" y="236" text-anchor="end" font-size="13" fill="#1f4e9c" font-weight="600">E: electron impact (track extrapolated through the field)</text>
+<text x="735" y="284" text-anchor="middle" font-size="12.5" fill="#b86d10">Post-magnet photon (orange): collinear with the electron,</text>
+<text x="735" y="302" text-anchor="middle" font-size="12.5" fill="#b86d10">lands at E — harmless</text>
+<text x="22" y="192" font-size="12.5" fill="#1f4e9c">electron</text><text x="112" y="182" text-anchor="middle" font-size="11.5" fill="#d62728">radiation point</text>
+<line x1="848" y1="78.8" x2="848" y2="213.7" stroke="#333"/><line x1="842" y1="78.8" x2="854" y2="78.8" stroke="#333"/><line x1="842" y1="213.7" x2="854" y2="213.7" stroke="#333"/>
+<text x="860" y="138" font-size="12">B–E separation</text><text x="860" y="156" font-size="12">= 9440 mm·GeV / p</text><text x="860" y="174" font-size="12">(median 28 mm)</text>
+<text x="330" y="284" text-anchor="middle" font-size="12.5" fill="#8a6514">Track momentum from this bend angle</text><text x="330" y="302" text-anchor="middle" font-size="12.5" fill="#8a6514">= momentum left after pre-magnet radiation</text>
+</svg>
+<p><strong>Schematic side view (x–z plane)</strong> of the electron path through LHCb and of the bremsstrahlung
+geometry: the photon radiated in the VELO material flies straight to the ECAL impact point B; the electron is
+bent by the magnet and lands at E. Distances are not to scale.</p>
+</div>
+
+<h2>Bremsstrahlung: where the momentum goes</h2>
+<p>A high-energy electron traversing matter loses energy predominantly by bremsstrahlung: in the field of a
+nucleus it emits a real photon that carries away a fraction of its energy. The process is governed by the
+<em>radiation length</em> X<sub>0</sub> of the material: the mean energy of an electron after crossing a thickness
+t (measured in units of X<sub>0</sub>) is <span class="m" data-tex="E = E_0 \cdot \exp(-t)"></span>, and the
+<em>distribution</em> of the energy loss is far from Gaussian — most crossings lose little, while a sizeable
+tail loses a large fraction of the energy in one or a few hard photons. Two numbers quantify this for our sample
+(<a href="#ch03" class="xref"></a>): the median fraction of the momentum radiated before the magnet is only
+6.8&nbsp;% (mean 15.5&nbsp;%), and 22.2&nbsp;% of the electrons radiate less than 0.5&nbsp;% — effectively nothing —
+while 27.2&nbsp;% radiate more than a fifth of their momentum. The momentum response of an electron is therefore
+intrinsically two-population: a narrow peak of electrons that kept (nearly) all their momentum, and a broad,
+tail-heavy population that lost between a few per cent and almost everything.</p>
+<p>The large gap between mean (15.5&nbsp;%) and median (6.8&nbsp;%) is itself a signature of the underlying
+physics: the bremsstrahlung photon energy spectrum is approximately dk/k — soft photons are copious, hard
+ones rare but always possible — so the radiated fraction has no typical scale, only a steeply falling
+distribution with a long reach. An electron crossing the VELO and TT may radiate several photons, and the
+total loss is the convolution of these emissions; the result is the characteristic shape shown in
+<a href="#ch03" class="xref"></a> (figure of the radiated-fraction distribution), flat in logarithmic bins
+over several decades. For the momentum measurement this means there is no “small correction” regime that a
+linear calibration could handle: the same detector produces electrons that need no correction at all and
+electrons that lost 80&nbsp;% of their momentum, and the algorithm must decide, event by event, which
+situation it is facing. This is the deeper reason why Part&nbsp;II keeps coming back to conditional bias:
+any estimator that returns a single compromise number will undershoot on the no-radiation peak and overshoot
+on the tail, and only an estimator that models the full conditional density can be unbiased in both regions
+at once.</p>
+<p>Where along the path the photon is emitted decides what can be done about it:</p>
+<ul>
+<li><strong>Radiation before the magnet</strong> (in the VELO and TT material, essentially all of it in the
+field-free region) is the case that matters. The tracking system measures the momentum from the bending inside
+the magnet, so it sees only the momentum <em>after</em> the radiation. The track momentum is therefore biased low
+by exactly the radiated fraction, and no cleverness in the track fit can recover it — in the field-free region
+before the magnet the radiated electron and the photon fly along the same straight line, and the track carries
+no information about the split. This is the bias BERYL exists to remove, using the calorimeter.</li>
+<li><strong>Radiation inside the magnet</strong> kinks the trajectory while it is being bent. The track fit sees
+hits on both sides and the kink distorts the measurement; the photon itself fans out from the electron. This
+affects only a few per cent of the electrons (about 2&nbsp;% in our sample) and is only marginally visible in
+track-segment residuals (<a href="#ch10" class="xref"></a>).</li>
+<li><strong>Radiation behind the magnet</strong> (in the T stations, RICH2 or the preshower material) does not
+affect the track momentum at all — the measurement is already made. The photon lands in the ECAL close to the
+electron and is naturally included in its cluster, so it is mostly harmless for the energy measurement.</li>
+</ul>
+<p>The truth-level discriminator between the first two cases used in this study is the signed curvature change
+u&nbsp;=&nbsp;(t<sub>x,&gamma;</sub>&nbsp;&minus;&nbsp;t<sub>x,e</sub>)&nbsp;&middot;&nbsp;p<sub>trk</sub>&nbsp;&middot;&nbsp;q between the true photon and
+electron directions: photons emitted before the magnet keep the electron’s original slope (u&nbsp;&asymp;&nbsp;0),
+while the magnet imparts a transverse kick of &asymp;1.23&nbsp;GeV, so radiation inside or behind it shows
+u&nbsp;&asymp;&nbsp;1.23&nbsp;GeV. This variable is pure MC truth and is used only to build diagnostic subsets,
+never as an input.</p>
+
+<h2>The two impact points B and E</h2>
+<p>The bremsstrahlung recovery problem has a beautifully simple geometry. A photon radiated before the magnet
+continues along the electron’s original, pre-bend direction. Extrapolating the first track state
+(x<sub>0</sub>, y<sub>0</sub>, z<sub>0</sub>, t<sub>x</sub>, t<sub>y</sub>) — the state before the magnet — as a
+straight line to the ECAL front face at z&nbsp;&asymp;&nbsp;12,650&nbsp;mm gives the photon impact point
+<strong>B</strong>: x<sub>B</sub>&nbsp;=&nbsp;x<sub>0</sub>&nbsp;+&nbsp;t<sub>x</sub>(z<sub>ECAL</sub>&nbsp;−&nbsp;z<sub>0</sub>),
+and similarly for y<sub>B</sub>. The electron itself is bent in the magnet and its extrapolated impact point
+<strong>E</strong> is recorded by the calorimeter–track matching (<code>EcalMatch_TrackX/Y</code>). Because the
+magnet bends only in x, the two points separate almost purely horizontally, and the separation is inversely
+proportional to the momentum — weaker electrons bend more:</p>
+<div class="eq" id="eq-be" data-tex="|x_E - x_B| \approx 9440 \mathrm{mm \cdot GeV} / p"></div>
+<p>The constant 9440&nbsp;mm·GeV is measured on this very sample (it holds exactly, event by event, up to the
+charge sign). For the high-momentum electrons from Z decays the median separation is only 28&nbsp;mm —
+<em>smaller than the smallest ECAL cell</em> (40.9&nbsp;mm in the Inner area). This single number explains most of
+what follows: the radiated photon almost always lands in the same cell as the electron, or in an immediate
+neighbour, and the two showers merge into one cluster. The problem of “recovering the photon” is therefore not a
+clustering problem but an <em>energy-estimation problem inside one merged, saturated cluster</em>.</p>
+
+<h2>The default electron reconstruction and its failure modes</h2>
+<p>The default LHCb electron momentum (RECO) starts from the track momentum — the curvature measured across the
+magnet, which is the momentum after any pre-magnet radiation — and adds back bremsstrahlung photons with the
+<em>BremAdder</em> algorithm: the pre-magnet track direction is extrapolated to the ECAL (the point B above),
+and a neutral cluster found near B that is not associated to another charged track is added to the electron
+four-momentum.</p>
+<p>On the test sample of this manual this procedure fails in an instructive way (<a href="#ch03" class="xref"></a>
+quantifies it):</p>
+<ul>
+<li><strong>It almost never adds anything.</strong> For 93.9&nbsp;% of the electrons the default-reconstruction
+p<sub>T</sub> is bit-for-bit the track p<sub>T</sub>; only 6.1&nbsp;% actually receive photon energy from
+BremAdder. The reason is the geometry above: at a median B–E separation of 28&nbsp;mm the photon shower lands
+inside the electron’s own cluster, so there is no separate neutral cluster to add.</li>
+<li><strong>When it does add, the recovery is imperfectly targeted.</strong> The added energy has a median ratio
+of 3.88 between the reco and track p<sub>T</sub> — a very large correction applied to very few electrons — and
+for 1.4&nbsp;% of all electrons a photon cluster is added although the MC truth shows no pre-magnet radiation at
+all (a false recovery that pushes a correct momentum too high).</li>
+<li><strong>The energy it would add is clipped anyway.</strong> Even the electron cluster itself, which does
+contain most of the photon energy, is mismeasured because its brightest cells saturate (next section).</li>
+</ul>
+<p>The net result is that the default reconstruction is low on average: the response
+<span class="m" data-tex="R = p_{T,reco}/p_{T,true}"></span> has median 0.925 and &sigma;68&nbsp;=&nbsp;0.1375,
+and the Z&rarr;ee mass peak sits at 83.96&nbsp;GeV with a DSCB width of 5.45&nbsp;GeV instead of the true
+91&nbsp;GeV. The failure is dominated by events in the high-radiation tail: binned by the true radiated fraction,
+the RECO median falls from 0.996 (radiated &lt;0.5&nbsp;%) to 0.595 (radiated &gt;40&nbsp;%).</p>
+
+<h2>ECAL readout and saturation</h2>
+<p>The ECAL converts the scintillation light of each cell into a 12-bit ADC count. In this sample the ADC clips
+at exactly <strong>3839</strong>, which corresponds to roughly 10&nbsp;GeV of transverse energy in a cell. Nothing
+in the ntuple tells you what the true deposit was: a cell reading 3839 may hold 10&nbsp;GeV or 50&nbsp;GeV.
+<a href="#fig-sat_pulse" class="xref"></a> (in <a href="#ch11" class="xref"></a>) draws the full chain from the analog pulse to the clipped read-out.</p>
+<p>For Z-decay electrons this is not a corner case but the norm (<a href="#ch03" class="xref"></a> and
+<a href="#ch11" class="xref"></a> give the full study):</p>
+<ul>
+<li>99.1&nbsp;% of the electrons have at least one saturated cell (mean 1.27 per electron); for 98.4&nbsp;% the
+<em>brightest</em> cell of the electron is saturated.</li>
+<li>Saturated cells hold a median of 79.8&nbsp;% of the electron’s true deposited energy.</li>
+<li>The energy hidden by saturation — true deposit minus clipped readout — amounts to a median of 46.3&nbsp;% of
+the true electron momentum (mean 44.9&nbsp;%); relative to the energy actually summed from the readout cells the
+hidden part is a median of 88.9&nbsp;%.</li>
+<li>Among electrons radiating more than 3&nbsp;% before the magnet, the photons put a median of 72.6&nbsp;% of
+their energy into saturated cells.</li>
+</ul>
+<p>Saturation thus strikes exactly where the information is: the merged electron-plus-photon cluster piles most
+of its energy into one or two cells, and those cells are precisely the ones whose readout is truncated. Any
+algorithm — classical or learned — must infer the clipped energy from the track momentum, the unsaturated
+surrounding cells, and global event quantities. <a href="#ch11" class="xref"></a> shows that this inference, not
+the network architecture, is what ultimately limits the resolution: a control model that is given the
+<em>true</em> energies of saturated cells (P1c, a diagnostic that is not a usable algorithm) improves &sigma;68
+from 0.0566 to 0.0261.</p>
+
+<h2>Z→ee as the calibration channel, Z→μμ as the resolution reference</h2>
+<p>Two decay channels frame the whole study. <strong>Z&rarr;ee</strong> is the calibration and training channel:
+the Z boson has a well-known mass (91.19&nbsp;GeV), its daughters are energetic (median true p 403&nbsp;GeV,
+median p<sub>T</sub> 42&nbsp;GeV) and central (2&nbsp;&lt;&nbsp;&eta;&nbsp;&lt;&nbsp;4.5), and in simulation each
+electron carries full truth information — its true momentum, the true radiated fraction, and even the true
+per-cell energy deposits. This makes Z&rarr;ee MC the ideal sample both to learn the correction and to measure
+its performance, with the Z mass peak in m<sub>ee</sub> as the final, physics-level figure of merit.</p>
+<p><strong>Z&rarr;μμ</strong> provides the reference of what the detector <em>could</em> do. Muons do not
+radiate appreciably, so the muon momentum is the pure track measurement, and the muon system gives a clean,
+triggerable signature. On the selected sample of this study (573 events, 1,146 muons) the default muon
+reconstruction reaches &sigma;68&nbsp;=&nbsp;0.0144 with a response median of 1.000, and the m<sub>μμ</sub>
+peak sits at 90.76&nbsp;GeV with a DSCB width of 2.37&nbsp;GeV. Two consistency checks make the comparison
+fair: the muon truth-energy spectrum is somewhat harder than the electron one (median 456 vs 403&nbsp;GeV),
+but the p<sub>T</sub> spectra are statistically identical (median 42&nbsp;GeV both, KS test p&nbsp;=&nbsp;0.24),
+so the muon line in comparison plots is a like-for-like resolution reference — the ceiling that electron
+corrections aspire to. An electron without pre-magnet radiation is in fact already there: its track-momentum
+response has &sigma;68&nbsp;=&nbsp;0.0133, statistically the same as the muons.</p>
+<p>One last simplification the sample allows: only the momentum <em>magnitude</em> needs correcting, not the
+direction. The track direction error, translated into p<sub>x</sub> and p<sub>y</sub>, amounts to
+10–20&nbsp;MeV — about 1/200 of the momentum error caused by bremsstrahlung. All algorithms in this manual
+therefore apply a scale factor to the default-reconstruction momentum vector and leave &eta; and &phi;
+untouched; <a href="#ch12" class="xref"></a> verifies quantitatively that adding a direction correction has
+nothing to gain.</p>
+
+<h2>Molière radius versus cell size</h2>
+<p>Why does so much energy pile into so few cells? The transverse size of an electromagnetic shower is set by
+the Molière radius of the ECAL, about 35&nbsp;mm for this shashlik design. The cell sizes of the three ECAL
+areas compare to it as follows: Outer 122.1&nbsp;mm = 3.49 Molière radii, Middle 61.24&nbsp;mm = 1.75,
+Inner 40.9&nbsp;mm = 1.17. Even in the finest area a cell is wider than a Molière radius, so a shower
+typically deposits most of its energy in one cell: measured on electrons without radiation, the seed cell
+holds a median of 85.8&nbsp;% (Outer), 68.6&nbsp;% (Middle) and 63.4&nbsp;% (Inner) of the true deposit,
+and the eight immediate neighbours together hold only a median of 13.8&nbsp;% (Outer) to 32.6&nbsp;% (Inner) —
+with shower-to-shower fluctuations of a factor 4–10. The coarse granularity that keeps the ECAL affordable is
+exactly what makes saturation unavoidable: the shower core is never spread over enough cells to keep the
+brightest one below the 3839-ADC ceiling at Z-boson energies.</p>
+
+<h2>Why a learned correction?</h2>
+<p>The failure modes above define the task precisely. The correction must (i) decide how much energy was lost
+before the magnet — a quantity the track cannot see at all, (ii) infer the clipped content of saturated cells
+from everything that is still measured — unsaturated neighbour cells, shower shape, track momentum, cluster and
+event context, and (iii) return not just a number but an honest per-electron uncertainty, because the answer is
+much better known for a non-radiating electron than for one that lost half its momentum. Classical recipes fail
+on each point: BremAdder cannot find the merged photon, analytical shower-profile desaturation misestimates the
+saturated-cell energy by &asymp;50&nbsp;% because the lateral profile fluctuates by an order of magnitude at this
+granularity (<a href="#ch11" class="xref"></a>), and no classical method gives a calibrated per-electron
+density. The mapping from the measured inputs to the lost energy is nonlinear, context-dependent and stochastic —
+precisely the setting where a learned regressor, trained on truth-labelled simulation, outperforms hand-built
+formulas. Part&nbsp;II develops this regressor step by step; <a href="#ch03" class="xref"></a> first builds the
+data it learns from.</p>
+</section>

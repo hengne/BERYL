@@ -1,0 +1,170 @@
+<section class="chapter" id="ch19" data-title="Training a new model">
+<h1>Training a new model</h1>
+
+<p>This chapter describes the complete BERYL training workflow: from the truth-bearing simulation ntuple, through sample extraction, the three-seed training, the model-bundle assembly and the ONNX export, to the final validation checklist. The training code ships with the package in the <code>beryl/train/</code> sub-package (optional install, <code>pip install -e ".[train]"</code>). It is derived from the research <code>pipeline/</code> scripts, with one crucial difference: <strong>training and inference share the same feature code</strong> (<code>beryl/features.py</code> and <code>beryl/featurespec.py</code>), so the feature definition cannot diverge between the two sides. A packaged model has no dependency on any research directory; the research directories (<code>data_v4/</code>, <code>runs_v2/</code>, <code>pipeline/</code>) appear only in the provenance record.</p>
+
+<table class="data" id="tab-ch19-defs"><caption>Codes and terms used in this chapter</caption>
+<thead><tr><th>Code</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>RECO</td><td>Default reconstruction (LHCb standard electron: track + BremAdder bremsstrahlung recovery), the ntuple branches <code>*_P/PT/PX/PY/PZ/PE</code></td></tr>
+<tr><td>P5</td><td>Particle-flow inputs (≤96 ECAL cells, ≤8 neighbouring reconstructed clusters, 80 global quantities) + a 3-layer Transformer + a mixture-density output (K = 4 Gaussians, target <span class="m" data-tex="y = \log(p_{\mathrm{true}}/p_{\mathrm{reco}})"></span>, median read-out), single seed 42, test σ68 = 0.0458</td></tr>
+<tr><td>P5-E</td><td>Ensemble of the three P5 seeds (42/7/123), mean in log space, σ68 = 0.0447</td></tr>
+<tr><td>P5-C</td><td>Post-calibration: 10 quantile bins of the predicted width, per-bin median residual subtracted by look-up, σ68 = 0.0450</td></tr>
+<tr><td>P5-EC</td><td>Ensemble + post-calibration = the algorithm delivered as BERYL v1.0.0, σ68 = 0.0445</td></tr>
+<tr><td>width</td><td>Half of the 16–84 % inter-quantile range of the predicted mixture (log space); the per-electron uncertainty</td></tr>
+<tr><td>bundle</td><td>The self-describing weight directory <code>BERYL-vX.Y.Z/</code> (weights, normalisation statistics, calibration table, manifest, provenance, checksums)</td></tr>
+<tr><td>feature spec</td><td>The constants of <code>featurespec.py</code> (feature names, geometry constants, domain thresholds); its hash is stored in the bundle and checked at load time</td></tr>
+</tbody></table>
+
+<h2>Workflow overview</h2>
+
+<p>The four training-side steps map onto four commands. A complete retrain (new training sample or a changed feature specification) runs them in order:</p>
+
+<pre class="code"><code>python3 -m beryl.train.extract_training --root-dir /path/to/zee_ntuples --out data/
+python3 -m beryl.train.train --data data/ --out runs/seed42  --seed 42
+python3 -m beryl.train.train --data data/ --out runs/seed7   --seed 7
+python3 -m beryl.train.train --data data/ --out runs/seed123 --seed 123
+python3 -m beryl.train.make_bundle --runs runs/seed42 runs/seed7 runs/seed123 --out models/BERYL-v1.1.0
+beryl-export --model models/BERYL-v1.1.0</code></pre>
+
+<p>The first three steps are "training" proper; the fourth freezes the three training runs into a distributable model bundle; the last one produces the single ONNX graph used by C++/onnxruntime and checks its numerical agreement with torch. Each step is detailed below.</p>
+
+<h2>Step 1: extract the training sample (extract_training)</h2>
+
+<pre class="code"><code>python3 -m beryl.train.extract_training --root-dir DIR_WITH_ROOT_FILES --out DATA_DIR [--workers 12] [--seed 42] [--only-split train|val|test]</code></pre>
+
+<p><code>extract_training</code> is a port of the research code <code>extract_v4</code> (features) plus <code>extract_pf</code> (per-cell truth). It reads every <code>*.root</code> file under <code>--root-dir</code> (tree <code>zee/DecayTree</code>) and does two things for the two electron candidates <code>ep</code>/<code>em</code> of every event:</p>
+
+<ol>
+<li><strong>Features.</strong> It calls the inference function <code>beryl.features.compute_features</code> itself, producing <code>cell_feats (N,96,23)</code>, <code>cell_mask</code>, <code>clus_feats (N,8,12)</code>, <code>clus_mask</code>, <code>glob_feats (N,80)</code>. Because it is the same function, training and inference features are bit-identical by construction.</li>
+<li><strong>Truth selection.</strong> On top of the features it applies the research training selection: truth matching to a Z electron (<code>TRUEID == −11·charge</code> and <code>MC_MOTHER_ID == 23</code>), p<sub>T</sub> &gt; 20 GeV, 2 &lt; η &lt; 4.5, E/p &gt; 0.1, <code>hasCalo</code>, a valid main ECAL cluster, non-empty digits (i.e. no <code>STATUS_MISSING_INPUT</code> bit) and <code>TRUEPT &gt; 0</code>. At inference these conditions are not cuts but status bits (see <a href="#ch15" class="xref"></a>).</li>
+</ol>
+
+<p>For every selected electron the module also reconstructs the <strong>per-cell truth</strong> from the <code>CaloMCTruth</code> links (<code>CaloMCTruth_EcalDigit_Key/LinkCount</code>, <code>CaloMCTruth_EcalLink_*</code>): the true energy <code>w_e</code> deposited in each cell by the electron, and the part of it <code>w_up</code> belonging to photons radiated before the magnet (in GeV). These are the labels of the per-cell supervision terms (t<sub>up</sub>/t<sub>tot</sub>) in the training loss; the truth energy of saturated cells is not clipped by the ADC, so the supervision signal itself never saturates. The "before the magnet" classification uses the true photon deflection relative to the true electron direction: <span class="m" data-tex="|u| &lt; 0.12"></span> (u, v in GeV) is upstream, the magnet kick is centred at u ≈ 1.23 (window ±0.25); nested photon daughters are counted only once, and photons from collinear final-state radiation (FSR) of the Z boson are removed using the Z's deposit links.</p>
+
+<p>The output is written to <code>DATA_DIR</code> with exactly the layout of the research <code>data_v4/</code>:</p>
+
+<table class="data" id="tab-ch19-extract"><caption>Output files of <code>extract_training</code></caption>
+<thead><tr><th>File</th><th>Content</th></tr></thead>
+<tbody>
+<tr><td><code>{train,val,test}.npz</code></td><td><code>cell_feats (N,96,23)</code>, <code>cell_mask (N,96)</code>, <code>clus_feats (N,8,12)</code>, <code>clus_mask (N,8)</code>, <code>glob_feats (N,80)</code>; <code>target = log(pT_true/pT_reco)</code>, <code>target_trk = log(pT_true/pT_track)</code>; <code>meta (N,14)</code> (file index, entry index, charge, reco and true p<sub>T</sub>, η, φ, Z0_M, true four-momentum, track momentum); plus the name lists <code>cell_names / clus_names / glob_names / meta_names</code></td></tr>
+<tr><td><code>pf_{train,val,test}.npz</code></td><td>Per-cell truth <code>w_e</code>, <code>w_up</code> (each (N,96), GeV); cluster-level truth scalars <code>scal (N,8)</code> (upstream / in-magnet / downstream photon energy, collinear FSR energy, total deposit, number of upstream photons, largest photon energy, link-found flag); track-fit residual statistics <code>trkfit (N,14)</code></td></tr>
+</tbody></table>
+
+<p>The file-level split permutes the sorted file list with <code>numpy.random.default_rng(seed)</code> and assigns 80/10/10 to train/val/test — 165/20/22 files out of 207. Splitting by file guarantees that one event never crosses splits. The research sample sizes are 355,587 train, 43,362 validation and 46,901 test electrons. With 12 parallel processes (<code>--workers 12</code>) the extraction takes of the order of minutes to a few tens of minutes; <code>--seed</code> controls the <strong>file-split</strong> permutation (default 42), not the training. <code>--only-split</code> processes only the files of one split (the split is still defined over all files), useful for debugging or re-running a part.</p>
+
+<h2>Step 2: train one seed (train)</h2>
+
+<pre class="code"><code>python3 -m beryl.train.train --data DATA_DIR --out RUN_DIR --seed 42 [--epochs 50] [--device auto]</code></pre>
+
+<p><code>train</code> is a port of the research <code>train_pf_mdn.py</code> restricted to the released configuration: reco anchor (target <span class="m" data-tex="u = \log(p_{\mathrm{true}}/p_{\mathrm{reco}})"></span>), no pinned "no-brem" component, no track-hit or window tokens. The network is the inference model <code>beryl.model.PFMDN</code> itself; the trainer subclass <code>PFMDNTrainer</code> only adds a forward pass that also returns the per-cell head outputs, so the <code>best.pt</code> state-dict keys are exactly those of the inference model and <code>beryl.model.load_seed</code> loads it strictly.</p>
+
+<p>The training loss is the mixture negative log-likelihood plus the per-cell supervision (present only in training):</p>
+
+<div class="eq" id="eq-ch19-loss" data-tex="\mathcal{L} = \mathrm{NLL}_{\mathrm{mixture}}(u) + \lambda \left[ \sum_{\mathrm{cells}} \mathrm{logcosh}(\hat{t}_{\mathrm{up}} - t_{\mathrm{up}}) + 0.5 \sum_{\mathrm{cells}} \mathrm{logcosh}(\hat{t}_{\mathrm{tot}} - t_{\mathrm{tot}}) \right], \quad \lambda = 5"></div>
+
+<p>The NLL is the negative log-likelihood of the K = 4 Gaussian mixture on the target u; t̂<sub>up</sub> and t̂<sub>tot</sub> are the per-cell head's predictions of the upstream-photon energy and the total true energy of every input cell (softplus output, normalised to a reference momentum, clipped to [0, 5]). The dense supervision forces the network to attend to the cells that actually carry the upstream photon energy — the research control (P2, which drops this term and degrades from σ68 0.0566 to 0.0580) showed it matters, especially for small networks. Training and validation also apply the cut <span class="m" data-tex="|u| \leq 1.5"></span> (<code>Y_CUT</code>), removing a handful of extreme events.</p>
+
+<table class="data" id="tab-ch19-hpar"><caption>Training hyper-parameters (common to all large runs; command-line argument in parentheses)</caption>
+<thead><tr><th>Parameter</th><th>Value</th><th>Remark</th></tr></thead>
+<tbody>
+<tr><td>Optimiser</td><td>AdamW</td><td>lr 3e-4 (<code>--lr</code>), weight decay 1e-4 (<code>--wd</code>)</td></tr>
+<tr><td>LR schedule</td><td>3 % linear warmup + cosine decay to 0</td><td>Scaled by the total number of steps; note that 30-epoch and 50-epoch runs are at different training stages at the "same" epoch</td></tr>
+<tr><td>Batch / epochs</td><td>1024 (<code>--batch</code>) / 50 (<code>--epochs</code>)</td><td>Best epoch selected by validation NLL</td></tr>
+<tr><td>Regularisation</td><td>dropout 0.1 (<code>--dropout</code>), gradient clipping 1.0</td><td>Clipping on the global norm over all parameters</td></tr>
+<tr><td>Network</td><td>d_model 64, 4 heads, 3 layers, FFN 64</td><td><code>--d_model --n_heads --n_layers --d_ffn</code>; plus fixed d_global 32, d_head 48</td></tr>
+<tr><td>Mixture</td><td>K = 4 Gaussians (<code>--K</code>), σ floor 0.004</td><td>Read-out chosen on the validation set among median/mode/mean by mean absolute error (all three P5 seeds chose the median)</td></tr>
+<tr><td>Supervision weight</td><td>λ = 5 (<code>--lam</code>)</td><td>Per-cell log-cosh supervision</td></tr>
+<tr><td>Parameters</td><td>96,174 per seed</td><td><code>best.pt</code> ≈ 396 KB</td></tr>
+<tr><td>Device</td><td><code>--device auto</code>: MPS if available, else CPU</td><td>80–300 s per epoch on Apple M3 Max MPS depending on concurrent jobs; any valid torch device string (<code>cpu</code>, <code>mps</code>, <code>cuda</code>) is accepted</td></tr>
+</tbody></table>
+
+<p>Reference runtimes: the three research P5 seeds took 16,111 s (seed 42, with other jobs contending) and about 10,850 s (seeds 7 and 123) for 50 epochs on M3 Max MPS, i.e. about 3.5–5.5 min per epoch (closer to 80–200 s without contention). Each run directory <code>RUN_DIR</code> receives four products: <code>best.pt</code> (weights of the best-validation-NLL epoch + training args + normalisation statistics), <code>val_pred.npz</code> and <code>test_pred.npz</code> (all read-outs, widths, raw mixture parameters, per-cell predictions on the validation/test sets) and <code>history.json</code> (per-epoch losses, best epoch, parameter count, args, total training time). These are exactly the inputs of <code>make_bundle</code>.</p>
+
+<h2>Step 3: why three seeds</h2>
+
+<p>The σ68 of a single seed contains training randomness (parameter initialisation, batch order). The research study trained three fully independent P5 runs with seeds 42, 7 and 123, reaching test σ68 of 0.04576, 0.04679 and 0.04734 — a seed spread of 0.0008, clearly larger than the statistical error of σ68 on a given prediction (about 0.0003). Two conclusions follow: (1) differences of 0.001–0.002 between single runs are not sufficient to rank algorithms; ranking needs several seeds or a paired bootstrap; (2) averaging the log predictions of the three seeds (P5-E) improves σ68 to 0.0447, better than any single seed. The released BERYL configuration is therefore fixed as <strong>the ensemble of seeds 42/7/123</strong>, with the ensemble rule (mean of log scale) recorded in the bundle manifest; the three weight files total about 1.2 MB, a negligible cost. Changing the seed set is a minor-version change, see the versioning rules at the end of this chapter.</p>
+
+<h2>Step 4: assemble the bundle (make_bundle)</h2>
+
+<pre class="code"><code>python3 -m beryl.train.make_bundle --runs runs/seed42 runs/seed7 runs/seed123 --out models/BERYL-v1.1.0 [--no-onnx]</code></pre>
+
+<p><code>make_bundle</code> freezes the three run directories into a self-describing, checksummed model bundle. It first enforces a set of hard checks and refuses to package if any fails:</p>
+
+<ul>
+<li>every run must have been trained with the released configuration: anchor = reco, K = 4, network hyper-parameters equal to <code>DEFAULT_HPARAMS</code>, no hits/win/desat/seg extra tokens;</li>
+<li>the normalisation statistics (training-set mean/std) of the three seeds must be element-wise identical — the three seeds share the same training set, so this must hold;</li>
+<li>every weight file is test-loaded strictly with <code>load_seed</code>; the research checkpoints of seeds 7/123 carry one extra, unused, all-zero type-embedding row (64 parameters), which is dropped during packaging (<code>trim_type_emb</code>) so that all three seeds have 96,174 parameters.</li>
+</ul>
+
+<p>It then writes the full bundle directory:</p>
+
+<table class="data" id="tab-ch19-bundle"><caption>Content of a model bundle <code>BERYL-vX.Y.Z/</code></caption>
+<thead><tr><th>File</th><th>Content</th></tr></thead>
+<tbody>
+<tr><td><code>manifest.json</code></td><td>Name, version, feature-spec version and hash, anchor, K, hyper-parameters, seed list, read-out and ensemble rules, training description, <strong>test metrics</strong> (recomputed during packaging), creation time, author</td></tr>
+<tr><td><code>stats.npz</code></td><td>Normalisation mean and std of the cell/clus/glob feature groups (float32, training-set statistics)</td></tr>
+<tr><td><code>seed42.pt seed7.pt seed123.pt</code></td><td>state_dicts of the three seeds (≈ 396 KB each)</td></tr>
+<tr><td><code>ensemble.onnx</code></td><td>The three seeds in one graph (dynamic batch axis; see the next step)</td></tr>
+<tr><td><code>calibration.json</code></td><td>Width-binned post-calibration table: 9 bin edges + 10 corrections + a source note</td></tr>
+<tr><td><code>provenance.json</code></td><td>sha256 of every source file (best.pt, val_pred.npz, test_pred.npz, history.json), run-directory names, history.json summaries (best epoch, parameter count, training time, args)</td></tr>
+<tr><td><code>SHA256SUMS</code></td><td>sha256 manifest of every file in the bundle</td></tr>
+</tbody></table>
+
+<p>The calibration table is computed at packaging time from the three seeds' <code>val_pred.npz</code>: for each validation electron the mean <span class="m" data-tex="\hat{y}"></span> of the three seed medians and the mean w of the three seed widths are formed; w is split into 10 quantile bins of the validation set; the correction of a bin is the median of <span class="m" data-tex="\hat{y} - y"></span> in that bin (bins with ≤ 30 entries get 0). At inference <span class="m" data-tex="\hat{y}_{\mathrm{cal}} = \hat{y} - \mathrm{corr}[\mathrm{bin}(w)]"></span> and the scale factor is <span class="m" data-tex="F = \exp(\hat{y}_{\mathrm{cal}})"></span>. The packaging step also recomputes the test metrics with the same recipe (σ68: single seed 0.0458, ensemble 0.0447, ensemble + calibration 0.0445, median ratio 1.0002) and stores them in <code>manifest.json</code> — the bundle's metrics are the packaging script's own output, not copied numbers. The whole bundle is about 2 MB (of which the ONNX graph is 2.2 MB), small enough to keep under version control.</p>
+
+<h2>Step 5: export ONNX and check agreement (beryl-export)</h2>
+
+<pre class="code"><code>beryl-export --model models/BERYL-v1.1.0 [--data data_v4/test.npz] [--n 2000] [--opset 18]</code></pre>
+
+<p><code>beryl-export</code> wraps the three seeds into an <code>EnsembleWrapper</code> (outputs stacked on a new leading seed axis) and exports a single ONNX graph: inputs <code>cells (N,96,23)</code>, <code>mask (N,96)</code>, <code>clus (N,8,12)</code>, <code>kmask (N,8)</code>, <code>glob (N,80)</code>; outputs <code>logpi/mu/sig (S,N,K)</code> with S = 3 seeds. The mixture read-out (quantiles, ensemble, calibration) deliberately stays outside the graph, in numpy or C++, so that the graph is a deterministic network forward only. The export tries torch's dynamo exporter first and falls back to the legacy TorchScript exporter on failure; afterwards the weights are forced inline into the <code>.onnx</code> file (the dynamo exporter may write an external <code>.data</code> file) and the batch axis is verified to be dynamic.</p>
+
+<p>Immediately after the export, a <strong>torch-versus-onnxruntime agreement check</strong> runs on the first <code>--n</code> (default 2000) electrons of <code>--data</code>, with hard assertions:</p>
+
+<ul>
+<li><span class="m" data-tex="\max |\Delta \log \pi|,\ \max |\Delta \mu|,\ \max |\Delta \sigma| &lt; 10^{-4}"></span> (raw per-component outputs);</li>
+<li>the median absolute difference of the ensembled log scale factor is <span class="m" data-tex="&lt; 10^{-5}"></span>.</li>
+</ul>
+
+<p>The export command fails if either assertion fails. The 1e-5 requirement makes "production with the ONNX backend" and "reference with torch" indistinguishable in every downstream quantity; the actually measured differences are orders of magnitude smaller still (see the end-to-end numbers in <a href="#ch20" class="xref"></a>). After a successful export, <code>SHA256SUMS</code> is rewritten to include the new <code>ensemble.onnx</code>.</p>
+
+<h2>Step 6: validation checklist</h2>
+
+<p>Before a new bundle is delivered it must pass every check of the following list (details in <a href="#ch20" class="xref"></a>):</p>
+
+<table class="data" id="tab-ch19-checklist"><caption>Validation checklist for a new bundle</caption>
+<thead><tr><th>Check</th><th>Requirement</th><th>Tool</th></tr></thead>
+<tbody>
+<tr><td>Feature parity</td><td><code>compute_features</code> reproduces the research <code>extract_v4</code> arrays bit-exactly (atol 1e-6, rtol 1e-5) on all 46,901 test electrons (plus a 20k train sample), status 0 everywhere</td><td><code>tests/test_feature_parity.py</code></td></tr>
+<tr><td>Extraction parity</td><td><code>extract_training</code> re-run on the 22 test files reproduces <code>data_v4/test.npz</code> and <code>pf_test.npz</code></td><td><code>tests/test_extract_training.py</code></td></tr>
+<tr><td>Recipe reproduction</td><td>The bundle reproduces the manifest σ68 (0.0445 for v1.0.0) on the test split, with both the torch and ONNX backends</td><td><code>beryl-validate</code>, <code>tests/test_recipe.py</code></td></tr>
+<tr><td>ONNX agreement</td><td>torch vs onnxruntime: median |Δ log scale| &lt; 1e-5</td><td><code>beryl-export</code> (automatic assertion)</td></tr>
+<tr><td>Status bits</td><td>In an end-to-end run, Scale = 1 exactly on missing-input rows; the four status counts match expectations (reference: ok 48,679 / missing 6,887 / out-of-domain 2,776 / truncated 0)</td><td>JSON summary of <code>beryl-correct</code></td></tr>
+<tr><td>End to end</td><td><code>beryl-correct</code> runs through on at least one full ntuple and its output branches agree electron-by-electron with the research recipe</td><td><code>scripts/validate_e2e.py</code></td></tr>
+</tbody></table>
+
+<h2>What to change for new conditions</h2>
+
+<h3>Run 3</h3>
+
+<p>In Run 3 the Preshower (Prs) and SPD detectors of the ECAL are removed, so two of the 80 global quantities — <code>PrsE</code> (item 19) and <code>SpdE</code> (item 20) — do not exist on Run 3 data; in addition the training MC has Run 2 geometry and the L0 trigger. Run 3 adaptation is therefore <strong>not a configuration change but a feature-spec change</strong>: remove the two entries from <code>GLOB_NAMES</code> and <code>compute_features</code> (80 → 78 globals), bump <code>SPEC_VERSION</code> (e.g. to 2.0) — the spec hash changes accordingly — increment the bundle major version (e.g. <code>BERYL-v2.0.0</code>) and re-run this whole workflow on Run 3 MC. The network architecture itself is not tied to a data-taking period and needs no change. Everything else (three seeds, calibration, ONNX, checklist) is unchanged.</p>
+
+<h3>Other channels / other kinematic domains</h3>
+
+<p>The training domain (p<sub>T</sub> &gt; 20 GeV, 2 &lt; η &lt; 4.5, E/p &gt; 0.1) lives in one place, <code>featurespec.DOMAIN</code>. To train for lower-p<sub>T</sub> electrons (e.g. electrons from J/ψ or B decays): (1) prepare a training sample covering that kinematic range (the Z→ee sample itself does not cover low p<sub>T</sub>); (2) change the <code>DOMAIN</code> thresholds — this changes the spec hash and is a feature-spec (major version) change; (3) re-extract and retrain the three seeds; (4) recompute the calibration table and the test metrics on the new domain. Conversely, if only the training sample changes within the same domain (a new MC generator version, say), the feature spec is untouched and only the minor version is bumped.</p>
+
+<h2>Versioning a new bundle</h2>
+
+<p>The bundle version <code>BERYL-vX.Y.Z</code> follows semantic rules:</p>
+
+<table class="data" id="tab-ch19-version"><caption>Bundle versioning rules</caption>
+<thead><tr><th>Change</th><th>Version part</th><th>Example</th></tr></thead>
+<tbody>
+<tr><td>Feature-spec change (feature names, geometry constants, domain, status-bit definitions)</td><td>major X</td><td>Run 3 without Prs/Spd → v2.0.0</td></tr>
+<tr><td>Retraining, new seeds, new calibration table</td><td>minor Y</td><td>Same recipe retrained on new MC → v1.1.0</td></tr>
+<tr><td>Documentation-only changes</td><td>patch Z</td><td>Fixing manifest description text → v1.0.1</td></tr>
+</tbody></table>
+
+<p>At load time <code>Corrector.from_bundle</code> checks the <code>spec_hash</code> of the manifest against <code>featurespec.spec_hash()</code> of the installed code and refuses to load on mismatch — weights and feature specification can never be mixed up. A bundle is located by, in decreasing priority, the <code>--model</code> argument, the <code>BERYL_MODEL_PATH</code> environment variable, and the newest bundle shipped in <code>models/</code>. In production the bundle is meant to live in an LHCb data package (ParamFiles or a dedicated <code>BerylModels</code> package) distributed via CVMFS, one directory per version (see <a href="#ch14" class="xref"></a>). Releasing a new version also means updating two things: the default bundle under <code>models/</code>, and the reference numbers of the validation report (<a href="#ch20" class="xref"></a>).</p>
+
+</section>

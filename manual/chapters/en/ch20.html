@@ -1,0 +1,117 @@
+<section class="chapter" id="ch20" data-title="Validation and testing">
+<h1>Validation and testing</h1>
+
+<p>The correctness argument of BERYL has two layers. The <strong>unit and parity tests</strong> (shipped with the package, <code>python3 -m pytest tests -q</code>) prove that every component of the software is bit-compatible with the reference artefacts locked during the research phase; the <strong>end-to-end validation</strong> (<code>scripts/validate_e2e.py</code>, report shipped under <code>docs/validation/</code>) runs the production command on the 22 real test ntuples and compares the output with truth, the default reconstruction and the Z→μμ reference. This chapter gives the content, the numbers and the re-running procedure of both layers.</p>
+
+<table class="data" id="tab-ch20-defs"><caption>Codes and terms used in this chapter</caption>
+<thead><tr><th>Code</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>RECO</td><td>Default reconstruction (LHCb standard electron: track + BremAdder recovery), test σ68 = 0.1375</td></tr>
+<tr><td>P5-EC</td><td>Three-seed ensemble + width-binned post-calibration of the particle-flow mixture-density algorithm = BERYL v1.0.0, σ68 = 0.0445</td></tr>
+<tr><td>MU</td><td>Z→μμ muons, default reconstruction (resolution reference): 573 events, 1,146 muons, σ68 = 0.0144</td></tr>
+<tr><td>σ68</td><td>Half of the 16–84 % inter-quantile range; used for the response R = p<sub>T</sub>/truth and for m<sub>ll</sub></td></tr>
+<tr><td>DSCB</td><td>Double-sided Crystal Ball function, used to fit the m<sub>ll</sub> peak (1 GeV binning)</td></tr>
+<tr><td>status bits</td><td>0 ok; 1 missing input (not corrected, Scale = 1); 2 out of domain (still corrected); 4 truncated input arrays; OR-ed</td></tr>
+<tr><td>research recipe</td><td>The stored research P5-EC predictions (<code>runs_v2/pf_mdn_reco{,_s7,_s123}/test_pred.npz</code> with ensemble and calibration), the reference the ROOT path must reproduce</td></tr>
+</tbody></table>
+
+<h2>Unit and parity tests</h2>
+
+<p>The tests under <code>tests/</code> answer one question: does every recomputed step of the package agree exactly with the research artefacts that produced BERYL v1.0.0? They cover the whole chain in the order features → extraction → recipe → export → I/O → training:</p>
+
+<table class="data" id="tab-ch20-tests"><caption>Tests shipped with the package</caption>
+<thead><tr><th>Test</th><th>What it checks</th><th>Requirement</th></tr></thead>
+<tbody>
+<tr><td><code>test_feature_parity.py</code></td><td>Feature parity: <code>beryl.features.compute_features</code> recomputes the features from the ntuple and compares them electron-by-electron with the research <code>extract_v4</code> arrays of <code>data_v4/test.npz</code> (all 46,901 test electrons) plus a 20k train sample</td><td><code>cell_feats / cell_mask / clus_feats / clus_mask / glob_feats</code> agree within <code>np.allclose(atol=1e-6, rtol=1e-5)</code> (float32 round-off only), and all these electrons have status 0</td></tr>
+<tr><td><code>test_extract_training.py</code></td><td>Extraction parity: <code>beryl.train.extract_training</code> re-runs the training-sample extraction (including the per-cell truth) on the 22 test files and compares with <code>data_v4/test.npz</code> and <code>data_v4/pf_test.npz</code></td><td>Main arrays and <code>w_e / w_up / scal / trkfit</code> agree; a few tens of seconds with 12 workers</td></tr>
+<tr><td><code>test_recipe.py</code></td><td>Recipe reproduction: the <code>Corrector</code> loads the bundle and runs the full prediction recipe (three seeds → medians → mean → calibration) on the test npz</td><td>Both the torch and ONNX backends reproduce the research p5ec σ68 = 0.0445; scipy is not needed</td></tr>
+<tr><td><code>beryl-export</code> (see <a href="#ch19" class="xref"></a>)</td><td>Numerical agreement of ONNX and torch</td><td>Raw outputs differ by &lt; 1e-4; ensembled log scale median difference &lt; 1e-5 (hard assertions)</td></tr>
+<tr><td><code>test_io_root.py</code></td><td>I/O: friend and merge modes on <code>tests/data/small_zee.root</code> (first 40 entries of the test file zee_mc_subjob_0105, all 693 branches of <code>zee/DecayTree</code> copied with uproot)</td><td>The friend tree has the same number of entries in the same order and works with <code>AddFriend</code>; the merge output contains all original plus the new branches; branch values agree with direct API calls</td></tr>
+<tr><td><code>test_train_smoke.py</code></td><td>Training smoke test: a miniature training of 1 epoch on 3,000 electrons</td><td>The resulting <code>best.pt</code> loads strictly with <code>beryl.model.load_seed</code> (trainer and inference model share their keys)</td></tr>
+</tbody></table>
+
+<p>The feature-parity test is the heaviest one: it enumerates every electron of the research test set by (file, entry, charge), recomputes the 96×23 + 8×12 + 80 features from the raw ntuple and compares them element by element with the reference arrays. It welds together the "research feature definition" and the "package feature implementation" — any accidental change on either side (geometry constants, ordering, truncation, units) makes it fail.</p>
+
+<h2>End-to-end validation: what was run</h2>
+
+<p>The end-to-end validation executes the production command (ONNX backend, friend mode) on the 22 test-split files:</p>
+
+<pre class="code"><code>beryl-correct zeeroot/&lt;file&gt;.root work/e2e/&lt;file&gt;_beryl.root --backend onnx --mode friend</code></pre>
+
+<p>In total 29,171 entries and 58,342 electron candidates (two per entry: ep and em). The status-bit counts over all rows are:</p>
+
+<table class="data" id="tab-ch20-status"><caption>Status-bit counts over the 22 test files, 58,342 electron candidates</caption>
+<thead><tr><th>Status</th><th>Count</th><th>Fraction</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>ok (0)</td><td>48,679</td><td>83.4 %</td><td>Corrected normally</td></tr>
+<tr><td>missing input (1)</td><td>6,887</td><td>11.8 %</td><td>No calo / no main cluster / invalid cluster index / no digits: not corrected, Scale = 1, Sigma/Q16/Q84/BremFrac = NaN</td></tr>
+<tr><td>out of domain (2)</td><td>2,776</td><td>4.8 %</td><td>p<sub>T</sub> / η / E/p outside the training domain: still corrected, but extrapolated</td></tr>
+<tr><td>truncated (4)</td><td>0</td><td>0</td><td>Truncated input arrays (did not occur in this sample)</td></tr>
+</tbody></table>
+
+<p>Two mechanical checks were applied to the output files: the four-momentum branches of every row equal the default-reconstruction four-momentum times Scale exactly (direction unchanged); and Scale = 1 exactly on every missing-input row. Every file also carries the <code>BERYL_Version</code> string branch <code>BERYL-1.0.0 spec 1.0 d332edbe7dd0</code> (bundle version plus feature-spec version and hash), so an output file testifies the configuration that produced it.</p>
+
+<h2>Per-electron agreement with the research recipe</h2>
+
+<p>All 46,901 electrons of the research test sample (<code>data_v4/test.npz</code>) were found in the friend files by (file, entry, charge). For each electron the log scale factor of the ROOT path (features recomputed from the ntuple, ONNX backend, three-seed ensemble plus calibration) is compared with the P5-EC recipe recomputed from the stored research predictions:</p>
+
+<table class="data" id="tab-ch20-parity"><caption>Agreement of the ROOT path with the research recipe (46,901 electrons)</caption>
+<thead><tr><th>Quantity</th><th>Max abs difference</th><th>Median abs difference</th></tr></thead>
+<tbody>
+<tr><td>log scale factor ŷ</td><td>2.66×10<sup>−7</sup></td><td>1.9×10<sup>−8</sup></td></tr>
+<tr><td>predicted width (uncertainty)</td><td>1.4×10<sup>−7</sup></td><td>—</td></tr>
+</tbody></table>
+
+<p>Not one of these 46,901 electrons carries a non-zero status bit. The differences (10<sup>−7</sup>) are the float32 round-off of the network forward on different execution paths and have no impact on any physics quantity; in other words, <strong>the production path reproduces the research recipe electron by electron</strong>, not only in aggregate metrics.</p>
+
+<h2>Final metrics</h2>
+
+<p>The headline numbers on the response (p<sub>T</sub>,corrected / p<sub>T</sub>,true) and on the dilepton mass (46,901 test electrons, 18,600 pairs, 573 μμ events):</p>
+
+<table class="data" id="tab-ch20-metrics"><caption>Headline metrics of the end-to-end validation</caption>
+<thead><tr><th>Quantity</th><th>Default reco</th><th>BERYL v1.0.0</th><th>Z→μμ muons (reference)</th></tr></thead>
+<tbody>
+<tr><td>Median of the response R</td><td>0.9247</td><td>1.0002</td><td>—</td></tr>
+<tr><td>σ68 of the response</td><td>0.1375</td><td><strong>0.0445</strong></td><td>0.0144</td></tr>
+<tr><td>Fraction within ±2 %</td><td>25.2 %</td><td><strong>41.6 %</strong></td><td>—</td></tr>
+<tr><td>m<sub>ll</sub> σ68 [GeV]</td><td>10.53</td><td><strong>4.58</strong></td><td>3.55</td></tr>
+<tr><td>m<sub>ll</sub> DSCB μ [GeV]</td><td>86.89 (covariance undefined: the peak is not CB-shaped)</td><td>90.34 ± 0.05</td><td>90.76 ± 0.12</td></tr>
+<tr><td>m<sub>ll</sub> DSCB σ [GeV]</td><td>3.71 (as above)</td><td><strong>3.33 ± 0.08</strong></td><td>2.37 ± 0.16</td></tr>
+</tbody></table>
+
+<p>The MC-truth m<sub>ee</sub> peak is DSCB μ = 91.06 ± 0.04 GeV, σ = 1.21 ± 0.05 GeV (the m<sub>ee</sub> distribution itself has σ68 = 3.44 GeV). The default-reconstruction electron peak sits about 4 GeV low and is strongly non-Gaussian (the DSCB fit's covariance is not even defined); BERYL restores the peak position to within 1 GeV of the truth and narrows the width to 3.33 GeV, about 40 % above the muon reference of 2.37 GeV — the remaining gap is dominated by ECAL saturation (see <a href="#ch11" class="xref"></a> and <a href="#ch22" class="xref"></a>).</p>
+
+<p>Residuals of the seven standard variables (reconstructed − truth, GeV; in the m<sub>ll</sub> row the muon entry is m<sub>μμ</sub> − m<sub>Z</sub>):</p>
+
+<table class="data" id="tab-ch20-resid"><caption>Per-variable residuals: median and σ68 (GeV)</caption>
+<thead><tr><th>Variable</th><th>Default: median</th><th>Default: σ68</th><th>BERYL: median</th><th>BERYL: σ68</th></tr></thead>
+<tbody>
+<tr><td>p<sub>T</sub></td><td>−3.10</td><td>5.92</td><td>0.01</td><td>1.88</td></tr>
+<tr><td>p<sub>x</sub></td><td>0.00</td><td>3.88</td><td>−0.00</td><td>1.19</td></tr>
+<tr><td>p<sub>y</sub></td><td>−0.00</td><td>3.61</td><td>0.00</td><td>1.06</td></tr>
+<tr><td>p<sub>z</sub></td><td>−28.41</td><td>63.13</td><td>0.07</td><td>19.63</td></tr>
+<tr><td>p</td><td>−28.66</td><td>63.45</td><td>0.07</td><td>19.75</td></tr>
+<tr><td>E</td><td>−28.66</td><td>63.45</td><td>0.07</td><td>19.75</td></tr>
+<tr><td>m<sub>ll</sub></td><td>−11.04</td><td>10.10</td><td>−0.12</td><td>3.47</td></tr>
+</tbody></table>
+
+<h2>Performance</h2>
+
+<p>The end-to-end run was done on a laptop CPU (ONNX backend). The per-file wall times (from the JSON summary printed by <code>beryl-correct</code>): 21 files of about 1,300–1,470 entries each take 2.8–3.2 s, the last file with 377 entries takes 0.9 s; in total about 66 s for 29,171 entries, i.e. about 2.2 ms per entry and 1.1 ms per electron candidate. This matches the README reference of about 3 s for a 1,400-entry file. The batch size is set by <code>--chunk</code> (default 5,000 entries) and mostly affects the memory peak, not the throughput. Friend mode writes only the new branches and is I/O-light; merge mode rewrites all branches (a single input file can be of the order of 56 GB), is much slower and needs PyROOT — use it only when a single file is really required (see <a href="#ch17" class="xref"></a>).</p>
+
+<h2>How to re-run</h2>
+
+<pre class="code"><code># unit / parity tests (feature and extraction parity need the research data_v4/ and zeeroot/)
+python3 -m pytest tests -q
+
+# reproduce the bundle's test-set metric (npz path)
+beryl-validate --model models/BERYL-v1.0.0 --data /path/to/data_v4/test.npz
+
+# end to end: first run beryl-correct on every test file (as above), then build the report
+python3 scripts/validate_e2e.py --friends "work/e2e/*_beryl.root" --out docs/validation</code></pre>
+
+<p><code>validate_e2e.py</code> needs only numpy, uproot, matplotlib and scipy (for the DSCB mass fit) — no torch, no onnxruntime: it reads the output branches of the friend files, compares them with the research reference predictions, the truth and the muon sample, and rebuilds <code>docs/validation/REPORT.html</code> and <code>summary.json</code> (the source of every number in this chapter). After any bundle version change this chain should be re-run and the report updated, so that the validation numbers shipped with the package always correspond to the delivered weights.</p>
+
+<div class="note">Provenance of the numbers: unless stated otherwise, the numbers of this chapter come from <code>BERYL/docs/validation/summary.json</code> and the end-to-end validation report (generated by <code>scripts/validate_e2e.py</code>); the per-file wall times come from the JSON summaries printed by the individual <code>beryl-correct</code> runs. The aggregate test-set metrics agree within rounding with the research facts table (<a href="#appB" class="xref"></a>).</div>
+
+</section>

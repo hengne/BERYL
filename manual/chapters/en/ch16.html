@@ -1,0 +1,117 @@
+<section class="chapter" id="ch16" data-title="Installation and quick start">
+<h1>Installation and quick start</h1>
+
+<table class="data" id="tab-defs"><caption>Algorithm codes used in this chapter.</caption>
+<thead><tr><th>Code</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>P5-EC</td><td>The recipe delivered by BERYL v1.0.0: the three-seed ensemble of the particle-flow mixture-density model plus the width-binned post-calibration. Test σ68 0.0445.</td></tr>
+<tr><td>P5</td><td>The same model, single seed 42, without ensemble or calibration. Test σ68 0.0458.</td></tr>
+<tr><td>RECO</td><td>The default LHCb electron reconstruction of the ntuple; the baseline BERYL corrects. Test σ68 0.1375.</td></tr>
+</tbody>
+</table>
+
+<p>This chapter gets BERYL from a checkout to a corrected ntuple: what must be installed, how to install it, how to prove that the installation reproduces the published numbers, and the smallest useful end-to-end run. Everything shown here is expanded in <a href="#ch17" class="xref"></a> (options, analysis recipes) and <a href="#ch18" class="xref"></a> (reference).</p>
+
+<h2>Requirements</h2>
+
+<p>BERYL is a pure-Python package with a deliberately small dependency footprint (<a href="#tab-req" class="xref"></a>). The only choice to make at install time is the inference backend: ONNX Runtime (recommended, no torch dependency) or torch. The merged-output mode additionally needs PyROOT, which is never installed by pip — it comes with a ROOT installation.</p>
+
+<table class="data" id="tab-req"><caption>Requirements of BERYL v1.0.0 (from <code>pyproject.toml</code>).</caption>
+<thead><tr><th>Dependency</th><th>Version</th><th>Needed for</th></tr></thead>
+<tbody>
+<tr><td>Python</td><td>≥ 3.10</td><td>everything</td></tr>
+<tr><td>numpy</td><td>≥ 1.24</td><td>everything (hard dependency)</td></tr>
+<tr><td>uproot</td><td>≥ 5.0</td><td>ROOT file reading/writing (hard dependency)</td></tr>
+<tr><td>awkward</td><td>≥ 2.0</td><td>jagged ntuple arrays (hard dependency)</td></tr>
+<tr><td>onnxruntime</td><td>≥ 1.17</td><td>ONNX inference backend — recommended (<code>[onnx]</code> extra)</td></tr>
+<tr><td>torch</td><td>≥ 2.1</td><td>torch inference backend and training (<code>[torch]</code> / <code>[train]</code> extras)</td></tr>
+<tr><td>onnx, onnxscript</td><td>≥ 1.15, ≥ 0.1</td><td>exporting <code>ensemble.onnx</code> (<code>[train]</code> extra, once per bundle)</td></tr>
+<tr><td>PyROOT</td><td>ROOT ≥ 6.26</td><td>only <code>beryl-correct --mode merge</code>; installed with ROOT, not pip (<code>[root]</code> extra is an empty marker)</td></tr>
+</tbody>
+</table>
+
+<p>Neither scipy nor any LHCb software is required: the mixture read-out implements its own error function, and the default output mode needs nothing beyond uproot.</p>
+
+<h2>Installation</h2>
+
+<p>Clone the repository (CERN GitLab is the primary location, GitHub a mirror) and install with pip, choosing one backend extra:</p>
+
+<pre class="code"><code>git clone ssh://git@gitlab.cern.ch:7999/SCNU/BERYL.git    # CERN GitLab (primary)
+# git clone https://github.com/hengne/BERYL.git            # GitHub mirror
+cd BERYL
+pip install -e ".[onnx]"          # inference with ONNX Runtime (no torch needed)
+# pip install -e ".[torch]"       # torch backend instead
+# pip install -e ".[train]"       # training and bundle creation (torch, onnx, onnxscript)</code></pre>
+
+<p>The editable install (<code>-e</code>) is convenient while the package is young; a plain <code>pip install ".[onnx]"</code> works identically. The install provides three commands — <code>beryl-correct</code>, <code>beryl-validate</code>, <code>beryl-export</code> — and the <code>beryl</code> Python package. The model bundle <code>models/BERYL-v1.0.0</code> (about 2 MB) ships inside the repository, so no separate download is needed; set <code>BERYL_MODEL_PATH</code> only to use a different bundle, for example a CVMFS data package in production (<a href="#ch14" class="xref"></a>).</p>
+
+<div class="note"><p>If both onnxruntime and torch are installed, the default <code>--backend auto</code> picks onnxruntime. The two backends agree to better than 10<sup>−5</sup> on the predicted log scale (checked at export time), so the choice has no physics impact.</p></div>
+
+<p>Which extra should you install? For plain use of the correction — running <code>beryl-correct</code> on ntuples — <code>[onnx]</code> is the right choice: it pulls in onnxruntime and nothing else, the total installation stays small, and it matches the backend used for the end-to-end validation. Choose <code>[torch]</code> if you want the reference implementation for cross-checks or plan to inspect the network; choose <code>[train]</code> only if you intend to retrain or repackage a bundle (<a href="#ch19" class="xref"></a>). Installing into a fresh virtual environment (or conda env) is recommended so that the pinned minimum versions of uproot and awkward cannot clash with an older analysis environment. On CERN machines, an LCG view that provides Python ≥ 3.10 works as the base environment; onnxruntime is part of the LCG stack, and PyROOT for the merge mode comes with the same view.</p>
+
+<h2>Verifying the installation</h2>
+
+<p>Two checks, one quick and one thorough, prove that the installation computes exactly what the manual claims.</p>
+
+<p><strong>Quick check — reproduce the bundle's test-set metric.</strong> <code>beryl-validate</code> runs the shipped bundle on a research-format test sample and recompute σ68 of the corrected-over-true momentum ratio. With the research data volume available, run:</p>
+
+<pre class="code"><code>beryl-validate --model models/BERYL-v1.0.0 --data /path/to/data_v4/test.npz</code></pre>
+
+<p>Expected output (46 901 test electrons):</p>
+
+<pre class="code"><code>BERYL-1.0.0: n=46901  sigma68(exp(log_scale - target)) = 0.04450  median = 1.00019</code></pre>
+
+<p>The number 0.0445 is the test-split σ68 of P5-EC, the recipe the bundle implements (<a href="#ch10" class="xref"></a>); the median 1.0002 shows the correction is unbiased at the per-mille level. If the numbers differ, the installation is broken — do not proceed.</p>
+
+<p><strong>Thorough check — the test suite.</strong></p>
+
+<pre class="code"><code>python3 -m pytest tests -q</code></pre>
+
+<p>The suite contains the three parity pillars of the package (<a href="#ch20" class="xref"></a>): <code>test_feature_parity.py</code> reproduces the research features bit-exactly (float32 round-off tolerance) for all 46 901 test electrons; <code>test_recipe.py</code> reproduces the research resolution σ68 = 0.0445 with <em>both</em> the torch and the ONNX backend; <code>test_io_root.py</code> exercises friend and merge mode on a 40-entry ntuple shipped in <code>tests/data/</code>. The feature-parity and recipe tests need the research npz files; the I/O test is self-contained.</p>
+
+<h2>First correction in three commands</h2>
+
+<p>Take a Z → ee ntuple with the required branches (the list is <code>beryl.features.REQUIRED_PARTICLE_BRANCHES</code> and <code>REQUIRED_EVENT_BRANCHES</code>; any ntuple produced by the standard TupleTool of this analysis has them). Correct it, inspect the result, and make the first physics plot:</p>
+
+<pre class="code"><code># 1. Correct (default: friend mode, tree zee/DecayTree, particles ep em, ONNX backend)
+beryl-correct input.root output_beryl.root
+
+# 2. Inspect the new branches with uproot
+python3 -c "import uproot; t = uproot.open('output_beryl.root')['zee/DecayTree']; print(t.keys())"
+
+# 3. Compute m_ee from the corrected four-momenta
+python3 -c "
+import uproot, numpy as np
+t = uproot.open('output_beryl.root')['zee/DecayTree']
+a = t.arrays(['ep_BERYL_PX','ep_BERYL_PY','ep_BERYL_PZ','ep_BERYL_PE',
+              'em_BERYL_PX','em_BERYL_PY','em_BERYL_PZ','em_BERYL_PE'], library='np')
+px = a['ep_BERYL_PX'] + a['em_BERYL_PX']; py = a['ep_BERYL_PY'] + a['em_BERYL_PY']
+pz = a['ep_BERYL_PZ'] + a['em_BERYL_PZ']; e  = a['ep_BERYL_PE'] + a['em_BERYL_PE']
+mee = np.sqrt(np.maximum(e**2 - px**2 - py**2 - pz**2, 0.0)) / 1000.0
+print('median m_ee = %.2f GeV' % np.median(mee))"</code></pre>
+
+<p>Step 1 writes a <em>friend tree</em>: a new file with a tree of the same name (<code>zee/DecayTree</code>), the same number of entries in the same order, containing only the new branches <code>ep_BERYL_*</code>, <code>em_BERYL_*</code> and the version string <code>BERYL_Version</code>. The input file is never modified. The command prints a JSON summary with the entry count, the per-particle status-bit counts and the elapsed time; on a laptop CPU with the ONNX backend a 1 400-entry file takes about 3 s.</p>
+
+<p>Step 2 should list 12 branches per particle — <code>ep_BERYL_PX, _PY, _PZ, _PE, _PT, _P, _Scale, _Sigma, _Q16, _Q84, _BremFrac</code> (all double) and <code>ep_BERYL_Status</code> (int32) — plus the string branch <code>BERYL_Version</code>, and likewise for <code>em</code>. If any of them is absent, the run did not complete; check the JSON summary and the log. Step 3 pairs the two corrected electrons into the Z candidate mass. On the test sample the resulting distribution peaks near 91 GeV with a σ68 of 4.58 GeV — against 10.53 GeV with the default reconstruction branches <code>ep_PE</code>, <code>ep_PX</code>, … — and the corrected-over-true momentum ratio has median 1.0002 and σ68 = 0.0445 (<a href="#ch20" class="xref"></a>). If your quick look shows something wildly different (a peak still near 87 GeV, or all scale factors equal to 1), the usual causes are a tree whose branches were renamed by a different TupleTool version, an input sample outside the Run 2 Z → ee domain, or simply reading a stale output file — check <code>&lt;P&gt;_BERYL_Status</code> and <code>BERYL_Version</code> before anything else.</p>
+
+<p>Where does a suitable input ntuple come from? Any ntuple that contains the standard TupleTool output of this analysis: per-particle kinematics, calorimeter summary and track quantities, the electron's own digits and clusters, and the event-level cluster list (the exact requirements are <code>REQUIRED_PARTICLE_BRANCHES</code> and <code>REQUIRED_EVENT_BRANCHES</code>, listed in <a href="#ch15" class="xref"></a>). If you produce your own ntuples, make sure the digit-level information is persisted — it is a hard requirement, and it is the piece that is missing on µDST and default Run 3 Turbo streams (<a href="#ch21" class="xref"></a>).</p>
+
+<h2>What to expect: the status-bit summary</h2>
+
+<p>Not every electron candidate can or should be corrected, and the status bits tell you which is which. The end-to-end validation ran exactly the commands above on the 22 test-split files of the Z → ee sample; <a href="#tab-status-e2e" class="xref"></a> shows the counts you should expect on a healthy run of this sample (<a href="#ch20" class="xref"></a>). The missing-input rows are candidates without a usable calorimeter association (they keep Scale = 1, i.e. the default momentum); the out-of-domain rows are mostly candidates failing the p<sub>T</sub> &gt; 20 GeV or E/p &gt; 0.1 training selection — corrected, but flagged as extrapolation. On the 46 901 truth-matched test electrons themselves, zero rows carry a non-zero status.</p>
+
+<table class="data" id="tab-status-e2e"><caption>Status-bit counts of <code>beryl-correct</code> over the 22 test-split files (29 171 entries, 58 342 electron candidates, both <code>ep</code> and <code>em</code>).</caption>
+<thead><tr><th>Status</th><th>Bit</th><th>Count</th><th>Fraction</th></tr></thead>
+<tbody>
+<tr><td>ok</td><td>0</td><td>48 679</td><td>83.4 %</td></tr>
+<tr><td>missing input</td><td>1</td><td>6 887</td><td>11.8 %</td></tr>
+<tr><td>out of domain</td><td>2</td><td>2 776</td><td>4.8 %</td></tr>
+<tr><td>truncated</td><td>4</td><td>0</td><td>0.0 %</td></tr>
+</tbody>
+</table>
+
+<div class="warn"><p>The ntuple must contain the cell-level digit branches (<code>&lt;P&gt;_CaloDigit_CellID/E/ADC/Fraction</code>) and the event-level cluster list (<code>RecoEcalCluster_*</code>). Without them the algorithm cannot run at all — <code>beryl-correct</code> stops with a <code>KeyError</code> listing the missing branches. This is a hard requirement of the algorithm, not an implementation choice: the correction is built from the cells (<a href="#ch15" class="xref"></a>). See <a href="#ch21" class="xref"></a> for where this information exists in the LHCb data tiers.</p></div>
+
+<p>From here, <a href="#ch17" class="xref"></a> shows how to read the friend tree in ROOT C++, PyROOT, RDataFrame and uproot, how to use the uncertainty (<code>Sigma</code>) and the estimated brem fraction (<code>BremFrac</code>) in an analysis, and how to process many files; <a href="#ch18" class="xref"></a> is the complete reference of commands, API and branches.</p>
+
+</section>

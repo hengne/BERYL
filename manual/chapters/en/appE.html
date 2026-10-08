@@ -1,0 +1,93 @@
+<section class="chapter" id="appE" data-title="Appendix E: reproducing everything">
+<h1>Appendix E: Reproducing everything — commands</h1>
+
+<p>This appendix gives the complete command sequence from the raw ntuples to the BERYL bundle and the validation report. Path convention: <code>ROOT</code> is the research-area root (containing <code>zeeroot/</code>, <code>pipeline/</code>, <code>runs_v2/</code>, <code>data_v*/</code>, <code>BERYL/</code>). The research scripts use absolute paths and run from any directory; each extraction script takes about 5–10 minutes with 12 workers. The training arguments below match the <code>args</code> of each run's <code>history.json</code> (see <a href="#appC" class="xref"></a>).</p>
+
+<h2>E.1 Data extraction (research pipeline)</h2>
+
+<pre class="code"><code>cd ROOT/pipeline
+python3 extract.py         # data_v2: CT baseline features (15 cell + 25 globals)
+python3 extract_trk.py     # data_v3: + track features (22 cell + 56 globals)
+python3 extract_v4.py      # data_v4: 96 cells × 23 + 8 clusters × 12 + 80 globals (BERYL inputs)
+PF_DATA_DIR=ROOT/data_v4 python3 extract_pf.py   # data_v4/pf_*: per-cell truth w_e/w_up
+python3 extract_seg.py     # data_v3/seg_*: track-hit tokens + segment refits (for T10–T12, P6)
+python3 extract_win.py     # data_v5: all digits of the 7×7 neighbourhood (for P7a/P7b)</code></pre>
+
+<h2>E.2 The key training runs</h2>
+
+<p>Trainings are launched in the background (the launcher writes log and pid files). The following commands reproduce the key runs quoted in the chapters:</p>
+
+<pre class="code"><code>cd ROOT/pipeline
+# T9 (CT + track, mixture density, large; runs_v2/trk_T9_mdn_big)
+./launch_run.sh trk_T9_mdn_big --mode mdn --anchor reco --features trk --d_model 64 --n_heads 4 --n_layers 3 --d_ffn 64 --val_clip 1 --patience 50
+# P3 (particle flow, large; runs_v2/pf_big)
+./launch_pf.sh pf_big --lam 5 --d_model 64 --n_heads 4 --n_layers 3 --d_ffn 64
+# S1 (two-stage; runs_v2/pf2_full)
+./launch_pf2.sh pf2_full --lam 5 --d_model 64 --n_heads 4 --n_layers_a 3 --n_layers_b 2 --d_ffn 64
+# P4 (particle flow + mixture density, track anchor, pinned no-brem component; runs_v2/pf_mdn_trk)
+./launch_pf_mdn.sh pf_mdn_trk --anchor track --lam 5
+# P5 (same, reco anchor; runs_v2/pf_mdn_reco) and the other two seeds
+./launch_pf_mdn.sh pf_mdn_reco --anchor reco --lam 5
+./launch_pf_mdn.sh pf_mdn_reco_s7   --anchor reco --lam 5 --seed 7
+./launch_pf_mdn.sh pf_mdn_reco_s123 --anchor reco --lam 5 --seed 123
+# P6 (P5 + hit tokens + segment refits; runs_v2/pf_mdn_hitseg)
+./launch_pf_mdn.sh pf_mdn_hitseg --anchor reco --lam 5 --hits 1 --seg 1</code></pre>
+
+<p>To keep the machine awake during training (the watchdog reports sleep as STALL; training resumes after wake-up):</p>
+
+<pre class="code"><code>caffeinate -i -w $(cat ROOT/runs_v2/pf_mdn_reco.pid) &amp;</code></pre>
+
+<h2>E.3 Watchdog</h2>
+
+<pre class="code"><code>cd ROOT/pipeline
+./watch_runs.sh /tmp/watch_state.txt pf_mdn_trk pf_mdn_reco pf_mdn_reco_s7 pf_mdn_reco_s123</code></pre>
+
+<p>The watchdog emits each event only once: DONE / EARLY_STOP / CRASH / ERROR / STALL (no log update for 10 minutes by default), and prints ALL_TERMINAL when every run has ended; attach it to a monitoring tool (timeout about 30 minutes, re-attach on expiry). Progress check:</p>
+
+<pre class="code"><code>tail -n 1 ROOT/runs_v2/pf_mdn_reco.log ROOT/runs_v2/pf_mdn_reco_s7.log</code></pre>
+
+<h2>E.4 Result pages</h2>
+
+<pre class="code"><code>cd ROOT/pipeline
+python3 p4_page.py           # P4/P5 result page (vs T9, P3, S1 and the muons)
+python3 t9_explain_page.py   # T9 deep-dive page (controlled comparison, binned bias, calibration)
+python3 best_vs_mu_page.py   # automatic best-algorithm-vs-muons page
+python3 p6_page.py           # P6 + P5 multi-seed ensemble and post-calibration (P5-E/C/EC, bootstrap)
+python3 p7_page.py           # saturation round: P7a, P7b, the classical-profile limit</code></pre>
+
+<p>Every page script writes a time-stamped HTML, locks it and publishes it to <code>deliverables/</code>. To update a locked page use <code>t9_explain_page.py --update &lt;files&gt;…</code> (unlock first with <code>chflags nouchg</code>).</p>
+
+<h2>E.5 BERYL: packaging, validation and end-to-end</h2>
+
+<pre class="code"><code>cd ROOT/BERYL
+pip install -e ".[train,onnx]"
+# bundle: the three P5 run directories -> models/BERYL-v1.0.0 (calibration table and test metrics computed)
+python3 -m beryl.train.make_bundle --runs ROOT/runs_v2/pf_mdn_reco ROOT/runs_v2/pf_mdn_reco_s7 ROOT/runs_v2/pf_mdn_reco_s123 --out models/BERYL-v1.0.0
+# ONNX export + torch/onnx agreement assertions
+beryl-export --model models/BERYL-v1.0.0 --data ROOT/data_v4/test.npz
+# parity tests (features, extraction, recipe, I/O)
+python3 -m pytest tests -q
+# reproduce the test-set metric (npz path)
+beryl-validate --model models/BERYL-v1.0.0 --data ROOT/data_v4/test.npz
+# end to end: run the production command on each of the 22 test files
+for f in ROOT/zeeroot/*.root; do
+  beryl-correct "$f" "work/e2e/$(basename "$f" .root)_beryl.root" --backend onnx --mode friend
+done
+# build the validation report (docs/validation/REPORT.html + summary.json)
+python3 scripts/validate_e2e.py --friends "work/e2e/*_beryl.root" --out docs/validation</code></pre>
+
+<p>To retrain from scratch (instead of reusing the research run directories), first rebuild the training sample with the package extractor, then train the three seeds and package them following <a href="#ch19" class="xref"></a>:</p>
+
+<pre class="code"><code>python3 -m beryl.train.extract_training --root-dir ROOT/zeeroot --out data/
+python3 -m beryl.train.train --data data/ --out runs/seed42 --seed 42    # same for seeds 7 and 123
+python3 -m beryl.train.make_bundle --runs runs/seed42 runs/seed7 runs/seed123 --out models/BERYL-v1.1.0</code></pre>
+
+<h2>E.6 Publishing deliverables</h2>
+
+<pre class="code"><code>cd ROOT/pipeline
+./publish.sh &lt;file&gt; &lt;topic&gt;     # copy to deliverables/&lt;timestamp&gt;_&lt;topic&gt;_&lt;name&gt; and lock it
+# before modifying/deleting a locked file: chflags nouchg &lt;file&gt;; chmod 644 &lt;file&gt;</code></pre>
+
+<div class="note">Known environment pitfalls: scipy and torch cannot be imported in the same process (duplicate libomp crash) — the training scripts use <code>torch.erf</code>, the page scripts use scipy only; matplotlib Chinese fonts: PingFang HK / Heiti TC / STHeiti; all scripts use absolute paths (the working directory drifts between calls); GPU contention raises the epoch time from about 80 s to 300 s.</div>
+
+</section>

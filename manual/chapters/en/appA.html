@@ -1,0 +1,205 @@
+<section class="chapter" id="appA" data-title="Appendix A: complete feature lists">
+<h1>Appendix A: Complete feature lists</h1>
+
+<p>This appendix lists every input feature of the BERYL feature specification 1.0 (spec hash <code>d332edbe7dd0…</code>): the 23 cell features (<code>CELL_NAMES</code>), the 12 neighbouring-cluster features (<code>CLUS_NAMES</code>) and the 80 global features (<code>GLOB_NAMES</code>). The definitions follow <code>beryl/featurespec.py</code> and <code>beryl/features.py</code> faithfully; before entering the network every quantity is additionally normalised with the training-set mean/std of <code>stats.npz</code> and clipped to ±8. Branch names are given without the particle prefix (<code>ep_</code>/<code>em_</code>).</p>
+
+<h2>Common notation</h2>
+
+<ul>
+<li><strong>CellID decoding</strong>: col = bits 0–5, row = bits 6–11, area = bits 12–13 (0 = Outer, 1 = Middle, 2 = Inner); cell centre x = (col − 31.5)·size, y = (row − 31.5)·size with size = 122.1 / 61.24 / 40.9 mm by area, z = 12,650 / 12,650 / 12,658 mm; ρ = √(x²+y²).</li>
+<li><strong>B point</strong> (estimated impact point of pre-magnet radiation): x<sub>b</sub> = FirstState_X + FirstState_TX·(Z<sub>ECAL</sub> − FirstState_Z), similarly y<sub>b</sub>, with Z<sub>ECAL</sub> = 12,650 mm (a <strong>straight-line</strong> extrapolation of the first state). <strong>E point</strong> (track exit): (x<sub>e</sub>, y<sub>e</sub>) = (<code>EcalMatch_TrackX</code>, <code>EcalMatch_TrackY</code>). <strong>Photon road</strong>: the segment B → E; the distance of a point to the road is denoted d<sub>road</sub> (perpendicular distance to the segment).</li>
+<li><strong>Main cluster</strong>: the electron's own cluster given by <code>EcalMatch_MainClusterIndex</code>; (h<sub>x</sub>, h<sub>y</sub>) = (<code>EcalMatch_MainClusterX</code>, <code>EcalMatch_MainClusterY</code>); its seed cell is (s<sub>a</sub>, s<sub>r</sub>, s<sub>c</sub>).</li>
+<li><strong>Saturation</strong>: ADC ≥ 3839. <strong>p<sub>trk</sub></strong> = <code>Track_P</code> (MeV). Energies are in MeV by default; "/1000" in the tables means conversion to GeV.</li>
+<li>Digit de-duplication: only the first digit of a repeated cellID is kept; cell tokens are the ≤ 96 highest-energy cells (if no cell lies within ΔR &lt; 0.2 of the electron, the candidate is treated as missing input).</li>
+</ul>
+
+<h2>A.1 Cell features (23, up to 96 tokens)</h2>
+
+<table class="data" id="tab-appA-cell"><caption>The 23 cell features (order = <code>CELL_NAMES</code>)</caption>
+<thead><tr><th>#</th><th>Name</th><th>Source branch</th><th>Definition / scaling</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><code>e</code></td><td><code>CaloDigit_E</code></td><td>cell energy /1000 (GeV)</td></tr>
+<tr><td>2</td><td><code>et</code></td><td>from e and geometry</td><td>transverse energy e·ρ/√(ρ²+z²) /1000</td></tr>
+<tr><td>3</td><td><code>x</code></td><td><code>CaloDigit_CellID</code></td><td>(col − 31.5)·size /1000 (m)</td></tr>
+<tr><td>4</td><td><code>y</code></td><td><code>CaloDigit_CellID</code></td><td>(row − 31.5)·size /1000 (m)</td></tr>
+<tr><td>5</td><td><code>z</code></td><td><code>CaloDigit_CellID</code></td><td>z(area) /1000 (m)</td></tr>
+<tr><td>6</td><td><code>col</code></td><td><code>CaloDigit_CellID</code></td><td>column index (bits 0–5)</td></tr>
+<tr><td>7</td><td><code>row</code></td><td><code>CaloDigit_CellID</code></td><td>row index (bits 6–11)</td></tr>
+<tr><td>8</td><td><code>eta</code></td><td>from geometry</td><td>asinh(z/ρ)</td></tr>
+<tr><td>9</td><td><code>phi</code></td><td>from geometry</td><td>atan2(y, x)</td></tr>
+<tr><td>10</td><td><code>dx</code></td><td><code>EcalMatch_MainClusterX</code></td><td>(x − h<sub>x</sub>)/100 (units of 100 mm)</td></tr>
+<tr><td>11</td><td><code>dy</code></td><td><code>EcalMatch_MainClusterY</code></td><td>(y − h<sub>y</sub>)/100</td></tr>
+<tr><td>12</td><td><code>adc</code></td><td><code>CaloDigit_ADC</code></td><td>ADC counts /1000</td></tr>
+<tr><td>13</td><td><code>saturated</code></td><td><code>CaloDigit_ADC</code></td><td>ADC ≥ 3839 (0/1)</td></tr>
+<tr><td>14</td><td><code>is_brem</code></td><td><code>CaloCluster_DigitOffset/DigitCount</code></td><td>cell belongs to a cluster other than the main one (0/1)</td></tr>
+<tr><td>15</td><td><code>fraction</code></td><td><code>CaloDigit_Fraction</code></td><td>energy fraction of the digit</td></tr>
+<tr><td>16</td><td><code>dxe_cell</code></td><td><code>EcalMatch_TrackX</code></td><td>clip((x − x<sub>e</sub>)/size, −10, 10) (in cell-size units)</td></tr>
+<tr><td>17</td><td><code>dye_cell</code></td><td><code>EcalMatch_TrackY</code></td><td>clip((y − y<sub>e</sub>)/size, ±10)</td></tr>
+<tr><td>18</td><td><code>dxb_cell</code></td><td><code>Track_FirstState_*</code></td><td>clip((x − x<sub>b</sub>)/size, ±10)</td></tr>
+<tr><td>19</td><td><code>dyb_cell</code></td><td><code>Track_FirstState_*</code></td><td>clip((y − y<sub>b</sub>)/size, ±10)</td></tr>
+<tr><td>20</td><td><code>e_over_ptrk</code></td><td><code>Track_P</code></td><td>e / p<sub>trk</sub> (MeV/MeV)</td></tr>
+<tr><td>21</td><td><code>et_over_pttrk</code></td><td><code>Track_PT</code></td><td>et / p<sub>T,trk</sub></td></tr>
+<tr><td>22</td><td><code>cell_size</code></td><td><code>CaloDigit_CellID</code></td><td>size /1000 (m)</td></tr>
+<tr><td>23</td><td><code>d_road_cell</code></td><td><code>EcalMatch_TrackX/Y</code>, <code>Track_FirstState_*</code></td><td>clip(d<sub>road</sub>/size, 0, 10): distance of the cell centre to the photon road, in cell-size units</td></tr>
+</tbody></table>
+
+<h2>A.2 Neighbouring-cluster features (12, up to 8 tokens)</h2>
+
+<p>Candidate clusters: among all reconstructed clusters of the event (<code>RecoEcalCluster_*</code>), those within 600 mm of the photon road that are not the electron's own clusters (excluded by seed CellID), sorted by distance to the road, at most 8.</p>
+
+<table class="data" id="tab-appA-clus"><caption>The 12 neighbouring-cluster features (order = <code>CLUS_NAMES</code>)</caption>
+<thead><tr><th>#</th><th>Name</th><th>Source branch</th><th>Definition / scaling</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><code>log1pE</code></td><td><code>RecoEcalCluster_E</code></td><td>log1p(E/1000)</td></tr>
+<tr><td>2</td><td><code>ET</code></td><td><code>RecoEcalCluster_ET</code></td><td>ET /1000 (GeV)</td></tr>
+<tr><td>3</td><td><code>E_over_ptrk</code></td><td><code>RecoEcalCluster_E</code></td><td>min(E/p<sub>trk</sub>, 10)</td></tr>
+<tr><td>4</td><td><code>dxB</code></td><td><code>RecoEcalCluster_X</code></td><td>(X − x<sub>b</sub>)/100</td></tr>
+<tr><td>5</td><td><code>dyB</code></td><td><code>RecoEcalCluster_Y</code></td><td>(Y − y<sub>b</sub>)/100</td></tr>
+<tr><td>6</td><td><code>dxE</code></td><td><code>RecoEcalCluster_X</code></td><td>(X − x<sub>e</sub>)/100</td></tr>
+<tr><td>7</td><td><code>dyE</code></td><td><code>RecoEcalCluster_Y</code></td><td>(Y − y<sub>e</sub>)/100</td></tr>
+<tr><td>8</td><td><code>d_road</code></td><td><code>RecoEcalCluster_X/Y</code></td><td>distance of the cluster to the photon road /100</td></tr>
+<tr><td>9</td><td><code>size</code></td><td><code>RecoEcalCluster_Size</code></td><td>number of cells of the cluster</td></tr>
+<tr><td>10</td><td><code>charged_assoc</code></td><td><code>RecoEcalCluster_ChargedAssocCount</code></td><td>number of associated charged particles</td></tr>
+<tr><td>11</td><td><code>is_neutral</code></td><td><code>RecoEcalCluster_ChargedAssocCount</code></td><td>association count == 0 (0/1)</td></tr>
+<tr><td>12</td><td><code>seed_cell_size</code></td><td><code>RecoEcalCluster_Seed</code></td><td>cell size of the seed's area /1000 (m)</td></tr>
+</tbody></table>
+
+<h2>A.3 Global features (80, order = <code>GLOB_NAMES</code>)</h2>
+
+<h3>Particle kinematics and shower shape (1–13)</h3>
+
+<table class="data" id="tab-appA-g1"><caption>Global features 1–13</caption>
+<thead><tr><th>#</th><th>Name</th><th>Source branch</th><th>Definition / scaling</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><code>P</code></td><td><code>P</code></td><td>default-reconstruction momentum /1000 (GeV)</td></tr>
+<tr><td>2</td><td><code>PT</code></td><td><code>PT</code></td><td>/1000</td></tr>
+<tr><td>3–5</td><td><code>PX PY PZ</code></td><td><code>PX PY PZ</code></td><td>/1000</td></tr>
+<tr><td>6</td><td><code>PE</code></td><td><code>PE</code></td><td>/1000</td></tr>
+<tr><td>7</td><td><code>ETA</code></td><td><code>ETA</code></td><td>pseudorapidity</td></tr>
+<tr><td>8</td><td><code>PHI</code></td><td><code>PHI</code></td><td>azimuth</td></tr>
+<tr><td>9</td><td><code>E1</code></td><td><code>CaloDigit_*</code></td><td>seed-cell energy (same area only) /1000</td></tr>
+<tr><td>10</td><td><code>E4</code></td><td><code>CaloDigit_*</code></td><td>largest 2×2 energy sum containing the seed /1000</td></tr>
+<tr><td>11</td><td><code>E9</code></td><td><code>CaloDigit_*</code></td><td>3×3 energy sum around the seed /1000</td></tr>
+<tr><td>12</td><td><code>HypoX</code></td><td><code>EcalMatch_MainClusterX</code></td><td>h<sub>x</sub> /1000 (m)</td></tr>
+<tr><td>13</td><td><code>HypoY</code></td><td><code>EcalMatch_MainClusterY</code></td><td>h<sub>y</sub> /1000 (m)</td></tr>
+</tbody></table>
+
+<h3>Calorimeter summary and counts (14–24)</h3>
+
+<table class="data" id="tab-appA-g2"><caption>Global features 14–24</caption>
+<thead><tr><th>#</th><th>Name</th><th>Source branch</th><th>Definition / scaling</th></tr></thead>
+<tbody>
+<tr><td>14</td><td><code>ClusterE</code></td><td><code>EcalMatch_MainClusterE</code></td><td>main-cluster energy /1000</td></tr>
+<tr><td>15</td><td><code>HypoE</code></td><td><code>CaloCluster_E</code></td><td>sum of the electron's cluster energies /1000</td></tr>
+<tr><td>16</td><td><code>HypoEt</code></td><td><code>CaloCluster_ET</code></td><td>main-cluster transverse energy /1000</td></tr>
+<tr><td>17</td><td><code>CaloChargedEcal</code></td><td><code>CaloEcalE</code></td><td>max(CaloEcalE, 0) /1000</td></tr>
+<tr><td>18</td><td><code>CaloEoverP</code></td><td><code>CaloEoverP</code></td><td>E/p</td></tr>
+<tr><td>19</td><td><code>PrsE</code></td><td><code>CaloPrsE</code></td><td>max(PrsE, 0) /1000 (detector removed in Run 3)</td></tr>
+<tr><td>20</td><td><code>SpdE</code></td><td><code>CaloSpdE</code></td><td>max(SpdE, 0) /1000 (detector removed in Run 3)</td></tr>
+<tr><td>21</td><td><code>BremMatch</code></td><td><code>CaloBremMatch</code></td><td>/1000; set to 0 if &lt; −900</td></tr>
+<tr><td>22</td><td><code>nCluster</code></td><td><code>nCaloCluster</code></td><td>number of the electron's own clusters</td></tr>
+<tr><td>23</td><td><code>nCells</code></td><td><code>CaloDigit_*</code></td><td>number of cell tokens k (≤ 96)</td></tr>
+<tr><td>24</td><td><code>nSat</code></td><td><code>CaloDigit_ADC</code></td><td>number of saturated cell tokens</td></tr>
+</tbody></table>
+
+<h3>Track momentum and fit quality (25–37)</h3>
+
+<table class="data" id="tab-appA-g3"><caption>Global features 25–37</caption>
+<thead><tr><th>#</th><th>Name</th><th>Source branch</th><th>Definition / scaling</th></tr></thead>
+<tbody>
+<tr><td>25</td><td><code>TrackPT</code></td><td><code>Track_PT</code></td><td>/1000</td></tr>
+<tr><td>26</td><td><code>TrkP</code></td><td><code>Track_P</code></td><td>/1000</td></tr>
+<tr><td>27–29</td><td><code>TrkPX TrkPY TrkPZ</code></td><td><code>Track_PX/PY/PZ</code></td><td>/1000</td></tr>
+<tr><td>30</td><td><code>charge</code></td><td>particle prefix</td><td>+1 (ep) / −1 (em)</td></tr>
+<tr><td>31</td><td><code>TrkChi2Dof</code></td><td><code>Track_Chi2PerDoF</code></td><td>min(χ²/DoF, 10)</td></tr>
+<tr><td>32</td><td><code>TrkNDoF</code></td><td><code>Track_NDoF</code></td><td>number of degrees of freedom</td></tr>
+<tr><td>33</td><td><code>TrkGhostProb</code></td><td><code>Track_GhostProbability</code></td><td>ghost probability</td></tr>
+<tr><td>34</td><td><code>TrkVeloChi2Dof</code></td><td><code>Track_FitVeloChi2/NDoF</code></td><td>min(FitVeloChi2 / max(NDoF,1), 10)</td></tr>
+<tr><td>35</td><td><code>TrkTChi2Dof</code></td><td><code>Track_FitTChi2/NDoF</code></td><td>min(FitTChi2 / max(NDoF,1), 10)</td></tr>
+<tr><td>36</td><td><code>TrkMatchChi2</code></td><td><code>Track_FitMatchChi2</code></td><td>log1p(max(χ², 0))</td></tr>
+<tr><td>37</td><td><code>TrkNLHCbID</code></td><td><code>Track_nLHCbID</code></td><td>number of LHCb hits</td></tr>
+</tbody></table>
+
+<h3>Extrapolation, geometry and matching (38–48)</h3>
+
+<table class="data" id="tab-appA-g4"><caption>Global features 38–48</caption>
+<thead><tr><th>#</th><th>Name</th><th>Source branch</th><th>Definition / scaling</th></tr></thead>
+<tbody>
+<tr><td>38</td><td><code>tx0</code></td><td><code>Track_FirstState_TX</code></td><td>first-state slope dx/dz</td></tr>
+<tr><td>39</td><td><code>ty0</code></td><td><code>Track_FirstState_TY</code></td><td>first-state slope dy/dz</td></tr>
+<tr><td>40</td><td><code>x_e</code></td><td><code>EcalMatch_TrackX</code></td><td>E-point x /1000 (m)</td></tr>
+<tr><td>41</td><td><code>y_e</code></td><td><code>EcalMatch_TrackY</code></td><td>E-point y /1000</td></tr>
+<tr><td>42</td><td><code>x_b</code></td><td><code>Track_FirstState_*</code></td><td>B-point x /1000 (straight-line extrapolation of the first state)</td></tr>
+<tr><td>43</td><td><code>y_b</code></td><td><code>Track_FirstState_*</code></td><td>B-point y /1000</td></tr>
+<tr><td>44</td><td><code>dx_bend</code></td><td>from 40, 42</td><td>(x<sub>e</sub> − x<sub>b</sub>)/100 (magnet bend projected to the ECAL)</td></tr>
+<tr><td>45</td><td><code>abs_dx_bend_cells</code></td><td>from 44</td><td>min(|x<sub>e</sub> − x<sub>b</sub>|/seed size, 10)</td></tr>
+<tr><td>46</td><td><code>EcalMatchDeltaR</code></td><td><code>EcalMatch_DeltaR</code></td><td>min(ΔR, 300)/100</td></tr>
+<tr><td>47</td><td><code>CaloBremChi2</code></td><td><code>CaloBremChi2</code></td><td>log1p(χ²); set to 0 if &lt; 0</td></tr>
+<tr><td>48</td><td><code>InAccBrem</code></td><td><code>InAccBrem</code></td><td>acceptance flag; set to 0 if &lt; 0</td></tr>
+</tbody></table>
+
+<h3>Energy-over-track-momentum ratios (49–56)</h3>
+
+<table class="data" id="tab-appA-g5"><caption>Global features 49–56 (ratios clipped to [0, 10])</caption>
+<thead><tr><th>#</th><th>Name</th><th>Source branch</th><th>Definition / scaling</th></tr></thead>
+<tbody>
+<tr><td>49</td><td><code>Preco_over_Ptrk</code></td><td><code>P</code>, <code>Track_P</code></td><td>clip(P<sub>reco</sub>/p<sub>trk</sub>, 0, 10)</td></tr>
+<tr><td>50</td><td><code>MainCluE_over_Ptrk</code></td><td><code>EcalMatch_MainClusterE</code></td><td>main-cluster energy / p<sub>trk</sub></td></tr>
+<tr><td>51</td><td><code>SumCluE_over_Ptrk</code></td><td><code>CaloCluster_E</code></td><td>sum of the electron's cluster energies / p<sub>trk</sub></td></tr>
+<tr><td>52</td><td><code>SumCellE_over_Ptrk</code></td><td><code>CaloDigit_E</code></td><td>cell energy sum / p<sub>trk</sub></td></tr>
+<tr><td>53</td><td><code>E1_over_Ptrk</code></td><td>as #9</td><td>E1 / p<sub>trk</sub></td></tr>
+<tr><td>54</td><td><code>E9_over_Ptrk</code></td><td>as #11</td><td>E9 / p<sub>trk</sub></td></tr>
+<tr><td>55</td><td><code>UnsatE_over_Ptrk</code></td><td><code>CaloDigit_E/ADC</code></td><td>unsaturated cell energy sum / p<sub>trk</sub></td></tr>
+<tr><td>56</td><td><code>seed_cell_size</code></td><td><code>CaloCluster_Seed</code></td><td>seed cell size /1000 (m)</td></tr>
+</tbody></table>
+
+<h3>Track-fit residual (pull) statistics (57–70)</h3>
+
+<p>pull = residual / max(residual error, 10<sup>−4</sup>), grouped by detector (VELO: detector = 1; TT: = 2; T stations: ≥ 3, further split in z into T1/T2/T3: z &lt; 8200, 8200–8900, ≥ 8900 mm); quantities with a q subscript are multiplied by the charge; all are clipped to ±50. Source branches: <code>Track_Meas_Detector/Z/Residual/ResidualErr</code>.</p>
+
+<table class="data" id="tab-appA-g6"><caption>Global features 57–70 (<code>TRK_NAMES</code>)</caption>
+<thead><tr><th>#</th><th>Name</th><th>Definition</th></tr></thead>
+<tbody>
+<tr><td>57</td><td><code>pull_mean_velo</code></td><td>mean of the VELO pulls</td></tr>
+<tr><td>58</td><td><code>pull_rms_velo</code></td><td>RMS of the VELO pulls</td></tr>
+<tr><td>59</td><td><code>pull_mean_tt_q</code></td><td>mean of the TT pulls × q</td></tr>
+<tr><td>60</td><td><code>pull_rms_tt</code></td><td>RMS of the TT pulls</td></tr>
+<tr><td>61–63</td><td><code>pull_mean_t1_q / t2_q / t3_q</code></td><td>mean pull of the T1/T2/T3 segments × q</td></tr>
+<tr><td>64</td><td><code>pull_rms_t</code></td><td>RMS of the T-station pulls</td></tr>
+<tr><td>65</td><td><code>n_velo</code></td><td>number of VELO measurements</td></tr>
+<tr><td>66</td><td><code>n_tt</code></td><td>number of TT measurements</td></tr>
+<tr><td>67</td><td><code>n_t</code></td><td>number of T-station measurements</td></tr>
+<tr><td>68</td><td><code>pull_t3_minus_t1_q</code></td><td>(T3 mean − T1 mean) × q</td></tr>
+<tr><td>69</td><td><code>pull_max_abs</code></td><td>largest |pull|</td></tr>
+<tr><td>70</td><td><code>chi2_tt_over_t</code></td><td>rms<sub>TT</sub>² / max(rms<sub>T</sub>², 10<sup>−3</sup>)</td></tr>
+</tbody></table>
+
+<h3>Stored-state slope changes (71–76)</h3>
+
+<p>From <code>Track_StoredState_Location/TX/TY</code>: slope differences between two pairs of stored states (locations 3→7 and 5→8 of the track state-location enumeration), scaled by p<sub>trk</sub>/1000 to be dimensionless (the x ones also multiplied by the charge); a missing pair gives 0. <code>tx_velo/ty_velo</code> are the slopes of the stored state at location 3 (falling back to the first state). These quantities describe the trajectory bending in the fringe-field regions.</p>
+
+<table class="data" id="tab-appA-g7"><caption>Global features 71–76 (<code>STATE_NAMES</code>)</caption>
+<thead><tr><th>#</th><th>Name</th><th>Definition</th></tr></thead>
+<tbody>
+<tr><td>71</td><td><code>dtx_velo_tt_pq</code></td><td>(TX<sub>loc7</sub> − TX<sub>loc3</sub>)·p<sub>trk</sub>/1000·q</td></tr>
+<tr><td>72</td><td><code>dty_velo_tt_p</code></td><td>(TY<sub>loc7</sub> − TY<sub>loc3</sub>)·p<sub>trk</sub>/1000</td></tr>
+<tr><td>73</td><td><code>dtx_t_pq</code></td><td>(TX<sub>loc8</sub> − TX<sub>loc5</sub>)·p<sub>trk</sub>/1000·q</td></tr>
+<tr><td>74</td><td><code>dty_t_p</code></td><td>(TY<sub>loc8</sub> − TY<sub>loc5</sub>)·p<sub>trk</sub>/1000</td></tr>
+<tr><td>75</td><td><code>tx_velo</code></td><td>TX of the stored state at location 3 (fallback: first state)</td></tr>
+<tr><td>76</td><td><code>ty_velo</code></td><td>TY of the stored state at location 3 (fallback: first state)</td></tr>
+</tbody></table>
+
+<h3>Neighbouring-cluster summary (77–80)</h3>
+
+<table class="data" id="tab-appA-g8"><caption>Global features 77–80 (<code>NEI_NAMES</code>; energy ratios clipped at 10)</caption>
+<thead><tr><th>#</th><th>Name</th><th>Definition</th></tr></thead>
+<tbody>
+<tr><td>77</td><td><code>n_nei</code></td><td>number of neighbouring clusters within 600 mm of the photon road (before truncation)</td></tr>
+<tr><td>78</td><td><code>n_nei_neutral</code></td><td>how many of them are neutral</td></tr>
+<tr><td>79</td><td><code>E_nei_neutral_near_B_over_ptrk</code></td><td>energy sum of neutral clusters within 300 mm of the B point / p<sub>trk</sub></td></tr>
+<tr><td>80</td><td><code>E_nei_all_over_ptrk</code></td><td>energy sum of all neighbouring clusters / p<sub>trk</sub></td></tr>
+</tbody></table>
+
+<div class="note">At training time there are additional per-cell truth supervision labels (<code>w_e</code>, <code>w_up</code>, see <a href="#ch19" class="xref"></a>); they are not inference inputs. The status bits (missing input 1, out of domain 2, truncated 4) and the truncation-flag branches <code>CaloDigitTruncated / CaloClusterTruncated / Track_MeasTruncated</code> are described in <a href="#ch15" class="xref"></a>.</div>
+
+</section>

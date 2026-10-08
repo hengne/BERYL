@@ -1,0 +1,224 @@
+<section class="chapter" id="ch07" data-title="Particle flow: P1–P3 and P1c">
+<h1>Particle flow: P1–P3 and the saturation control P1c</h1>
+
+<p>The T series of <a href="#ch06" class="xref"></a> learns the correction as a black-box
+map from features to a log-scale factor. This chapter takes the opposite approach: it writes
+the physics of the problem directly into the answer. A particle-flow (PF) algorithm
+reconstructs the electron momentum as the track momentum plus the energy of the photons
+radiated before the magnet, estimated cell by cell. The family P1–P3 implements this idea
+with increasing capacity and supervision; the control run P1c then answers the decisive
+question — how much of the remaining error is algorithmic, and how much is information that
+the saturated calorimeter simply does not record. The answer to that question shapes the
+rest of the research programme.</p>
+
+<table class="data" id="tab-ch07-defs"><caption>Algorithm codes used in this chapter.</caption>
+<thead><tr><th>Code</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>RECO</td><td>Default reconstruction (track + BremAdder); no machine learning</td></tr>
+<tr><td>T9</td><td>CT + track, mixture-density output, large (<a href="#ch06" class="xref"></a>) — the reference point of this chapter</td></tr>
+<tr><td>P1</td><td>Particle flow (track + per-cell photon energy), small network (34,356 parameters)</td></tr>
+<tr><td>P2</td><td>P1 without the dense per-cell truth supervision (ablation)</td></tr>
+<tr><td>P3</td><td>Particle flow, large network (85,924 parameters)</td></tr>
+<tr><td>P1c</td><td>Control: P1 with MC-truth energies in saturated cells — <em>not a usable algorithm</em>; it measures the cost of saturation</td></tr>
+<tr><td>S1</td><td>Two-stage refinement built on the P3-style particle flow; defined in <a href="#ch08" class="xref"></a> and shown in the comparison figures</td></tr>
+<tr><td>MU</td><td>Z→μμ muons, default reconstruction; resolution reference</td></tr>
+</tbody></table>
+
+<h2>Motivation: an idealised check that the idea is right</h2>
+
+<p>Before building anything, the premise can be tested exactly with MC truth: take the track
+momentum and add the <em>true</em> energy of all photons radiated before the magnet. The
+result has σ68 = 0.0151, with 75% of the electrons within ±2% of the truth — compared with
+0.153 and 25% for the bare track, and essentially identical to the muon reference (0.0144).
+This ideal upper limit establishes two things. First, the decomposition "momentum = track +
+pre-magnet photon energy" is complete: nothing else needs to be modelled, because photons
+radiated after the magnet fly collinear with the electron and are already inside its cluster
+and, more importantly, do not bias the track. Second, the entire resolution problem of
+electron reconstruction reduces to one sub-problem: measuring the radiated photon energy in
+a calorimeter whose brightest cells are saturated.</p>
+
+<p>The structure also has a side benefit over the T series: the answer is additive and
+physically interpretable. The network no longer outputs an opaque log factor; it outputs an
+energy for every cell, and the momentum is their sum — each prediction can be inspected
+against the truth deposit of each cell.</p>
+
+<h2>Method</h2>
+
+<h3>The particle-flow formula</h3>
+
+<p>The final momentum is</p>
+<div class="eq" id="eq-ch07-pf" data-tex="p = p_{\mathrm{trk}} + p_{\mathrm{ref}} \left( \sum_{\mathrm{cells}} t_{\mathrm{up}} + \delta \right)"></div>
+<p>where p<sub>trk</sub> is the long-track momentum (post-radiation, precise to about 1.3%
+for non-radiating electrons), p<sub>ref</sub> = p<sub>reco</sub> is a fixed reference scale
+that only sets the units, t<sub>up</sub> is the network's estimate of the pre-magnet photon
+energy deposited in each cell, and δ is a single global compensation term for radiated
+energy that does not appear in the input cells at all (for example a photon that converted
+upstream and whose products were swept away by the field). If the predicted probability of
+"no pre-magnet photon" exceeds a threshold chosen on the validation set (0.55), the photon
+term is dropped entirely and p = p<sub>trk</sub>·e<sup>0.0073</sup>, with the small track
+scale factor of <a href="#ch06" class="xref"></a>. The direction is taken from the track as
+in all algorithms of this manual.</p>
+
+<h3>Per-cell heads and dense truth supervision</h3>
+
+<p>The encoder is the same Cell Transformer as before (22 cell features + 70 global features
+— the 56 of <a href="#ch06" class="xref"></a> plus 14 track-residual statistics that flag
+radiation inside the magnet). The novelty is the output: each cell's encoder vector,
+concatenated with the global vector, passes a small MLP with softplus activations producing
+two non-negative numbers per cell:</p>
+
+<ul>
+<li><strong>t<sub>up</sub></strong> — the energy deposited in this cell by photons radiated
+<em>before</em> the magnet (the quantity the track momentum is missing);</li>
+<li><strong>t<sub>tot</sub></strong> — the true total energy of the whole electron system in
+this cell, i.e. the de-saturated energy.</li>
+</ul>
+
+<p>Both heads are supervised <em>densely</em>, cell by cell, using the CaloMCTruth links of
+the ntuple, which record every MC particle's deposited energy in every cell — including
+saturated cells, whose truth is intact even though the read-out is clipped. The label for
+t<sub>tot</sub> is the true deposit of the electron and all its radiative descendants in the
+cell (w<sub>e</sub>); the label for t<sub>up</sub> is the part of that deposit belonging to
+pre-magnet photons (w<sub>up</sub>), identified by the photon direction: the quantity
+(t<sub>x,γ</sub> − t<sub>x,e</sub>)·p<sub>trk</sub>·q is zero for photons emitted before the
+magnet and 1.23 GeV for photons emitted after it, and collinear final-state-radiation photons
+attached directly to the Z are excluded from the label. This supervision is what injects the
+hidden information into training: the network is explicitly told, for every saturated cell,
+how much energy the read-out lost.</p>
+
+<h3>Loss</h3>
+
+<p>The training loss has three terms,</p>
+<div class="eq" id="eq-ch07-loss" data-tex="\mathcal{L} = 10 \cdot \log \cosh \left( \log F - y \right) + \mathcal{L}_{\mathrm{gate}} + \lambda \left[ \sum_{\mathrm{cells}} \log \cosh \left( t_{\mathrm{up}} - w_{\mathrm{up}} \right) + 0.5 \sum_{\mathrm{cells}} \log \cosh \left( t_{\mathrm{tot}} - w_{\mathrm{e}} \right) \right]"></div>
+<p>with λ = 5: a log-cosh term on the final log momentum scale F = p/p<sub>reco</sub>, the
+cross-entropy of the no-photon gate, and the dense per-cell terms (t<sub>tot</sub> weighted
+half, since it is an auxiliary task that helps the shared representation rather than an end
+in itself). Training follows the common recipe (AdamW, lr 3×10<sup>−4</sup>, batch 1024,
+50 epochs, best epoch on the validation momentum term). P1/P2 use the small encoder
+(34,356 parameters), P3 the large one (85,924).</p>
+
+<h2>Results: P1, the P2 ablation, P3</h2>
+
+<table class="data" id="tab-ch07-results"><caption>Test-set results of the particle-flow family, with T9 and the two truth-based reference points. P1c and the ideal limit use MC-truth information and are not usable algorithms.</caption>
+<thead><tr><th>Code</th><th>Params</th><th>R median</th><th>R σ68</th><th>±2%</th><th>No-brem σ68</th><th>m<sub>ee</sub> DSCB μ [GeV]</th><th>m<sub>ee</sub> DSCB σ [GeV]</th></tr></thead>
+<tbody>
+<tr><td>RECO</td><td>—</td><td>0.925</td><td>0.1375</td><td>25.2%</td><td>0.0133</td><td>83.96</td><td>5.45</td></tr>
+<tr><td>P1</td><td>34,356</td><td>1.001</td><td>0.0566</td><td>35.6%</td><td>0.0319</td><td>90.16</td><td>3.94</td></tr>
+<tr><td>P2 (no dense supervision)</td><td>34,356</td><td>1.001</td><td>0.0580</td><td>34.3%</td><td>0.0306</td><td>90.05</td><td>4.14</td></tr>
+<tr><td>P3</td><td>85,924</td><td>1.006</td><td>0.0501</td><td>38.0%</td><td>0.0309</td><td>91.02</td><td>3.48</td></tr>
+<tr><td>T9 (reference, <a href="#ch06" class="xref"></a>)</td><td>82,636</td><td>1.007</td><td>0.0485</td><td>39.5%</td><td>0.0246</td><td>91.00</td><td>3.44</td></tr>
+<tr><td>P1c (control, truth in saturated cells)</td><td>34,356</td><td>1.002</td><td>0.0261</td><td>58.5%</td><td>0.0158</td><td>90.89</td><td>2.40</td></tr>
+<tr><td>Ideal limit (track + true photon E)</td><td>—</td><td>1.000</td><td>0.0151</td><td>75%</td><td>0.011</td><td>91.06</td><td>1.65</td></tr>
+<tr><td>MU (reference)</td><td>—</td><td>1.000</td><td>0.0144</td><td>76.8%</td><td>—</td><td>90.76</td><td>2.37</td></tr>
+</tbody></table>
+
+<p>Three comparisons matter. First, the dense supervision works: P2, the identical network
+trained without the per-cell truth terms (λ = 0), reaches only σ68 0.0580 against 0.0566
+for P1, and the mass width degrades from 3.94 to 4.14 GeV. The gain is moderate but free —
+the labels cost nothing at inference — and it confirms that the network genuinely uses the
+per-cell truth to calibrate its photon-energy estimates rather than merely fitting the
+global momentum target. Second, capacity still helps: P3 improves on P1 by 11% (0.0501 vs
+0.0566) and on the mass width (3.48 vs 3.94 GeV), landing essentially on par with T9
+(0.0485, 3.44 GeV) through a completely different route — explicit per-cell photon
+reconstruction instead of a mixture density. Third, the family still sits a factor of 3.3
+above the ideal limit, and the next section shows why.</p>
+
+<figure id="fig-train_curves_P3"><img src="figures/en/train_curves_P3.png" alt="Training curves of P3"><figcaption>Training of P3 (run pf_big): 50 epochs, best epoch 45 (dotted), validation loss 0.4606, 85,924 parameters, 1.0 h. The right panel shows the metric used to select the best epoch — the momentum-term validation loss (val_p) — whose minimum need not coincide with the minimum of the total loss that includes the gate and the dense per-cell terms.</figcaption></figure>
+
+<h2>The standard comparison figures for the particle-flow family</h2>
+
+<p><a href="#fig-cmp_pf_pT" class="xref"></a> to <a href="#fig-cmp_pf_mee" class="xref"></a>
+show the standard seven-variable set comparing T9, the small and large particle-flow models
+P1 and P3, and (for forward reference) the two-stage S1 of <a href="#ch08" class="xref"></a>.
+P3 improves on P1 uniformly — σ68 on p<sub>T</sub> 2.12 vs 2.38 GeV, on m<sub>ee</sub>
+3.87 vs 4.32 GeV — and sits between T9 and P1 everywhere. The comparison also exposes the
+first hint of what <a href="#ch08" class="xref"></a> quantifies: adding more machinery on
+top of the same information (S1, 2.26 GeV on p<sub>T</sub>) moves nothing.</p>
+
+<figure id="fig-cmp_pf_pT"><img src="figures/en/cmp_pf_pT.png" alt="Standard comparison pf for pT"><figcaption>Standard comparison set "pf", variable p<sub>T</sub>: T9 versus particle flow P1 (small), P3 (large) and the two-stage S1. Residual σ68 [GeV]: RECO 5.92, T9 2.05, P1 2.38, P3 2.12, S1 2.26, muons 0.62.</figcaption></figure>
+
+<figure id="fig-cmp_pf_px"><img src="figures/en/cmp_pf_px.png" alt="Standard comparison pf for px"><figcaption>Set "pf", variable p<sub>x</sub>. Residual σ68 [GeV]: RECO 3.88, T9 1.30, P1 1.50, P3 1.36, S1 1.42, muons 0.36.</figcaption></figure>
+
+<figure id="fig-cmp_pf_py"><img src="figures/en/cmp_pf_py.png" alt="Standard comparison pf for py"><figcaption>Set "pf", variable p<sub>y</sub>. Residual σ68 [GeV]: RECO 3.61, T9 1.15, P1 1.32, P3 1.20, S1 1.25, muons 0.35.</figcaption></figure>
+
+<figure id="fig-cmp_pf_pz"><img src="figures/en/cmp_pf_pz.png" alt="Standard comparison pf for pz"><figcaption>Set "pf", variable p<sub>z</sub>. Residual σ68 [GeV]: RECO 63.13, T9 21.47, P1 24.24, P3 22.15, S1 23.61, muons 8.22.</figcaption></figure>
+
+<figure id="fig-cmp_pf_p"><img src="figures/en/cmp_pf_p.png" alt="Standard comparison pf for p"><figcaption>Set "pf", variable p. Residual σ68 [GeV]: RECO 63.45, T9 21.62, P1 24.43, P3 22.30, S1 23.75, muons 8.24.</figcaption></figure>
+
+<figure id="fig-cmp_pf_E"><img src="figures/en/cmp_pf_E.png" alt="Standard comparison pf for E"><figcaption>Set "pf", variable E. Residual σ68 [GeV]: RECO 63.45, T9 21.62, P1 24.43, P3 22.30, S1 23.75, muons 8.24 (identical to p).</figcaption></figure>
+
+<figure id="fig-cmp_pf_mee"><img src="figures/en/cmp_pf_mee.png" alt="Standard comparison pf for mee"><figcaption>Set "pf", variable m<sub>ee</sub>. Residual σ68 [GeV]: RECO 10.10, T9 3.90, P1 4.32, P3 3.87, S1 4.09, muons 1.10.</figcaption></figure>
+
+<h2>The P1c control: saturation is the ceiling</h2>
+
+<p>Why does the particle flow stop at 0.050–0.057 when its idealised version reaches 0.0151?
+The P1c control answers this with surgical precision. It is the <em>same</em> P1 network,
+same inputs, same training — except that the energy-like inputs of saturated cells (e,
+e<sub>T</sub>, e/p<sub>trk</sub>, e<sub>T</sub>/p<sub>T,trk</sub>) are replaced by the MC
+truth deposits. P1c is therefore not a usable algorithm — truth information is unavailable
+at reconstruction time — but it measures exactly how much resolution the clipped read-out
+costs.</p>
+
+<p>The answer: almost everything. With truth energies in the saturated cells, σ68 collapses
+from 0.0566 to 0.0261 (−54%), the m<sub>ee</sub> DSCB σ from 3.94 to 2.40 GeV, and the ±2%
+fraction jumps from 36% to 59% (<a href="#tab-ch07-results" class="xref"></a>). The
+architecture, the training and the photon-energy decomposition are vindicated — given the
+true cell energies, this small 34,000-parameter network comes within a factor 1.7 of the
+ideal limit. The bottleneck is not the algorithm; it is the information that never left the
+detector.</p>
+
+<p>The underlying numbers (<a href="#ch02" class="xref"></a>, <a href="#ch11" class="xref"></a>)
+make the mechanism concrete: 99.1% of the test electrons have at least one saturated cell,
+the median electron hides 46% of its true momentum in saturated cells, and for electrons
+that radiate more than 3% before the magnet the median share of the <em>photon</em> energy
+in saturated cells is 73%. At small radiation the photon lands within 28 mm of the electron
+— inside the same saturated cell; at large radiation it separates but saturates its own
+cell. Either way the read-out clips exactly the energy the formula needs, and the network
+can only infer it from the leakage into unsaturated neighbours, whose fraction fluctuates
+shower by shower.</p>
+
+<h2>The standard comparison figures for the control</h2>
+
+<p><a href="#fig-cmp_control_pT" class="xref"></a> to
+<a href="#fig-cmp_control_mee" class="xref"></a> show the standard seven-variable set for
+the P1/P1c pair. The P1c residual is narrower than P1 by about a factor of two on every
+variable (p<sub>T</sub>: 1.10 vs 2.38 GeV; m<sub>ee</sub>: 2.11 vs 4.32 GeV) and approaches
+the muon reference. This set is the visual statement of the saturation ceiling, and the
+baseline against which every desaturation attempt in <a href="#ch11" class="xref"></a> is
+judged.</p>
+
+<figure id="fig-cmp_control_pT"><img src="figures/en/cmp_control_pT.png" alt="Standard comparison control for pT"><figcaption>Standard comparison set "control", variable p<sub>T</sub>: P1 versus the P1c control (MC-truth energies in saturated cells, not a usable algorithm). Residual σ68 [GeV]: RECO 5.92, P1 2.38, P1c 1.10, muons 0.62.</figcaption></figure>
+
+<figure id="fig-cmp_control_px"><img src="figures/en/cmp_control_px.png" alt="Standard comparison control for px"><figcaption>Set "control", variable p<sub>x</sub>. Residual σ68 [GeV]: RECO 3.88, P1 1.50, P1c 0.71, muons 0.36.</figcaption></figure>
+
+<figure id="fig-cmp_control_py"><img src="figures/en/cmp_control_py.png" alt="Standard comparison control for py"><figcaption>Set "control", variable p<sub>y</sub>. Residual σ68 [GeV]: RECO 3.61, P1 1.32, P1c 0.64, muons 0.35.</figcaption></figure>
+
+<figure id="fig-cmp_control_pz"><img src="figures/en/cmp_control_pz.png" alt="Standard comparison control for pz"><figcaption>Set "control", variable p<sub>z</sub>. Residual σ68 [GeV]: RECO 63.13, P1 24.24, P1c 11.57, muons 8.22.</figcaption></figure>
+
+<figure id="fig-cmp_control_p"><img src="figures/en/cmp_control_p.png" alt="Standard comparison control for p"><figcaption>Set "control", variable p. Residual σ68 [GeV]: RECO 63.45, P1 24.43, P1c 11.65, muons 8.24.</figcaption></figure>
+
+<figure id="fig-cmp_control_E"><img src="figures/en/cmp_control_E.png" alt="Standard comparison control for E"><figcaption>Set "control", variable E. Residual σ68 [GeV]: RECO 63.45, P1 24.43, P1c 11.65, muons 8.24 (identical to p).</figcaption></figure>
+
+<figure id="fig-cmp_control_mee"><img src="figures/en/cmp_control_mee.png" alt="Standard comparison control for mee"><figcaption>Set "control", variable m<sub>ee</sub>. Residual σ68 [GeV]: RECO 10.10, P1 4.32, P1c 2.11, muons 1.10. With true cell energies the electron mass resolution comes within a factor of two of the muon reference.</figcaption></figure>
+
+<h2>Interpretation</h2>
+
+<p>The particle-flow chapter changes the question the research is asking. Until T9 the
+question was "which output form extracts the most from the features?"; after P1c the
+question is "what would it take to recover the saturated energy?". The formula
+p = p<sub>trk</sub> + ΣE<sub>γ</sub> is proven complete by the ideal limit, the network is
+proven adequate by P1c, and the residual error is localised in one place: the clipped
+cells. The remaining algorithmic programme of this manual — the two-stage refinement of
+<a href="#ch08" class="xref"></a>, the mixture-density particle flow of
+<a href="#ch09" class="xref"></a>, and the desaturation attempts of
+<a href="#ch11" class="xref"></a> — should all be read as different attacks on this single
+bottleneck.</p>
+
+<div class="lessons"><h3>Lessons</h3><ul>
+<li>The decomposition p = p<sub>trk</sub> + (pre-magnet photon energy) is complete: with true photon energies it reaches σ68 = 0.0151, essentially the muon reference — the whole problem is measuring the photon energy.</li>
+<li>Dense per-cell truth supervision pays: removing it (P2) degrades σ68 from 0.0566 to 0.0580 and the mass width from 3.94 to 4.14 GeV, at zero inference cost.</li>
+<li>Capacity still helps (P3: 0.0501, mass width 3.48 GeV), bringing the explicit particle flow level with the mixture-density T9 by an entirely different, interpretable route.</li>
+<li>The P1c control (truth energies in saturated cells: σ68 0.0261, mass σ 2.40 GeV) proves the architecture is not the limit — saturation is. About 46% of the electron's true momentum and 73% of the photon energy sit in clipped cells.</li>
+<li>Every later gain must come either from better use of the unsaturated surroundings or from expressing uncertainty about the hidden energy — not from more network on the same inputs.</li>
+</ul></div>
+</section>

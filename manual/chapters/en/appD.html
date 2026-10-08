@@ -1,0 +1,101 @@
+<section class="chapter" id="appD" data-title="Appendix D: code map">
+<h1>Appendix D: Code map</h1>
+
+<p>This appendix gives a one-line map of the two code bases: the research pipeline (<code>pipeline/*.py</code>, not distributed, kept for reproduction and auditing) and the BERYL package (<code>beryl/*.py</code>, the distributed part). Output locations of the research scripts: feature data <code>data_v2/ … data_v5/</code>, training runs <code>runs_v2/&lt;run&gt;/</code> (<code>best.pt</code>, <code>history.json</code>, <code>val_pred.npz</code>, <code>test_pred.npz</code>), evaluation figures and metrics <code>eval_v2/&lt;study&gt;/</code>, delivered pages <code>deliverables/</code>.</p>
+
+<h2>D.1 Research pipeline: data extraction</h2>
+
+<table class="data" id="tab-appD-extract"><caption>pipeline/: extraction scripts</caption>
+<thead><tr><th>Script</th><th>Role (output)</th></tr></thead>
+<tbody>
+<tr><td><code>extract.py</code></td><td>features v2: correct geometry, cell de-duplication, ΔR &lt; 0.2, ≤64 cells × 15 features + 25 globals (<code>data_v2/</code>)</td></tr>
+<tr><td><code>extract_trk.py</code></td><td>v3: v2 + 7 cell features (offsets to the E/B impact points, energy/track momentum, …) + 31 track globals (<code>data_v3/</code>)</td></tr>
+<tr><td><code>extract_v4.py</code></td><td>v4: 96 cells (no ΔR truncation) × 23 features (incl. distance to the photon road), 8 neighbour clusters × 12, 80 globals (<code>data_v4/</code>) — the reference implementation of the BERYL features</td></tr>
+<tr><td><code>extract_pf.py</code></td><td>particle-flow per-cell truth (w_e, w_up, scal, trkfit); <code>PF_DATA_DIR</code> selects data_v3/v4 (<code>pf_*.npz</code>)</td></tr>
+<tr><td><code>extract_seg.py</code></td><td>parallel study: track-hit tokens and segment refits (<code>data_v3/seg_*.npz</code>)</td></tr>
+<tr><td><code>extract_win.py</code></td><td>data_v5: all ECAL digits in a 7×7 window around every electron (from the full-event digit file)</td></tr>
+</tbody></table>
+
+<h2>D.2 Research pipeline: models and training</h2>
+
+<table class="data" id="tab-appD-train"><caption>pipeline/: model and training scripts</caption>
+<thead><tr><th>Script</th><th>Role</th></tr></thead>
+<tbody>
+<tr><td><code>model.py</code></td><td><code>CellTransformerRegressor</code> (cell-token Transformer + globals MLP), <code>FeatureNorm</code>, <code>MLPOnlyRegressor</code></td></tr>
+<tr><td><code>train.py</code></td><td>calorimeter-only Cell Transformer baseline (slide reproduction, CT/CT-S; <code>cellT_*</code>)</td></tr>
+<tr><td><code>train_trk.py</code></td><td>T1–T9: CT + track; --mode reg/gate/mdn, --anchor reco/track, --features base/trk, --K 4, --val_clip</td></tr>
+<tr><td><code>train_trk_hits.py</code></td><td>T10–T12: T9 + hit tokens (--hits) + segment refits (--seg)</td></tr>
+<tr><td><code>train_pf.py</code></td><td>P1–P3: particle flow p = p_trk + p_ref(Σ t_up + δ); --lam per-cell supervision weight (0 = P2), --unsat (P1c control)</td></tr>
+<tr><td><code>train_pf2.py</code></td><td>S1–S4: two-stage; ablations --n_layers_b, --dr_cut, --no_clus</td></tr>
+<tr><td><code>train_pf_mdn.py</code></td><td>P4/P5/P6/P7: particle-flow inputs + mixture-density output; --anchor track (P4) / reco (P5), --hits/--seg (P6), --win/--desat (P7)</td></tr>
+<tr><td><code>train_mass.py</code>, <code>train_chi2.py</code></td><td>parallel study: Z-mass-constrained and χ² shape-constrained trainings</td></tr>
+<tr><td><code>zfit.py</code></td><td>parallel study: Z-mass-constrained pair fit (Z1, per-pair fit using the mixture densities)</td></tr>
+<tr><td><code>predict_run.py</code></td><td>re-creates <code>val_pred.npz</code> for early runs launched without validation predictions</td></tr>
+</tbody></table>
+
+<h2>D.3 Research pipeline: evaluation and pages</h2>
+
+<table class="data" id="tab-appD-eval"><caption>pipeline/: evaluation, plotting and page-generation scripts</caption>
+<thead><tr><th>Script</th><th>Role</th></tr></thead>
+<tbody>
+<tr><td><code>evaluate.py</code></td><td><code>Run</code> class, <code>fit_peak</code> (DSCB fit of m<sub>ee</sub>, log-space implementation, 1 GeV binning), <code>sigma68</code>, <code>mee</code>, <code>MZ</code></td></tr>
+<tr><td><code>evaluate_trk.py</code></td><td>early comparison of T1–T4 with the baseline</td></tr>
+<tr><td><code>reference_plots.py</code></td><td>standard seven-variable comparison figure <code>figure()</code>; colour <code>C</code> and label <code>LAB</code> dictionaries</td></tr>
+<tr><td><code>pf_page.py</code></td><td><code>metrics()</code> (all standard metrics), <code>width_stats()</code>, <code>fit_bw_gauss()</code> (BW ⊗ Gauss, Γ<sub>Z</sub> fixed to 2.4952); the particle-flow explanation page</td></tr>
+<tr><td><code>pf_algo_section.py</code></td><td>the "algorithm details, variable lists and training parameters" HTML section of the particle-flow page</td></tr>
+<tr><td><code>pf2_page.py</code>, <code>pf2_mu_page.py</code></td><td>two-stage report page (with the variable-description dictionaries); the muon version holds <code>load_mu()</code> and <code>publish()</code></td></tr>
+<tr><td><code>best_vs_mu_page.py</code></td><td>simplified page that automatically picks the best valid run by σ68 and compares it with the muons</td></tr>
+<tr><td><code>t9_explain_page.py</code></td><td>T9 deep-dive page: definitions, controlled comparisons, bias by brem bins, uncertainty calibration; <code>fig_mu()</code>, <code>mixture()</code>, <code>quantiles()</code>; --update edits locked pages in place</td></tr>
+<tr><td><code>p4_page.py</code></td><td>P4/P5 result page; <code>calib_table</code>/<code>apply_calib</code> (prototype of the width-binned calibration)</td></tr>
+<tr><td><code>p6_page.py</code></td><td>"closure" page: P6, P5 multi-seed ensemble and post-calibration (P5-E/C/EC), paired bootstrap <code>boot_diff</code></td></tr>
+<tr><td><code>p7_page.py</code></td><td>saturation-round page: P7a (neighbourhood digits), P7b (desaturation), the classical-profile limit</td></tr>
+<tr><td><code>p5_bremcut_page.py</code>, <code>p5_bremcut_norm_page.py</code></td><td>P5 with estimated-brem-fraction cuts (≤50 %, ≤10 %); the latter is the area-normalised version</td></tr>
+<tr><td><code>r1_page.py</code></td><td>R1 study page: select no-brem electrons and use the track momentum only; keep-fraction scan</td></tr>
+<tr><td><code>t10_page.py</code></td><td>idea-2 result page: T10 vs T9, segment-refit resolutions, AUCs, the in-magnet-brem subset</td></tr>
+<tr><td><code>six_algo_page.py</code>, <code>six_algo_slides.py</code></td><td>six-algorithm comparison page and its 16:9 slide deck</td></tr>
+<tr><td><code>algo_page.py</code>, <code>algo_page_chi2.py</code></td><td>two-stage + Z-mass-fit explanation page; χ² shape-constraint explanation page</td></tr>
+<tr><td><code>mass_report.py</code></td><td>comparison and report of the mass-constrained trainings</td></tr>
+<tr><td><code>kinematics_page.py</code>, <code>make_report.py</code>, <code>make_trk_report.py</code></td><td>early report pages: seven-variable kinematics, slide-reproduction report, T1–T8 track-fusion report</td></tr>
+<tr><td><code>pf_slides.py</code></td><td>HTML → 16:9 slide deck, printed to PDF with headless Chrome</td></tr>
+<tr><td><code>desat_profile.py</code></td><td>classical shower-profile desaturation ("fill in the clipped top of the bump") on data_v5 windows</td></tr>
+<tr><td><code>calibration_check.py</code></td><td>checks why the corrected Z peak sits about 1–1.5 GeV below the PDG mass (peak-shape asymmetry)</td></tr>
+<tr><td><code>basic_compare.py</code>, <code>zmumu_compare.py</code>, <code>toy_test.py</code></td><td>early comparison plots; Z→μμ sample exercise; toy study of a slide idea</td></tr>
+<tr><td><code>variables_doc.py</code></td><td>documentation dictionary of every variable (cell / global / target / label / meta)</td></tr>
+<tr><td><code>page_meta.py</code></td><td>shared helpers for the deliverable naming/locking rules</td></tr>
+</tbody></table>
+
+<h2>D.4 Research pipeline: operations scripts</h2>
+
+<table class="data" id="tab-appD-ops"><caption>pipeline/: launching, watchdog and publishing</caption>
+<thead><tr><th>Script</th><th>Usage</th></tr></thead>
+<tbody>
+<tr><td><code>launch_run.sh / launch_pf.sh / launch_pf2.sh / launch_pf_mdn.sh / launch_trk_hits.sh</code></td><td><code>./launch_X.sh &lt;run_name&gt; &lt;training args…&gt;</code>: starts the corresponding training script with nohup, writes <code>runs_v2/&lt;name&gt;.log</code> and <code>.pid</code></td></tr>
+<tr><td><code>watch_runs.sh</code></td><td><code>watch_runs.sh &lt;state_file&gt; run1 run2…</code>: emits each event once — DONE / EARLY_STOP / CRASH / ERROR / STALL (no log update for 10 min by default) — and ALL_TERMINAL when nothing is left; meant to be attached to a monitoring tool</td></tr>
+<tr><td><code>publish.sh</code></td><td><code>publish.sh &lt;file&gt; &lt;topic&gt;</code>: copies to <code>deliverables/YYYYMMDD-HHMM_&lt;topic&gt;_&lt;name&gt;</code>, locks with chmod 444 + chflags uchg</td></tr>
+</tbody></table>
+
+<h2>D.5 The BERYL package map</h2>
+
+<table class="data" id="tab-appD-beryl"><caption>Modules of the BERYL package (the distributed part)</caption>
+<thead><tr><th>Module</th><th>Role</th></tr></thead>
+<tbody>
+<tr><td><code>beryl/featurespec.py</code></td><td>feature specification: geometry constants, feature names (23/12/80), domain thresholds, status bits, spec version and <code>spec_hash()</code></td></tr>
+<tr><td><code>beryl/features.py</code></td><td>feature computation <code>compute_features</code>: ntuple branches → (cells 96×23, mask, clus 8×12, kmask, glob 80) + status bits; pure numpy, shared by training and inference; <code>REQUIRED_PARTICLE_BRANCHES</code> / <code>REQUIRED_EVENT_BRANCHES</code></td></tr>
+<tr><td><code>beryl/model.py</code></td><td>inference network <code>PFMDN</code> (no training code), <code>DEFAULT_HPARAMS</code>, <code>load_seed()</code> (strict), <code>trim_type_emb()</code></td></tr>
+<tr><td><code>beryl/mixture.py</code></td><td>mixture read-out: erf approximation, CDF-grid quantiles (median / 16 % / 84 %)</td></tr>
+<tr><td><code>beryl/calibration.py</code></td><td>width-binned calibration: look-up <code>apply</code> and table construction <code>make_table</code></td></tr>
+<tr><td><code>beryl/bundle.py</code></td><td>bundle I/O: manifest, checksums (sha256, SHA256SUMS), <code>load_bundle</code></td></tr>
+<tr><td><code>beryl/corrector.py</code></td><td><code>Corrector</code> class: <code>from_bundle(path, backend)</code> → <code>predict/correct</code>; ONNX and torch backends (auto = ONNX if onnxruntime importable, else torch); spec-hash check</td></tr>
+<tr><td><code>beryl/io_root.py</code></td><td>ROOT I/O: <code>correct_file</code> reads the tree, processes in chunks, writes the friend tree (uproot) or a merged copy; version-string branch</td></tr>
+<tr><td><code>beryl/_merge_root.py</code></td><td>the PyROOT part of merge mode: AddFriend + RDataFrame Snapshot</td></tr>
+<tr><td><code>beryl/cli.py</code></td><td>command-line entry points: <code>beryl-correct</code>, <code>beryl-validate</code>, <code>beryl-export</code></td></tr>
+<tr><td><code>beryl/validate.py</code></td><td><code>validate_bundle</code>: reproduces the bundle's σ68 on a data_v4-style npz</td></tr>
+<tr><td><code>beryl/export_onnx.py</code></td><td>ONNX export (dynamo first, legacy fallback, weights inlined, dynamic batch axis checked) + torch/onnx agreement assertions</td></tr>
+<tr><td><code>beryl/train/extract_training.py</code></td><td>training-sample extraction (port of extract_v4 + extract_pf with per-cell truth), 80/10/10 file split</td></tr>
+<tr><td><code>beryl/train/train.py</code></td><td>trains one seed (released-configuration port of train_pf_mdn): mixture NLL + 5 × per-cell log-cosh supervision</td></tr>
+<tr><td><code>beryl/train/make_bundle.py</code></td><td>three run directories → bundle: checks, calibration table, test metrics, provenance, checksums</td></tr>
+<tr><td><code>scripts/validate_e2e.py</code></td><td>end-to-end validation report (needs only numpy/uproot/matplotlib/scipy), produces <code>docs/validation/{REPORT.html,summary.json}</code></td></tr>
+<tr><td><code>tests/</code></td><td>parity and I/O tests (test_feature_parity, test_extract_training, test_recipe, test_io_root, test_train_smoke) + a 40-entry test ntuple</td></tr>
+</tbody></table>
+
+</section>

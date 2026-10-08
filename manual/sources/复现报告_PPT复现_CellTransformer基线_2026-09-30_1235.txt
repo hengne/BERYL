@@ -1,0 +1,178 @@
+SOURCE FILE: 复现报告_PPT复现_CellTransformer基线_2026-09-30_1235.html
+
+Cell Transformer 电子能量修正 · 复现报告 v2
+
+文档性质　复现报告：按 PPT《Enhancing Electron Energy resolution at LHCb with Cell Transformer Regression》复现基线 Cell Transformer
+生成日期时间　2026-09-30 12:35 CST
+来源　Claude Code 会话「径迹动量融合研究」（Claude Fable 5.1），项目 20260929ElectronReco
+版本　v1
+适用范围　基线 Cell Transformer（cellT_seed42 等，data_v2），PPT 第 7/8/10/12/19/25/26 页的对应图；含消融、多种子、峰位缺口分解
+备注　改名自 复现报告_v2.html（2026-10-01 09:3x 按“唯一文件名 + 日期时间”规则改名，内容未变）
+
+用 Cell Transformer 修正 LHCb Z→ee 电子能量 · 复现报告 v2
+
+复现对象：Enhancing Electron Energy resolution at LHCb with Cell Transformer Regression（Feng, Han, Li, Xu, Yin，华中师范大学，2026-09-28，29 页）。
+数据：zeeroot/ 下 207 个 Z→ee MC ntuple（全部 MagDown，276,696 事件）。硬件：Apple M3 Max（MPS）。生成时间 2026-09-30 12:35。
+新流水线代码在 pipeline/，产物在 data_v2/、runs_v2/、eval_v2/；旧代码 code/ 原样保留供对照。
+
+90.61修正后 mee DSCB 峰位 [GeV]（PDG 91.19，差 -0.58）
+
+83.96修正前 mee DSCB 峰位 [GeV]
+
+0.138 → 0.069单电子响应 σ68（分辨率）
+
+0.925 → 1.014单电子响应中位数（→1 为无偏）
+
+0. 一句话结论
+
+在无泄漏的按文件切分测试集（46,901 个电子，18,600 对 Z 候选）上，Cell Transformer 把 Z→ee 不变质量峰从 84.0 GeV 修到 90.61 ± 0.07 GeV，单电子响应中位数从 0.925 回到 1.014，响应 σ68 从 0.138 缩到 0.069。PPT 第 8 页的五个面板全部复现；多种子峰位 90.14 ± 0.41 GeV。
+
+1. 为什么要重做：上一轮复现的三处硬伤
+
+ | 问题 | 上一轮（code/） | 本轮（pipeline/）
+
+ | 测试集泄漏 | 训练脚本以 full.npz（全部 45 万电子）随机按电子 80/10/10 切分训练；评估脚本却按"文件切分"取测试集。约 80% 的"测试电子"曾参与训练，报告的 91.0 GeV 不可信。 | 提取阶段就按文件切成 train/val/test 三个 npz（165/20/22 文件），训练只见 train，早停看 val，所有图表只用 test。
+
+ | ECAL 几何解码错误 | 按 CellID 数值范围"猜"区域，把 Inner/Outer 认反；cell 尺寸用 40/80/160 mm；dx、dy 相对最强 cell 而非簇心；因此 ΔR 过滤"杀掉 99% cell"被迫放弃。 | 用 LHCb CaloCellID 真实位结构（col 0–5 位、row 6–11 位、area 12–13 位、calo 14–15 位），并用 5 万个簇的 seed cell 对簇心位置做最小二乘拟合验证：area 0/1/2 = Outer/Middle/Inner，尺寸 122.1/61.2/40.9 mm，中心 = (col−31.5)×size，z ≈ 12.65 m，残差 10–20 mm。ΔR<0.2 过滤正常工作（每电子保留 28.5 个 cell，PPT 为 32.8）。
+
+ | cell 重复计数 | ntuple 的 digit 列表按 cluster 拼接，电子簇与轫致辐射光子簇共享的 cell 出现两次（最多 9 个），未去重。 | 按 CellID 去重（保留电子主簇那一份）；同时把"是否属于 brem 簇"作为一个 cell 特征。
+
+ | 其他 | 峰位取 0.5 GeV 直方图最高 bin；未做真值匹配；ensemble 反而变差。 | DSCB（双边 Crystal Ball）拟合 1 GeV bin 得峰位和宽度，另报 σ68；要求 TRUEID=±11 且母粒子为 Z（23）；单模型 + 多种子分别报告。
+
+2. 数据与流水线
+
+ | 项目 | 设置
+
+ | 物理筛选（PPT p6） | pT > 20 GeV，2 < η < 4.5，CaloEoverP > 0.1，hasCalo，有匹配的 ECAL 主簇；真值匹配 TRUEID=±11、母粒子 Z⁰
+
+ | ML 筛选（PPT p6） | 去重后 ΔR(cell, e) < 0.2，按能量降序，最多 64 个 cell
+
+ | cell 特征（PPT p5 的 11 维） | e, eT, x, y, z, col, row, η, φ, dx, dy（dx/dy 相对主簇簇心）；扩展 4 维：ADC、饱和标记（ADC = 3839）、是否 brem 簇、fraction
+
+ | 全局特征（PPT p5 的 18 维） | P, pT, px, py, pz, E, η, φ, E1, E4, E9（由 seed 周围 cell 求和）, HypoX, HypoY, ClusterE, HypoE, HypoEt, CaloChargedEcal, CaloEoverP；扩展 7 维：PrsE, SpdE, BremMatch, 簇数, cell 数, 饱和 cell 数, Track pT
+
+ | 目标 / 损失 | y = log(pTtrue / pTreco)；Log-Cosh；pTcorr = pTreco · exp(ŷ)
+
+ | 模型（PPT p4/p24） | cell 分支：归一化 → Linear→48 → 2 层 Transformer 编码器（3 头，FFN 48→32→48，GELU，dropout 0.1）→ masked mean pooling；全局分支：Linear→32 + LayerNorm + ReLU；拼接 → 回归头。参数 29,889（PPT 32k）
+
+ | 训练 | AdamW，lr 3e-4 余弦退火 + 3% 预热，batch 1024，最多 50 epoch，早停 patience 10；训练集 355,587 / 验证 43,362 / 测试 46,901 电子；一次训练约 13 分钟
+
+样本差异需要知道：本地 ntuple 有 60 < Z0_M < 120 GeV 的预选（PPT 的样本从 40 GeV 起），且只有 MagDown 极性，所以"修正前"分布在 60 GeV 处被截断、PPT 的 MagUp/MagDown 面板改用 e⁺/e⁻ 一致性替代（PPT 第 16 页同样用该检验）。PPT 的绿色 "ROOT ZBoson_M" 在本地 ntuple 里与用 reco pT 算的 mee 完全相同。
+
+3. 核心结果：PPT 第 8 页复现
+
+[IMAGE: (embedded)]本轮复现（测试集）。
+
+[IMAGE: (embedded)]PPT 第 8 页原图。
+
+ | 指标 | PPT 第 8 页 | 本轮复现 | 说明
+
+ | 响应向 1 移动 | ✓（before 峰在 1 以下、长低尾） | 中位数 0.925 → 1.014，σ68 0.138 → 0.069 | 形状一致；修正后仍略偏高（>1），与 PPT "residual over-correction" 描述一致
+
+ | 修正后 pT 接近真值 | ✓ | 均值 37.45 → 43.35（真值 43.05）GeV | 
+
+ | mee 修正前峰位 | ≈ 85–88 GeV | 83.96 GeV（DSCB），众数 86.5 | 本地样本 60 GeV 截断
+
+ | mee 修正后峰位 | "near 91.2 GeV" | 90.61 ± 0.07 GeV，σ = 5.02，σ68 = 5.75 | PPT 第 12 页给 MC 修正后中位数 89.2–89.6 / σ68 8.2–8.4 GeV
+
+ | ROOT Z0_M（绿线） | 宽峰 ~85 | 84.04 GeV，σ68 10.54 | 与 reco pT 算出的 mee 相同
+
+ | 生成级真值 mee | — | 91.06 GeV，σ68 3.36 | 物理上限
+
+ | 极性稳定性 | MagUp ≈ MagDown | e⁺ ≈ e⁻（只有 MagDown） | 见右下面板
+
+4. 训练过程（PPT 第 7 页）
+
+[IMAGE: (embedded)]本轮：最优 epoch 47，val 0.00716，test 0.00677。
+
+[IMAGE: (embedded)]PPT 第 7 页（A100，0.7M 电子/epoch，lr 1e-5）。
+
+5. 修正因子随 pT、η、ECAL 区域的变化（PPT 第 10、25、26 页）
+
+[IMAGE: (embedded)]
+上排：修正因子中位数 ± σ68 随 reco pT、η 变化，并与"理想因子"(真值/重建) 对比；按 ECAL 区域分开。下排：固定 pT 窗口内因子随 η 的变化（对应 PPT 第 26 页 MC 行）。低 pT 修正大、高 pT 修正小，与 PPT 一致。
+
+[IMAGE: (embedded)]PPT 第 10 页。
+
+[IMAGE: (embedded)]PPT 第 26 页。
+
+修正后残余偏差与分辨率
+
+[IMAGE: (embedded)]
+修正前/后响应的中位数 ± σ68 随 reco pT、η 和饱和 cell 数的变化。饱和 cell 越多，修正前低估越严重，修正后基本拉平，这直接对应 PPT 的"ADC 饱和"动机。
+
+6. 消融与扩展研究
+
+ | 模型 | 参数 | test loss | R 中位数 | R σ68 | mee 峰位 [GeV] | DSCB σ | σ68 | 峰位 − PDG
+ | cellT_seed42 | 29,889 | 0.00677 | 1.014 | 0.069 | 90.61 ± 0.07 | 5.02 | 5.75 | -0.58
+ | cellT11_seed42 | 29,473 | 0.00727 | 1.012 | 0.074 | 89.95 ± 0.09 | 5.48 | 6.02 | -1.24
+ | mlp_seed42 | 7,873 | 0.00776 | 1.012 | 0.079 | 89.54 ± 0.09 | 5.88 | 6.22 | -1.65
+ | global_seed42 | 1,985 | 0.00896 | 1.018 | 0.089 | 89.03 ± 0.11 | 6.87 | 6.82 | -2.16
+ | cellT_big_seed42 | 80,833 | 0.00632 | 1.001 | 0.063 | 89.47 ± 0.06 | 4.75 | 5.54 | -1.72
+
+cellT_seed42：全部 15+25 维特征；cellT11_seed42：严格只用 PPT 第 5 页的 11+18 维特征；mlp_seed42：无注意力，用 cell 特征的均值/标准差汇总喂 MLP；global_seed42：只用全局特征；cellT_big_seed42：d_model 64、4 头、3 层。
+
+[IMAGE: (embedded)]
+[IMAGE: (embedded)]
+
+6b. 为什么修正后的峰仍比 PDG 低 1–1.5 GeV？（扩展分析）
+
+逐电子回归的目标是每个电子的 pT，而不是 Z 峰位置。把峰位缺口拆开看（主模型，测试集）：
+
+ | mee 的构造 | DSCB 峰位 [GeV] | DSCB σ | σ68
+ | 真值 e⁺e⁻ 四动量（不含 FSR 光子） | 91.06 ± 0.04 | 1.21 | 3.36
+ | 真值 pT + 重建角度（完美逐电子修正的上限） | 91.07 ± 0.04 | 1.20 | 3.37
+ | 上限 ⊗ 打乱后的模型响应（同边缘分布、无关联） | 91.45 ± 0.09 | 4.95 | 7.03
+ | 模型实际修正结果 | 90.61 ± 0.07 | 5.02 | 5.75
+ | 上限 ⊗ 3% 高斯响应 | 90.78 ± 0.06 | 2.74 | 4.12
+ | 上限 ⊗ 5% 高斯响应 | 90.45 ± 0.05 | 4.14 | 5.13
+ | 上限 ⊗ 7% 高斯响应 | 90.30 ± 0.07 | 5.46 | 6.23
+
+缺口来自三部分：(1) 训练目标是电子的真值 pT，不含末态辐射光子，所以完美逐电子修正的上限是 91.07 GeV，比 PDG 低约 0.1 GeV，贡献很小；
+(2) 这个分布有很长的低质量尾（FSR），与残余单电子分辨率卷积后众数被尾巴拖低：3% / 5% / 7% 高斯响应分别给 90.78 / 90.45 / 90.30 GeV，即 0.4–0.8 GeV；
+(3) 模型残差与事件运动学相关（向均值回归：损失大的电子修不足、损失小的修过头）——把模型响应在电子间打乱、只保留其边缘分布时峰位为 91.45 GeV（因为中位响应 1.014 把峰抬高），而真实修正结果是 90.61 GeV，这一关联又贡献约 0.8 GeV。
+三者都不是"模型学错了"，而是逐电子中位数回归 + 有限分辨率的固有性质。这与 PPT 第 12 页 MC 修正后中位数只有 89.2–89.6 GeV 的观察一致，也是 PPT 第 11 页还要做 scale & smearing 校准的原因。下表给出把各模型峰位对齐到 PDG 所需的单一尺度因子（PPT 校准的一参数版本）：
+
+ | 模型 | R 中位数 | R σ68 | mee 峰位 | 尺度因子 s | DSCB σ（缩放前 → 后） | σ68（缩放前 → 后）
+ | cellT_seed42 | 1.014 | 0.069 | 90.61 | 1.0065 | 5.02 → 5.04 | 5.75 → 5.79
+ | cellT_seed7 | 1.010 | 0.071 | 89.89 | 1.0145 | 5.33 → 5.41 | 5.86 → 5.93
+ | cellT_seed123 | 1.010 | 0.071 | 89.92 | 1.0140 | 5.16 → 5.24 | 5.74 → 5.81
+ | cellT11_seed42 | 1.012 | 0.074 | 89.95 | 1.0137 | 5.48 → 5.53 | 6.02 → 6.09
+ | mlp_seed42 | 1.012 | 0.079 | 89.54 | 1.0185 | 5.88 → 5.99 | 6.22 → 6.33
+ | global_seed42 | 1.018 | 0.089 | 89.03 | 1.0244 | 6.87 → 7.03 | 6.82 → 6.97
+ | cellT_big_seed42 | 1.001 | 0.063 | 89.47 | 1.0193 | 4.75 → 4.86 | 5.54 → 5.64
+
+推论：比较模型时应看分辨率（σ、σ68）和单电子响应的无偏性，而不是看谁的峰离 91.2 最近——大模型 cellT_big 的响应中位数最接近 1、分辨率最好，峰位却"更差"，就是这个效应。
+
+[IMAGE: (embedded)]
+7. 随机种子稳定性（PPT 第 12 页）
+
+ | seed | 参数 | test loss | R 中位数 | R σ68 | mee 峰位 [GeV] | DSCB σ | σ68 | 峰位 − PDG
+ | cellT_seed42 | 29,889 | 0.00677 | 1.014 | 0.069 | 90.61 ± 0.07 | 5.02 | 5.75 | -0.58
+ | cellT_seed7 | 29,889 | 0.00695 | 1.010 | 0.071 | 89.89 ± 0.07 | 5.33 | 5.86 | -1.30
+ | cellT_seed123 | 29,889 | 0.00688 | 1.010 | 0.071 | 89.92 ± 0.07 | 5.16 | 5.74 | -1.27
+
+峰位 mean ± std = 90.14 ± 0.41 GeV。
+
+[IMAGE: (embedded)]
+[IMAGE: (embedded)]PPT 第 12 页。
+
+8. Toy 检验：质量截断制造的假峰（PPT 第 18–19 页）
+
+[IMAGE: (embedded)]用本模型在测试集上的修正因子分布重做 toy：指数先验 + 两个独立电子因子 + 1.5 GeV 涂抹，施加 mreco 截断后再"完美修正"。40 GeV 截断得到 54 GeV 的假峰，60 GeV 截断得到 76 GeV。
+
+[IMAGE: (embedded)]PPT 第 19 页。
+
+9. 没有复现 / 无法复现的部分
+
+PPT 第 9–11、13–17 页需要 Run 2 真实数据（Zee data、同号样本）和 scale & smearing 校准，本地只有 MC，未做。
+
+MagUp/MagDown 对比：本地样本全为 MagDown。
+
+PPT 第 14–15 页 PGun 样本对比：本地没有 PGun 样本。
+
+10. 复现产物索引
+
+pipeline/extract.py 特征提取（8 秒跑完 207 文件）；pipeline/model.py；pipeline/train.py；pipeline/evaluate.py；pipeline/toy_test.py；pipeline/make_report.py
+
+data_v2/{train,val,test}.npz；runs_v2/<run>/best.pt, history.json, test_pred.npz, *.log；eval_v2/<run>/*.png, metrics.json

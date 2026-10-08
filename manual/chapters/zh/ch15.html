@@ -1,0 +1,356 @@
+<section class="chapter" id="ch15" data-title="BERYL 内部的算法">
+<h1>BERYL 内部的算法</h1>
+
+<table class="data" id="tab-defs"><caption>本章使用的算法代号。</caption>
+<thead><tr><th>代号</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td>P5</td><td>粒子流（particle-flow）混合密度（mixture-density）模型：≤ 96 个 cell token + ≤ 8 个簇 token + 1 个全局 token，三层 Transformer，输出 log(p<sub>true</sub>/p<sub>reco</sub>) 的 K = 4 高斯混合，按中位数读出，单种子 42。测试集 σ68 = 0.0458。</td></tr>
+<tr><td>P5-E</td><td>三个 P5 种子（42、7、123）的集成，log 尺度预测取平均。测试集 σ68 = 0.0447。</td></tr>
+<tr><td>P5-C</td><td>P5 加按宽度分箱的后校准。测试集 σ68 = 0.0450。</td></tr>
+<tr><td>P5-EC</td><td>集成加后校准——BERYL v1.0.0 交付的方案。测试集 σ68 = 0.0445。</td></tr>
+<tr><td>RECO</td><td>ntuple 中的默认重建（LHCb 标准电子重建，含标准轫致辐射恢复）；修正目标的锚点。在高 p<sub>T</sub> Z → ee 测试电子上 σ68 = 0.1375。</td></tr>
+</tbody>
+</table>
+
+<p>本章完整规定 BERYL v1.0.0 对一个电子计算了什么：每个输入特征的精确定义、单位、缩放与来源分支（<a href="#tab-cells" class="xref"></a>–<a href="#tab-glob-k" class="xref"></a>）、状态位、网络方程、混合分布读出、集成与校准公式，以及各输出量的定义。这里写下的一切都是对随包代码——<code>beryl/features.py</code>、<code>beryl/model.py</code>、<code>beryl/mixture.py</code>、<code>beryl/calibration.py</code>、<code>beryl/corrector.py</code>——的描述，因此在重新实现其中任何一部分时（例如 <a href="#ch21" class="xref"></a> 的 C++ 移植），本章可直接用作规范。特征为什么是这样、结构如何选定，是第二部分的故事，特别是 <a href="#ch09" class="xref"></a> 和 <a href="#ch10" class="xref"></a>。</p>
+
+<h2>总览：一个电子，FeatureBatch 的一行</h2>
+
+<p>对每个事件中的每个电子候选，<code>compute_features</code> 构造 <code>FeatureBatch</code> 的一行：至多 96 个 <strong>cell token</strong>（电子自己簇的逐个 ECAL cell，每个 23 个特征）、至多 8 个<strong>簇 token</strong>（邻近重建簇，每个 12 个特征）和一个<strong>全局 token</strong>（80 个标量）。加上两个有效性掩码、状态字和参考动量，这就是全部输入：</p>
+
+<pre class="code"><code>cells   (N, 96, 23) float32   cell token，零填充；mask   (N, 96) bool
+clus    (N, 8, 12)  float32   簇 token，零填充；  kmask (N, 8)  bool
+glob    (N, 80)     float32   全局 token
+status  (N,)        int32     状态位（见“状态位”一节）
+p_reco  (N, 4)      float64   默认重建的 PX、PY、PZ、PE [MeV]
+p_trk, pt_trk (N,)  float64   径迹动量与横向动量 [MeV]</code></pre>
+
+<p>网络把这三类 token 变成修正目标 u = log(p<sub>true</sub>/p<sub>reco</sub>)（默认重建）上的高斯混合分布。读出提取混合分布的中位数和 16 % / 84 % 分位数；三个种子在 log 空间取平均；按宽度分箱的校准表减去一个小的残差偏移；取指数得到乘性比例因子。修正后四动量 = 默认四动量 × 该因子——方向从不动。本章其余部分沿这条链逐步展开。</p>
+
+<h2>cell 特征（每 token 23 个）</h2>
+
+<p>电子自己的 digit（<code>CaloDigit_*</code>）通过 <code>CaloCluster_DigitOffset/DigitCount</code> 归属到电子的各个簇，按 cell id 去重（每个 cell 只保留一条），按能量降序排列，至多保留 96 个。CellID 的位编码为：列（第 0–5 位）、行（第 6–11 位）、区（第 12–13 位：0 = 外区，1 = 中区，2 = 内区）；cell 中心 =（索引 − 31.5）× cell 尺寸，三个区的尺寸为 122.1 / 61.24 / 40.9 mm，z 位置为 12 650 / 12 650 / 12 658 mm。ECAL 面上有两个反复用到的锚点：径迹<em>出口</em>点 (x<sub>e</sub>, y<sub>e</sub>)，来自 ECAL 匹配；以及径迹<em>入口</em>点 (x<sub>b</sub>, y<sub>b</sub>)，即径迹首态到 z = 12 650 mm 的直线外推——恰在磁铁前辐射的光子会落在那里。两点之间的线段称为“光子走廊”。</p>
+
+<table class="data" id="tab-cells"><caption>23 个 cell 特征（<code>featurespec.CELL_NAMES</code>，按序）。距离类特征以网络输入所用的单位给出，即 <code>features.py</code> 中缩放之后的单位。</caption>
+<thead><tr><th>#</th><th>名称</th><th>定义</th><th>单位 / 缩放</th><th>来源分支</th></tr></thead>
+<tbody>
+<tr><td>0</td><td><code>e</code></td><td>cell 能量</td><td>GeV（MeV/1000）</td><td><code>CaloDigit_E</code></td></tr>
+<tr><td>1</td><td><code>et</code></td><td>横向能量 E·ρ/√(ρ²+z²)，ρ = √(x²+y²)</td><td>GeV</td><td><code>CaloDigit_E</code> + cell 几何</td></tr>
+<tr><td>2</td><td><code>x</code></td><td>cell 中心 x =（列 − 31.5）× 尺寸</td><td>m（mm/1000）</td><td><code>CaloDigit_CellID</code> 解码</td></tr>
+<tr><td>3</td><td><code>y</code></td><td>cell 中心 y =（行 − 31.5）× 尺寸</td><td>m</td><td><code>CaloDigit_CellID</code> 解码</td></tr>
+<tr><td>4</td><td><code>z</code></td><td>该 cell 所在区的 cell 平面 z</td><td>m</td><td>几何常数</td></tr>
+<tr><td>5</td><td><code>col</code></td><td>列索引（CellID 第 0–5 位）</td><td>整数</td><td><code>CaloDigit_CellID</code></td></tr>
+<tr><td>6</td><td><code>row</code></td><td>行索引（CellID 第 6–11 位）</td><td>整数</td><td><code>CaloDigit_CellID</code></td></tr>
+<tr><td>7</td><td><code>eta</code></td><td>cell 赝快度 asinh(z/ρ)</td><td>—</td><td>cell 几何</td></tr>
+<tr><td>8</td><td><code>phi</code></td><td>cell 方位角 atan2(y, x)</td><td>rad</td><td>cell 几何</td></tr>
+<tr><td>9</td><td><code>dx</code></td><td>x − 主簇 x</td><td>100 mm（(x−x<sub>main</sub>)/100）</td><td><code>EcalMatch_MainClusterX</code></td></tr>
+<tr><td>10</td><td><code>dy</code></td><td>y − 主簇 y</td><td>100 mm</td><td><code>EcalMatch_MainClusterY</code></td></tr>
+<tr><td>11</td><td><code>adc</code></td><td>digit 的 ADC 计数</td><td>10³ 计数（ADC/1000）</td><td><code>CaloDigit_ADC</code></td></tr>
+<tr><td>12</td><td><code>saturated</code></td><td>ADC ≥ 3839 标志（饱和值）</td><td>0/1</td><td><code>CaloDigit_ADC</code></td></tr>
+<tr><td>13</td><td><code>is_brem</code></td><td>digit 属于电子的非主簇（轫致辐射簇）</td><td>0/1</td><td><code>CaloCluster_DigitOffset/DigitCount</code>、<code>EcalMatch_MainClusterIndex</code></td></tr>
+<tr><td>14</td><td><code>fraction</code></td><td>digit 能量分配给该簇的份额</td><td>按原样存储</td><td><code>CaloDigit_Fraction</code></td></tr>
+<tr><td>15</td><td><code>dxe_cell</code></td><td>(x − x<sub>e</sub>) / cell 尺寸，截断到 ±10</td><td>cell 单位</td><td><code>EcalMatch_TrackX</code></td></tr>
+<tr><td>16</td><td><code>dye_cell</code></td><td>(y − y<sub>e</sub>) / cell 尺寸，截断到 ±10</td><td>cell 单位</td><td><code>EcalMatch_TrackY</code></td></tr>
+<tr><td>17</td><td><code>dxb_cell</code></td><td>(x − x<sub>b</sub>) / cell 尺寸，截断到 ±10</td><td>cell 单位</td><td>首态直线外推</td></tr>
+<tr><td>18</td><td><code>dyb_cell</code></td><td>(y − y<sub>b</sub>) / cell 尺寸，截断到 ±10</td><td>cell 单位</td><td>首态直线外推</td></tr>
+<tr><td>19</td><td><code>e_over_ptrk</code></td><td>cell 能量 / 径迹动量</td><td>—</td><td><code>Track_P</code></td></tr>
+<tr><td>20</td><td><code>et_over_pttrk</code></td><td>cell E<sub>T</sub> / 径迹 p<sub>T</sub></td><td>—</td><td><code>Track_PT</code></td></tr>
+<tr><td>21</td><td><code>cell_size</code></td><td>该 cell 所在区的 cell 尺寸</td><td>m</td><td>由 CellID 得区号</td></tr>
+<tr><td>22</td><td><code>d_road_cell</code></td><td>cell 到光子走廊线段 (x<sub>b</sub>,y<sub>b</sub>)→(x<sub>e</sub>,y<sub>e</sub>) 的距离，以 cell 尺寸为单位，截断到 [0, 10]</td><td>cell 单位</td><td>几何 + ECAL 匹配</td></tr>
+</tbody>
+</table>
+
+<p>有三个细节对可复现性至关重要。第一，若<em>没有任何</em> cell 落在电子方向 ΔR = 0.2 以内，该电子按“缺输入”处理（研究抽取代码会丢弃这类电子），而不是给一套空 token。第二，饱和标志（特征 12）是网络得知“该 cell 的记录能量只是下界”的途径——99.1 % 的测试电子至少有一个饱和 cell（<a href="#ch11" class="xref"></a>）。第三，<code>is_brem</code> 告诉网络哪些 cell 已被标准重建归入轫致辐射光子；修正的很大一部分工作正是找回这种归属漏掉的辐射能量。</p>
+
+<h2>簇特征（每 token 12 个）</h2>
+
+<p>从事件全部重建 ECAL 簇（<code>RecoEcalCluster_*</code>）中，保留距光子走廊 600 mm 以内且不属于电子自身的簇（按种子 CellID 排除），按到走廊的距离升序排列，至多 8 个。它们是默认重建没有加回电子的辐射光子候选。</p>
+
+<table class="data" id="tab-clus"><caption>12 个簇特征（<code>featurespec.CLUS_NAMES</code>，按序）。</caption>
+<thead><tr><th>#</th><th>名称</th><th>定义</th><th>单位 / 缩放</th><th>来源分支</th></tr></thead>
+<tbody>
+<tr><td>0</td><td><code>log1pE</code></td><td>簇能量的 log(1 + E[GeV])</td><td>—</td><td><code>RecoEcalCluster_E</code></td></tr>
+<tr><td>1</td><td><code>ET</code></td><td>簇横向能量</td><td>GeV</td><td><code>RecoEcalCluster_ET</code></td></tr>
+<tr><td>2</td><td><code>E_over_ptrk</code></td><td>簇 E / 径迹动量，截断于 10</td><td>—</td><td><code>RecoEcalCluster_E</code>、<code>Track_P</code></td></tr>
+<tr><td>3</td><td><code>dxB</code></td><td>(X − x<sub>b</sub>) / 100</td><td>100 mm</td><td><code>RecoEcalCluster_X</code></td></tr>
+<tr><td>4</td><td><code>dyB</code></td><td>(Y − y<sub>b</sub>) / 100</td><td>100 mm</td><td><code>RecoEcalCluster_Y</code></td></tr>
+<tr><td>5</td><td><code>dxE</code></td><td>(X − x<sub>e</sub>) / 100</td><td>100 mm</td><td><code>RecoEcalCluster_X</code></td></tr>
+<tr><td>6</td><td><code>dyE</code></td><td>(Y − y<sub>e</sub>) / 100</td><td>100 mm</td><td><code>RecoEcalCluster_Y</code></td></tr>
+<tr><td>7</td><td><code>d_road</code></td><td>到光子走廊线段的距离 / 100</td><td>100 mm</td><td>簇位置 + 走廊</td></tr>
+<tr><td>8</td><td><code>size</code></td><td>按原样存储的簇大小（cell 数）</td><td>计数</td><td><code>RecoEcalCluster_Size</code></td></tr>
+<tr><td>9</td><td><code>charged_assoc</code></td><td>关联带电粒子数</td><td>计数</td><td><code>RecoEcalCluster_ChargedAssocCount</code></td></tr>
+<tr><td>10</td><td><code>is_neutral</code></td><td>ChargedAssocCount == 0（光子候选）</td><td>0/1</td><td><code>RecoEcalCluster_ChargedAssocCount</code></td></tr>
+<tr><td>11</td><td><code>seed_cell_size</code></td><td>种子 cell 所在区的 cell 尺寸</td><td>m</td><td><code>RecoEcalCluster_Seed</code> 解码</td></tr>
+</tbody>
+</table>
+
+<h2>全局特征（80 个）</h2>
+
+<p>80 个全局量（<code>featurespec.GLOB_NAMES</code>）浓缩了既不是 cell 也不是邻近簇的一切：电子运动学、量能器概况、径迹及其拟合质量、ECAL 匹配几何、相对径迹动量的能量比，以及逐测量的径迹拟合统计。下面按逻辑分组给出；第一列编号是该量在 80 维向量中的位置。</p>
+
+<h3>运动学（8 个）</h3>
+<table class="data" id="tab-glob-a"><caption>全局特征 0–7：默认重建运动学（前缀 <code>&lt;P&gt;_</code>，如 <code>ep_</code>）。</caption>
+<thead><tr><th>#</th><th>名称</th><th>定义</th><th>单位 / 缩放</th><th>来源</th></tr></thead>
+<tbody>
+<tr><td>0–5</td><td><code>P PT PX PY PZ PE</code></td><td>默认重建的动量分量与能量</td><td>GeV（MeV/1000）</td><td><code>&lt;P&gt;_P … &lt;P&gt;_PE</code></td></tr>
+<tr><td>6–7</td><td><code>ETA PHI</code></td><td>赝快度与方位角</td><td>—、rad</td><td><code>&lt;P&gt;_ETA</code>、<code>&lt;P&gt;_PHI</code></td></tr>
+</tbody>
+</table>
+
+<h3>量能器概况（16 个）</h3>
+<table class="data" id="tab-glob-b"><caption>全局特征 8–23：量能器概况量。</caption>
+<thead><tr><th>#</th><th>名称</th><th>定义</th><th>单位 / 缩放</th><th>来源</th></tr></thead>
+<tbody>
+<tr><td>8</td><td><code>E1</code></td><td>主簇种子 cell 的能量</td><td>GeV</td><td>自身 digit + <code>CaloCluster_Seed</code></td></tr>
+<tr><td>9</td><td><code>E4</code></td><td>种子周围最佳 2×2 能量和（限同区）</td><td>GeV</td><td>自身 digit</td></tr>
+<tr><td>10</td><td><code>E9</code></td><td>种子周围 3×3 能量和（限同区）</td><td>GeV</td><td>自身 digit</td></tr>
+<tr><td>11–12</td><td><code>HypoX HypoY</code></td><td>主簇在 ECAL 上的位置</td><td>m</td><td><code>EcalMatch_MainClusterX/Y</code></td></tr>
+<tr><td>13</td><td><code>ClusterE</code></td><td>主簇能量</td><td>GeV</td><td><code>EcalMatch_MainClusterE</code></td></tr>
+<tr><td>14</td><td><code>HypoE</code></td><td>电子自身各簇能量之和</td><td>GeV</td><td><code>CaloCluster_E</code></td></tr>
+<tr><td>15</td><td><code>HypoEt</code></td><td>主簇 E<sub>T</sub></td><td>GeV</td><td><code>CaloCluster_ET</code></td></tr>
+<tr><td>16</td><td><code>CaloChargedEcal</code></td><td>带电量能器假设的 ECAL 能量，下限截 0</td><td>GeV</td><td><code>CaloEcalE</code></td></tr>
+<tr><td>17</td><td><code>CaloEoverP</code></td><td>量能器假设的 E/p</td><td>按原样存储</td><td><code>CaloEoverP</code></td></tr>
+<tr><td>18</td><td><code>PrsE</code></td><td>Preshower 能量，下限截 0</td><td>GeV</td><td><code>CaloPrsE</code></td></tr>
+<tr><td>19</td><td><code>SpdE</code></td><td>SPD 能量，下限截 0</td><td>GeV</td><td><code>CaloSpdE</code></td></tr>
+<tr><td>20</td><td><code>BremMatch</code></td><td>轫致辐射匹配能量（哨兵值 &lt; −900 → 0）</td><td>GeV</td><td><code>CaloBremMatch</code></td></tr>
+<tr><td>21</td><td><code>nCluster</code></td><td>电子自身簇的数目</td><td>计数</td><td><code>nCaloCluster</code></td></tr>
+<tr><td>22</td><td><code>nCells</code></td><td>实际使用的 cell token 数（去重后 digit 数，≤ 96）</td><td>计数</td><td>导出</td></tr>
+<tr><td>23</td><td><code>nSat</code></td><td>token 中饱和 cell 的数目</td><td>计数</td><td>导出</td></tr>
+</tbody>
+</table>
+
+<h3>径迹运动学与拟合质量（13 个）</h3>
+<table class="data" id="tab-glob-c"><caption>全局特征 24–36：径迹动量与拟合质量量。</caption>
+<thead><tr><th>#</th><th>名称</th><th>定义</th><th>单位 / 缩放</th><th>来源</th></tr></thead>
+<tbody>
+<tr><td>24</td><td><code>TrackPT</code></td><td>径迹横向动量</td><td>GeV</td><td><code>Track_PT</code></td></tr>
+<tr><td>25–28</td><td><code>TrkP TrkPX TrkPY TrkPZ</code></td><td>径迹动量分量</td><td>GeV</td><td><code>Track_P/PX/PY/PZ</code></td></tr>
+<tr><td>29</td><td><code>charge</code></td><td>电荷符号（<code>ep</code> 为 +1，<code>em</code> 为 −1）</td><td>±1</td><td>分支前缀</td></tr>
+<tr><td>30</td><td><code>TrkChi2Dof</code></td><td>径迹拟合 χ²/ndf，截断于 10</td><td>—</td><td><code>Track_Chi2PerDoF</code></td></tr>
+<tr><td>31</td><td><code>TrkNDoF</code></td><td>径迹拟合自由度数</td><td>计数</td><td><code>Track_NDoF</code></td></tr>
+<tr><td>32</td><td><code>TrkGhostProb</code></td><td>鬼径迹概率</td><td>0–1</td><td><code>Track_GhostProbability</code></td></tr>
+<tr><td>33</td><td><code>TrkVeloChi2Dof</code></td><td>VELO 段拟合 χ²/ndf，截断于 10</td><td>—</td><td><code>Track_FitVeloChi2/NDoF</code></td></tr>
+<tr><td>34</td><td><code>TrkTChi2Dof</code></td><td>T 站段拟合 χ²/ndf，截断于 10</td><td>—</td><td><code>Track_FitTChi2/NDoF</code></td></tr>
+<tr><td>35</td><td><code>TrkMatchChi2</code></td><td>log(1 + 匹配 χ²)，负值取 0</td><td>—</td><td><code>Track_FitMatchChi2</code></td></tr>
+<tr><td>36</td><td><code>TrkNLHCbID</code></td><td>径迹上的 LHCbID 击中数</td><td>计数</td><td><code>Track_nLHCbID</code></td></tr>
+</tbody>
+</table>
+
+<h3>径迹态与 ECAL 落点（8 个）</h3>
+<table class="data" id="tab-glob-d"><caption>全局特征 37–44：斜率与两个 ECAL 落点。</caption>
+<thead><tr><th>#</th><th>名称</th><th>定义</th><th>单位 / 缩放</th><th>来源</th></tr></thead>
+<tbody>
+<tr><td>37–38</td><td><code>tx0 ty0</code></td><td>径迹首态的斜率 dx/dz、dy/dz</td><td>—</td><td><code>Track_FirstState_TX/TY</code></td></tr>
+<tr><td>39–40</td><td><code>x_e y_e</code></td><td>径迹在 ECAL 的出口点（ECAL 匹配位置）</td><td>m</td><td><code>EcalMatch_TrackX/Y</code></td></tr>
+<tr><td>41–42</td><td><code>x_b y_b</code></td><td>首态到 z = 12 650 mm 的直线外推（光子走廊的入口点）</td><td>m</td><td><code>Track_FirstState_X/Y/Z/TX/TY</code></td></tr>
+<tr><td>43</td><td><code>dx_bend</code></td><td>(x<sub>e</sub> − x<sub>b</sub>) / 100——两个落点之间的磁铁偏转</td><td>100 mm</td><td>导出</td></tr>
+<tr><td>44</td><td><code>abs_dx_bend_cells</code></td><td>|x<sub>e</sub> − x<sub>b</sub>| / 种子 cell 尺寸，截断于 10</td><td>cell 单位</td><td>导出</td></tr>
+</tbody>
+</table>
+
+<h3>ECAL 与轫致辐射匹配（3 个）</h3>
+<table class="data" id="tab-glob-e"><caption>全局特征 45–47：匹配质量与轫致辐射标志。</caption>
+<thead><tr><th>#</th><th>名称</th><th>定义</th><th>单位 / 缩放</th><th>来源</th></tr></thead>
+<tbody>
+<tr><td>45</td><td><code>EcalMatchDeltaR</code></td><td>径迹–簇匹配距离，截断于 300 mm，/ 100</td><td>100 mm</td><td><code>EcalMatch_DeltaR</code></td></tr>
+<tr><td>46</td><td><code>CaloBremChi2</code></td><td>log(1 + 轫致辐射匹配 χ²)，负值取 0</td><td>—</td><td><code>CaloBremChi2</code></td></tr>
+<tr><td>47</td><td><code>InAccBrem</code></td><td>轫致辐射在接收度内标志，负值取 0</td><td>0/1</td><td><code>InAccBrem</code></td></tr>
+</tbody>
+</table>
+
+<h3>相对径迹动量的能量比（7 个）</h3>
+<table class="data" id="tab-glob-f"><caption>全局特征 48–54：量能器量与径迹动量之比，均截断到 [0, 10]。</caption>
+<thead><tr><th>#</th><th>名称</th><th>定义</th></tr></thead>
+<tbody>
+<tr><td>48</td><td><code>Preco_over_Ptrk</code></td><td>默认重建动量 / 径迹动量</td></tr>
+<tr><td>49</td><td><code>MainCluE_over_Ptrk</code></td><td>主簇能量 / 径迹动量</td></tr>
+<tr><td>50</td><td><code>SumCluE_over_Ptrk</code></td><td>电子各簇能量和 / 径迹动量</td></tr>
+<tr><td>51</td><td><code>SumCellE_over_Ptrk</code></td><td>cell token 能量和 / 径迹动量</td></tr>
+<tr><td>52</td><td><code>E1_over_Ptrk</code></td><td>种子 cell 能量 / 径迹动量</td></tr>
+<tr><td>53</td><td><code>E9_over_Ptrk</code></td><td>3×3 能量 / 径迹动量</td></tr>
+<tr><td>54</td><td><code>UnsatE_over_Ptrk</code></td><td><em>未饱和</em> cell 的能量和 / 径迹动量</td></tr>
+</tbody>
+</table>
+
+<h3>径迹测量统计（14 个）</h3>
+<table class="data" id="tab-glob-g"><caption>全局特征 56–69：逐测量拟合拉动（pull = 残差 / 残差误差）的统计，按探测器分组（VELO = 1，TT = 2，T 站 ≥ 3；T 站再按 z &lt; 8200、8200–8900、≥ 8900 mm 分三段）。所有值截断到 ±50。来源：<code>Track_Meas_Detector/Z/Residual/ResidualErr</code>。</caption>
+<thead><tr><th>#</th><th>名称</th><th>定义</th></tr></thead>
+<tbody>
+<tr><td>56–57</td><td><code>pull_mean_velo pull_rms_velo</code></td><td>VELO 拉动的均值与 RMS</td></tr>
+<tr><td>58–59</td><td><code>pull_mean_tt_q pull_rms_tt</code></td><td>TT 拉动的均值 × 电荷、及 RMS</td></tr>
+<tr><td>60–62</td><td><code>pull_mean_t1_q … t3_q</code></td><td>T 站三个 z 段拉动的均值 × 电荷</td></tr>
+<tr><td>63</td><td><code>pull_rms_t</code></td><td>T 站拉动的 RMS</td></tr>
+<tr><td>64–66</td><td><code>n_velo n_tt n_t</code></td><td>各探测器组的测量数</td></tr>
+<tr><td>67</td><td><code>pull_t3_minus_t1_q</code></td><td>（末段拉动均值 − 首段拉动均值）× 电荷</td></tr>
+<tr><td>68</td><td><code>pull_max_abs</code></td><td>整条径迹上最大的 |拉动|</td></tr>
+<tr><td>69</td><td><code>chi2_tt_over_t</code></td><td>拉动的 RMS²(TT) / RMS²(T)</td></tr>
+</tbody>
+</table>
+
+<h3>沿径迹的斜率变化（6 个）</h3>
+<table class="data" id="tab-glob-h"><caption>全局特征 70–75：存储径迹态之间的斜率差（位置码按 TupleTool 存储值：3 → 7 为 VELO 侧到 TT，5 → 8 为 T 站内/后），乘以径迹动量（GeV）——x 斜率差再乘电荷符号。来源：<code>Track_StoredState_Location/TX/TY</code>。</caption>
+<thead><tr><th>#</th><th>名称</th><th>定义</th></tr></thead>
+<tbody>
+<tr><td>70</td><td><code>dtx_velo_tt_pq</code></td><td>(t<sub>x</sub>(7) − t<sub>x</sub>(3)) × p<sub>trk</sub> × q——TT 之前的边缘场冲量</td></tr>
+<tr><td>71</td><td><code>dty_velo_tt_p</code></td><td>(t<sub>y</sub>(7) − t<sub>y</sub>(3)) × p<sub>trk</sub></td></tr>
+<tr><td>72</td><td><code>dtx_t_pq</code></td><td>(t<sub>x</sub>(8) − t<sub>x</sub>(5)) × p<sub>trk</sub> × q——跨过 T 站的冲量</td></tr>
+<tr><td>73</td><td><code>dty_t_p</code></td><td>(t<sub>y</sub>(8) − t<sub>y</sub>(5)) × p<sub>trk</sub></td></tr>
+<tr><td>74–75</td><td><code>tx_velo ty_velo</code></td><td>VELO 侧存储态（位置 3；缺省回首态）的斜率</td></tr>
+</tbody>
+</table>
+
+<h3>种子几何与邻近簇汇总（5 个）</h3>
+<table class="data" id="tab-glob-k"><caption>全局特征 55 与 76–79：种子几何与事件级邻近簇求和。</caption>
+<thead><tr><th>#</th><th>名称</th><th>定义</th><th>单位 / 缩放</th></tr></thead>
+<tbody>
+<tr><td>55</td><td><code>seed_cell_size</code></td><td>种子 cell 所在区的 cell 尺寸</td><td>m</td></tr>
+<tr><td>76</td><td><code>n_nei</code></td><td>走廊 600 mm 以内的重建簇数（不含自身）</td><td>计数</td></tr>
+<tr><td>77</td><td><code>n_nei_neutral</code></td><td>……其中中性（无带电关联）的数目</td><td>计数</td></tr>
+<tr><td>78</td><td><code>E_nei_neutral_near_B_over_ptrk</code></td><td>(x<sub>b</sub>, y<sub>b</sub>) 300 mm 以内中性邻近簇能量 / p<sub>trk</sub>，截断于 10</td><td>—</td></tr>
+<tr><td>79</td><td><code>E_nei_all_over_ptrk</code></td><td>全部邻近簇能量 / p<sub>trk</sub>，截断于 10</td><td>—</td></tr>
+</tbody>
+</table>
+
+<p>80 个全局量中有两个——<code>PrsE</code> 和 <code>SpdE</code>——来自 Preshower 和 SPD 探测器，而它们在 Run 3 中已不存在。因此 Run 3 模型需要新的特征规范（主版本 +1）并重新训练，见 <a href="#ch21" class="xref"></a> 和 <a href="#ch22" class="xref"></a>。</p>
+
+<h2>状态位</h2>
+
+<p>任何输入行都不会被丢弃；问题报告在逐电子的位字段里，按位或叠加（<a href="#tab-status" class="xref"></a>）。缺输入的电子不给出预测：Scale = 1，不确定度相关的输出为 NaN。域外电子<em>会</em>被修正，但标志提醒网络此时是在外推。截断位把 ntuple 自带的截断标志透传出来，由分析者决定对这些输入数组信任多少。</p>
+
+<table class="data" id="tab-status"><caption>状态位（<code>featurespec.STATUS_*</code>，int32，按位或）。</caption>
+<thead><tr><th>取值</th><th>名称</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td>0</td><td><code>STATUS_OK</code></td><td>正常预测。</td></tr>
+<tr><td>1</td><td><code>STATUS_MISSING_INPUT</code></td><td>无量能器关联、无主簇、主簇索引非法、无 digit，或 ΔR = 0.2 内无 cell——不预测：Scale = 1、log 尺度 = 0，Sigma/Q16/Q84/BremFrac = NaN。</td></tr>
+<tr><td>2</td><td><code>STATUS_OUT_OF_DOMAIN</code></td><td>已修正，但在训练选择 p<sub>T</sub> &gt; 20 GeV、2 &lt; η &lt; 4.5、E/p &gt; 0.1 之外（外推）。</td></tr>
+<tr><td>4</td><td><code>STATUS_TRUNCATED</code></td><td>ntuple 中 <code>CaloDigitTruncated</code>、<code>CaloClusterTruncated</code> 或 <code>Track_MeasTruncated</code> 为真。</td></tr>
+</tbody>
+</table>
+
+<h2>网络</h2>
+
+<p>网络（<code>beryl/model.py</code> 的 <code>PFMDN</code> 类）是一个小型的 pre-norm Transformer 编码器加混合密度头，每个种子 96 174 个参数。超参数为 d<sub>model</sub> = 64、4 个注意力头、3 层、FFN 宽度 64、全局嵌入宽度 32、头宽度 48、dropout 0.1、K = 4 个混合分量。</p>
+
+<h3>归一化</h3>
+
+<p>每个输入特征用<em>训练集</em>的均值 μ 和标准差 σ 标准化（存在模型包的 <code>stats.npz</code> 里，23 + 12 + 80 对），并截断到 ±8 个标准差：</p>
+
+<div class="eq" id="eq-norm" data-tex="z = \mathrm{clip}\left( \frac{x - \mu}{\sigma},\, -8,\, 8 \right)"></div>
+
+<p>截断保护网络不受病态输入影响（例如未匹配量能器量的哨兵值），而不改变任何域内数值。零填充的 token 在归一化之后再乘以其有效性掩码，因此填充严格保持为零。</p>
+
+<h3>token 嵌入</h3>
+
+<p>每种 token 有各自的输入投影到 d<sub>model</sub> = 64 的嵌入空间，再加一个可学习的类型嵌入向量 <span class="m" data-tex="e_{\mathrm{cell}}, e_{\mathrm{clus}}, e_{\mathrm{glob}} \in \mathcal{R}^{64}"></span>，使编码器能区分三种 token（模型不使用位置编码——cell 的位置本身就是特征）：</p>
+
+<div class="eq" id="eq-embed" data-tex="t^{(c)}_i = W_c\, z^{(c)}_i + b_c + e_{\mathrm{cell}}, \qquad t^{(k)}_j = W_k\, z^{(k)}_j + b_k + e_{\mathrm{clus}}"></div>
+
+<p>80 维全局向量先过一个小 MLP（Linear 80 → 32、LayerNorm、ReLU、Dropout）得到向量 g，再投影为单个全局 token：</p>
+
+<div class="eq" id="eq-glob" data-tex="g = \mathrm{Dropout}\left( \mathrm{ReLU}\left( \mathrm{LN}\left( W_g\, z^{(g)} + b_g \right) \right) \right), \qquad t^{(g)} = W_t\, g + b_t + e_{\mathrm{glob}}"></div>
+
+<p>输入序列是 [t<sup>(g)</sup>; t<sup>(c)</sup><sub>1…96</sub>; t<sup>(k)</sup><sub>1…8</sub>] 的拼接——至多 105 个 token。</p>
+
+<h3>编码器与汇聚</h3>
+
+<p>三个 pre-norm Transformer 层（norm_first：层归一化在残差分支内部，无需 warm-up 技巧即可稳定训练），4 头自注意力，GELU 前馈网络：</p>
+
+<div class="eq" id="eq-layer" data-tex="h' = h + \mathrm{MHA}\left( \mathrm{LN}(h) \right), \qquad h'' = h' + \mathrm{FFN}\left( \mathrm{LN}(h') \right)"></div>
+
+<p>填充 token 由 key padding mask 排除在注意力之外。经最后的 LayerNorm 后，token 序列通过对所有有效 token 的掩码平均汇聚（全局 token 恒有效）：</p>
+
+<div class="eq" id="eq-pool" data-tex="h_{\mathrm{pool}} = \frac{\sum_i m_i\, h_i}{\sum_i m_i}"></div>
+
+<h3>混合密度头</h3>
+
+<p>头网络消费拼接向量 [h<sub>0</sub>（编码器输出的全局 token）、h<sub>pool</sub>、g]——64 + 64 + 32 = 160 个数——经过 Linear 160 → 48、ReLU、Dropout、Linear 48 → 3K = 12，并把 12 个输出解释为 K = 4 高斯混合的参数：</p>
+
+<div class="eq" id="eq-head" data-tex="\log \pi_k = \mathrm{log\_softmax}(o_k), \qquad \mu_k = o_{K+k}, \qquad \sigma_k = \mathrm{softplus}(o_{2K+k}) + 0.004"></div>
+
+<p>+0.004 的下限使分量宽度远离零（以 log 动量比为单位，约 0.4 %）。检查点中还含一个逐 cell 头（Linear 66 → 48 → 2），它只用于训练损失——<a href="#ch09" class="xref"></a> 的逐 cell log-cosh 监督；在推理前向传播中不起任何作用。</p>
+
+<h2>混合分布读出</h2>
+
+<p>网络对一个电子的回答是密度</p>
+
+<div class="eq" id="eq-mix" data-tex="p(u) = \sum_{k=1}^{K} \pi_k\, \mathcal{N}\left( u;\, \mu_k,\, \sigma_k \right), \qquad u = \log \frac{p_{\mathrm{true}}}{p_{\mathrm{reco}}}"></div>
+
+<p>所报告的一切都是该密度的分位数。混合分布的累积分布函数（CDF）为</p>
+
+<div class="eq" id="eq-cdf" data-tex="F(u) = \sum_{k=1}^{K} \pi_k \cdot \frac{1}{2} \left( 1 + \mathrm{erf}\left( \frac{u - \mu_k}{\sigma_k \sqrt{2}} \right) \right)"></div>
+
+<p>其中误差函数由 <code>beryl/mixture.py</code> 自己实现（不依赖 scipy）：<code>erf</code> 是 <code>math.erf</code> 的分段 Chebyshev 插值，|x| ≤ 6 内每 0.5 为一段、24 次多项式，精度优于 10<sup>−14</sup>。分位数在固定网格上求：1 761 个点覆盖 u ∈ [−1.0, 3.4]（步长 0.0025）；分位数 q<sub>p</sub> 是 CDF 值夹住 p 的两个相邻网格点之间的线性插值。由于 F 单调，夹取区间用二分查找定位——每个电子 12 次 CDF 求值而不是 1 761 次，与研究实现的全网格扫描（<code>train_pf_mdn.points</code>）逐位等价，快约百倍。默认读出为每个电子每个种子算三个分位数：</p>
+
+<div class="eq" id="eq-quant" data-tex="m_s = q_{0.5}^{(s)}, \qquad w_s = \frac{1}{2} \left( q_{0.84}^{(s)} - q_{0.16}^{(s)} \right)"></div>
+
+<p>中位数 m<sub>s</sub>（log 尺度的点估计）和 16–84 % 半区间 w<sub>s</sub>（log 空间的逐电子不确定度）。网格范围 [−1.0, 3.4] 对应比例因子 0.37 到 30——远超训练数据中的任何取值，因此域内分位数绝不会被网格截断。</p>
+
+<h2>集成与校准</h2>
+
+<p>BERYL-v1.0.0 包含同一网络的三个种子（42、7、123），在同一数据上以不同随机初始化训练。集成在 log 空间进行（清单规则 <code>"mean_of_log_scale"</code>），随后校准减去一个依赖宽度的偏移（<a href="#eq-ens" class="xref"></a>、<a href="#eq-cal" class="xref"></a>）：</p>
+
+<div class="eq" id="eq-ens" data-tex="\log s_{\mathrm{raw}} = \frac{1}{3} \sum_{s=1}^{3} m_s, \qquad \mathrm{width} = \frac{1}{3} \sum_{s=1}^{3} w_s"></div>
+
+<div class="eq" id="eq-cal" data-tex="\log s = \log s_{\mathrm{raw}} - c\left[ b(\mathrm{width}) \right], \qquad b = \mathrm{digitize}\left( \mathrm{width},\, \mathrm{edges} \right)"></div>
+
+<p>校准表（<a href="#tab-calib" class="xref"></a>，即 <code>calibration.json</code> 的实际内容）在验证集上构建：43 362 个验证电子按预测宽度分成 10 个分位区间，c[b] 是各区间残差（预测 log 尺度 − 真值 log 尺度）的中位数。该校正消除训练后残存的轻微“向均值回归”偏差：约束差的电子（宽度大）被更强地拉向均值，因此原始预测在大宽度处过冲略多——表中修正值总体随宽度上升正反映了这一点。</p>
+
+<table class="data" id="tab-calib"><caption>随包发布的校准表（<code>calibration.json</code>，key = 三个种子的平均宽度，由三个种子的验证集预测导出）。log 空间的修正 c 从原始集成 log 尺度中减去；等价的乘性因子为 exp(c)。区间 b 覆盖边界 b−1 与 b 之间的宽度。</caption>
+<thead><tr><th>区间</th><th>宽度范围</th><th>修正 c（log 空间）</th><th>因子 exp(c)</th></tr></thead>
+<tbody>
+<tr><td>0</td><td>≤ 0.0208</td><td>0.00347</td><td>1.0035</td></tr>
+<tr><td>1</td><td>0.0208 – 0.0267</td><td>0.00439</td><td>1.0044</td></tr>
+<tr><td>2</td><td>0.0267 – 0.0342</td><td>0.00435</td><td>1.0044</td></tr>
+<tr><td>3</td><td>0.0342 – 0.0426</td><td>0.00523</td><td>1.0052</td></tr>
+<tr><td>4</td><td>0.0426 – 0.0506</td><td>0.00612</td><td>1.0061</td></tr>
+<tr><td>5</td><td>0.0506 – 0.0592</td><td>0.00604</td><td>1.0061</td></tr>
+<tr><td>6</td><td>0.0592 – 0.0698</td><td>0.00473</td><td>1.0047</td></tr>
+<tr><td>7</td><td>0.0698 – 0.0851</td><td>0.00392</td><td>1.0039</td></tr>
+<tr><td>8</td><td>0.0851 – 0.1166</td><td>0.00575</td><td>1.0058</td></tr>
+<tr><td>9</td><td>&gt; 0.1166</td><td>0.00888</td><td>1.0089</td></tr>
+</tbody>
+</table>
+
+<p>各阶段对测试集 σ68 的作用：单种子 P5 0.0458 → 集成 P5-E 0.0447 → 集成 + 校准 P5-EC 0.0445；修正值与真值之比的中位数为 1.0002（清单 <code>metrics_test</code>）。修正量很小——动量上不到百分之一——但几乎零成本地去掉了可测量的偏差。</p>
+
+<h2>输出定义</h2>
+
+<p>由校准后的 log 尺度导出 <a href="#tab-outputs" class="xref"></a> 的各输出量。分位数分支 Q16/Q84 是<em>比例因子</em>（而非 log 尺度）的 16 % 和 84 % 分位数，校准偏移在 log 空间施加，因此 Q16 ≤ Scale ≤ Q84 由构造保证：</p>
+
+<div class="eq" id="eq-scale" data-tex="\mathrm{Scale} = \exp\left( \log s \right), \qquad Q_{16} = \exp\left( \bar{q}_{0.16} - \Delta \right), \quad Q_{84} = \exp\left( \bar{q}_{0.84} - \Delta \right), \quad \Delta = \log s_{\mathrm{raw}} - \log s"></div>
+
+<div class="eq" id="eq-brem" data-tex="\mathrm{BremFrac} = 1 - \frac{p_{\mathrm{trk}}}{\left| \vec{p}_{\mathrm{reco}} \right| \cdot \mathrm{Scale}}"></div>
+
+<div class="eq" id="eq-pcorr" data-tex="\left( P_X, P_Y, P_Z, P_E \right)_{\mathrm{BERYL}} = \mathrm{Scale} \times \left( P_X, P_Y, P_Z, P_E \right)_{\mathrm{reco}}"></div>
+
+<table class="data" id="tab-outputs"><caption><code>Corrector.predict()</code> / <code>correct()</code> 的输出量及对应分支（按粒子前缀 <code>&lt;P&gt;</code>）。</caption>
+<thead><tr><th>输出量</th><th>字典键 / 分支后缀</th><th>定义</th></tr></thead>
+<tbody>
+<tr><td>比例因子</td><td><code>scale</code> / <code>_BERYL_Scale</code></td><td>exp（log(p<sub>true</sub>/p<sub>reco</sub>) 的校准后集成中位数）</td></tr>
+<tr><td>log 尺度</td><td><code>log_scale</code> / —</td><td>校准后的 log 尺度本身（仅 API）</td></tr>
+<tr><td>不确定度</td><td><code>sigma</code> / <code>_BERYL_Sigma</code></td><td>预测混合分布在 log 空间的 16–84 % 半宽，各种子取平均</td></tr>
+<tr><td>非对称分位数</td><td><code>q16</code>、<code>q84</code> / <code>_BERYL_Q16/Q84</code></td><td>16 % 与 84 % 分位处的比例因子，含校准偏移</td></tr>
+<tr><td>估计辐射比例</td><td><code>brem_frac</code> / <code>_BERYL_BremFrac</code></td><td>1 − p<sub>trk</sub> / (|p<sub>reco</sub>|·Scale)：由修正本身估计的、磁铁前辐射掉的动量份额</td></tr>
+<tr><td>修正后四动量</td><td><code>PX PY PZ PE</code> / <code>_BERYL_PX…</code></td><td>默认四动量 × Scale [MeV]；方向不变</td></tr>
+<tr><td>便利量</td><td><code>PT P</code> / <code>_BERYL_PT/P</code></td><td>修正后横向动量与总动量 [MeV]</td></tr>
+<tr><td>状态</td><td><code>status</code> / <code>_BERYL_Status</code></td><td><a href="#tab-status" class="xref"></a> 的状态位</td></tr>
+</tbody>
+</table>
+
+<p>BremFrac 值得单独说明：它完全可由重建量算出（不用真值），而且由于径迹动量是在磁铁之后测量的，1 − p<sub>trk</sub>/p̂ 正是电子在磁铁<em>之前</em>辐射掉、又被修正放回去的动量份额。它与真实辐射比例的相关系数为 0.91（<a href="#ch12" class="xref"></a>），因此可用作分析侧的筛选变量（<a href="#ch17" class="xref"></a>）。</p>
+
+<h2>数值细节与性能</h2>
+
+<p>整条链的工程原则是数值上“无聊”——能固定的一律固定：</p>
+
+<ul>
+<li>特征值由 ntuple 数组以 float64 算出，存为 <strong>float32</strong>（网络输入类型）；参考运动学（<code>p_reco</code>、<code>p_trk</code>）全程保持 <strong>float64</strong>，因此修正后四动量不因舍入损失精度。</li>
+<li>网络前向传播用 float32；读出（混合 CDF、二分、分位插值、集成平均、校准）全部用 <strong>float64</strong> numpy。</li>
+<li>二分查找每个分位数迭代 <code>ceil(log2(1762)) + 1 = 12</code> 次；插值时 CDF 差值下限取 10<sup>−12</sup>。</li>
+<li>推理分批：<code>Corrector</code> 每次网络调用至多评估 <strong>4 096</strong> 个电子；文件 I/O 每块处理 <strong>5 000</strong> 个条目（均可配置）。</li>
+<li>随包的 ONNX 图批次轴动态，在 CPU 执行提供器上运行。</li>
+</ul>
+
+<p>在笔记本电脑 CPU 上用 ONNX 后端，一个 1 400 条目的 Z → ee 文件（每条目两个电子候选）端到端约需 3 秒——特征抽取占大头，3 × 9.6 万参数的网络本身可忽略。完整的端到端验证在 22 个测试集文件上运行了 <code>beryl-correct</code>：29 171 个条目、58 342 个电子候选，状态计数为正常 48 679 / 缺输入 6 887 / 域外 2 776 / 截断 0；与研究方案的一致性达到 |Δ log 尺度| ≤ 2.66×10<sup>−7</sup>（中位 1.9×10<sup>−8</sup>）、|Δ 宽度| ≤ 1.4×10<sup>−7</sup>——远低于特征本身的 float32 精度。最终测试集指标为 σ68 = 0.0445，比值中位数 1.0002（<a href="#ch20" class="xref"></a>）。</p>
+
+</section>

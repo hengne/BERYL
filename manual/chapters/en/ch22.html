@@ -1,0 +1,98 @@
+<section class="chapter" id="ch22" data-title="Limitations, systematics, FAQ">
+<h1>Limitations, systematic uncertainties and FAQ</h1>
+
+<p>This chapter collects the boundaries of applicability of BERYL v1.0.0, the known biases, the recommended treatment of systematic uncertainties in analyses, troubleshooting of common errors, and a list of frequently asked questions. Read <a href="#ch15" class="xref"></a> (algorithm and output definitions) first if you have not.</p>
+
+<table class="data" id="tab-ch22-defs"><caption>Codes and terms used in this chapter</caption>
+<thead><tr><th>Code</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>RECO</td><td>Default reconstruction (LHCb standard electron: track + BremAdder recovery)</td></tr>
+<tr><td>P5</td><td>Particle-flow mixture-density algorithm, single seed 42, σ68 = 0.0458</td></tr>
+<tr><td>P5-EC</td><td>P5 three-seed ensemble + post-calibration = BERYL v1.0.0, σ68 = 0.0445</td></tr>
+<tr><td>P4</td><td>Same network as P5 but anchored on the track momentum (component 0 pinned to "no radiation"), σ68 = 0.0467</td></tr>
+<tr><td>P1c</td><td>Control run: saturated cells replaced by MC-truth energies (<strong>not a usable algorithm</strong>), σ68 = 0.0261; measures the cost of saturation</td></tr>
+<tr><td>MU</td><td>Z→μμ muon reference, σ68 = 0.0144</td></tr>
+<tr><td>σ68</td><td>Half of the 16–84 % inter-quantile range; "within ±2 %" is the fraction of electrons with |R − 1| &lt; 0.02</td></tr>
+<tr><td>no-brem electrons</td><td>Electrons whose track momentum is within ±3 % of the truth (31.3 % of the sample)</td></tr>
+</tbody></table>
+
+<h2>Domain</h2>
+
+<p>BERYL is trained on Z→ee simulation with the training selection p<sub>T</sub> &gt; 20 GeV, 2 &lt; η &lt; 4.5, E/p &gt; 0.1, plus hasCalo, a valid main ECAL cluster and non-empty digits. At inference these conditions are <strong>flags, not cuts</strong>: electrons outside the domain are still corrected but carry status bit 2 (extrapolation), and the reliability of their correction is not backed by training data — analyses should decide themselves whether to use them. Electrons with missing inputs (no calo, no main cluster, invalid cluster index, no digits) are not corrected: Scale = 1, Sigma/Q16/Q84/BremFrac = NaN, status bit 1. In the end-to-end validation the counts are ok 48,679, missing input 6,887, out-of-domain 2,776 (of 58,342 candidates); the missing-input rows, about 12 %, are the candidates without calo information, without a main cluster, with an invalid cluster index or without digits.</p>
+
+<h2>MC-only training</h2>
+
+<p>The correction is learned on simulation. <strong>Before any use on data, the corrected m<sub>ee</sub> peak position and width must be checked on Z→ee data</strong>; if the calorimeter response differs between data and MC, an additional data/MC scale-and-smear step may be needed. This step is deliberately outside the scope of the package — it is an analysis-level calibration. The package provides the interfaces that support it: the per-electron uncertainty <code>Sigma</code> and the asymmetric quantiles <code>Q16/Q84</code> can be used to build systematic uncertainties (see below), and <code>Scale</code> and <code>BremFrac</code> allow splitting the data into subsamples comparable with MC. Until such a data validation exists, BERYL output used in a physics result should be regarded as uncalibrated.</p>
+
+<h2>The saturation ceiling</h2>
+
+<p>The 12-bit ECAL ADC saturates at 3839 (about 10 GeV transverse energy), and this is the origin of most of the resolution loss: 99.1 % of the electrons have at least one saturated cell (1.27 on average), the leading cell is saturated for 98.4 %; the saturated cells hide a median 46.3 % (mean 44.9 %) of the electron's true energy and about 73 % of the upstream photon energy. The direct consequence is a resolution ceiling shared by every algorithm:</p>
+
+<ul>
+<li>On electrons with a true radiated fraction above 40 %, <strong>every</strong> algorithm of the research study has σ68 between 0.10 and 0.115 (BERYL/P5-EC: 0.097, default reconstruction: 0.141);</li>
+<li>The control run P1c (saturated cells replaced by truth energies) improves σ68 from 0.057 to 0.026, showing that the bottleneck is the information lost to saturation, not the network capacity;</li>
+<li>The research desaturation attempts (neighbourhood-digit tokens P7a, classical shower-profile P7b) came out worse (see <a href="#ch11" class="xref"></a>); the classical profile method estimates the true energy of a single cell with about 50 % error.</li>
+</ul>
+
+<p>On this sample, therefore, the 0.0445 of BERYL is close to the practical limit of the available information; a further large improvement needs new information sources (per-cell preshower read-out, time samples), not a bigger network.</p>
+
+<h2>Known biases</h2>
+
+<table class="data" id="tab-ch22-bias"><caption>Known biases (test set, binned by true radiated fraction)</caption>
+<thead><tr><th>Effect</th><th>Number</th><th>Remark</th></tr></thead>
+<tbody>
+<tr><td>No-brem electrons biased high</td><td>P5 median 1.0135 (+1.4 %); P5-EC after calibration 1.0097</td><td>The wide mixture pulls the median up; the post-calibration absorbs part of it. The no-brem subset has σ68 = 0.022 (P5-EC)</td></tr>
+<tr><td>Residual underestimate in the high-brem bin</td><td>P5-EC median 0.971 in the &gt; 40 % bin</td><td>For comparison, the default reconstruction falls to 0.595 in the same bin; the 20–40 % bin is at 0.981 after calibration</td></tr>
+<tr><td>Track-anchor underestimate (avoided by BERYL)</td><td>P4 (track anchor) median 0.940 in the &gt; 40 % bin</td><td>Anchoring on the track momentum underestimates systematically at large radiation; BERYL uses the reco anchor (P5) precisely to avoid this</td></tr>
+<tr><td>No direction correction</td><td>The track direction error maps to 10–20 MeV on p<sub>x</sub>/p<sub>y</sub></td><td>About 1/200 of the momentum error; scale-only correction is safe</td></tr>
+</tbody></table>
+
+<h2>Recommended treatment of systematic uncertainties</h2>
+
+<p>The BERYL outputs are designed so that most systematic studies can be done on the analysis side, without re-running the software:</p>
+
+<ul>
+<li><strong>Per-electron uncertainty.</strong> Use <code>Sigma</code> (half-width in log space) as the 1σ uncertainty of that electron's momentum; its reliability is supported by the PIT/coverage check — the 68 % interval covers about 70 % in reality. When binning or weighting by <code>Sigma</code>, keep in mind that it is strongly correlated with the amount of radiation.</li>
+<li><strong>Asymmetric errors.</strong> Where asymmetric error bars are needed, use <code>Q16</code>/<code>Q84</code> (the scale factors at the 16 %/84 % quantiles of the mixture) rather than a symmetric ±Sigma approximation.</li>
+<li><strong>Error on the headline number.</strong> σ68 = 0.0445 itself carries a statistical error of about 0.0003 (paired bootstrap, n = 400); the seed spread is 0.0008 (σ68 of seeds 42/7/123: 0.04576/0.04679/0.04734). Differences smaller than these scales are not conclusive when comparing algorithms or quoting resolutions.</li>
+<li><strong>Residual biases.</strong> For bias-sensitive measurements (e.g. mass fits), propagate the per-bin medians of the table above as a systematic variation (e.g. recalibrate per BremFrac bin), or cross-check on a no-brem-enriched subsample.</li>
+<li><strong>Out-of-domain electrons.</strong> Electrons with status bit 2 are extrapolations; they are best removed or treated separately (about 5 % of the candidates).</li>
+</ul>
+
+<h2>Troubleshooting</h2>
+
+<table class="data" id="tab-ch22-trouble"><caption>Common problems and their remedies</caption>
+<thead><tr><th>Symptom</th><th>Cause</th><th>Remedy</th></tr></thead>
+<tbody>
+<tr><td><code>beryl-correct</code> reports a missing branch (<code>ep_…</code>)</td><td>The input ntuple does not contain a required branch (digit-level information is a hard requirement)</td><td>Check the ntuple against <code>beryl.features.REQUIRED_PARTICLE_BRANCHES</code> / <code>REQUIRED_EVENT_BRANCHES</code>; missing branches must be persisted again by the TupleTool</td></tr>
+<tr><td>Tree not found / no entries read</td><td>The tree path is not the default <code>zee/DecayTree</code></td><td>Pass the actual path (directory/tree) with <code>--tree</code></td></tr>
+<tr><td><code>--mode merge</code> fails on <code>import ROOT</code></td><td>Merge mode needs PyROOT (ROOT ≥ 6.26); friend mode does not</td><td>Set up a ROOT environment, or use the default friend mode</td></tr>
+<tr><td>Loading a bundle fails with a spec-hash mismatch</td><td>The bundle's feature specification does not match the installed <code>featurespec</code> (e.g. v2 code loading a v1 model)</td><td>Use the software of the same major version as the bundle, or repackage following <a href="#ch19" class="xref"></a>; <strong>do not</strong> bypass this check</td></tr>
+<tr><td>High memory usage / process killed</td><td>Chunk too large (each chunk reads all branches for 5,000 entries)</td><td>Reduce <code>--chunk</code> (e.g. to 1,000)</td></tr>
+<tr><td>Many status-1 (missing input) rows</td><td>Many candidates have no calo match or digits (common on µDST / Turbo)</td><td>Expected behaviour: these rows get Scale = 1; if the fraction is abnormally high, check that the input really has digit branches</td></tr>
+<tr><td>Very large output files</td><td>Merge mode rewrites all branches</td><td>Friend mode writes only 12 new branches per particle and is orders of magnitude smaller</td></tr>
+</tbody></table>
+
+<h2>Frequently asked questions</h2>
+
+<p><strong>Does the correction change the electron direction?</strong> No. BERYL only multiplies by a scale factor: corrected four-momentum = default four-momentum × Scale; the direction stays that of the default reconstruction (the track direction). The track direction error maps to only 10–20 MeV on p<sub>x</sub>/p<sub>y</sub>, about 1/200 of the momentum error; and decoupling the direction from the track would fail when brem recovery fails, hence scale-only.</p>
+
+<p><strong>What happens when a cell is saturated?</strong> Saturation is itself an input feature (the ADC ≥ 3839 flag, energy-over-track-momentum ratios, etc.), and the network has learned the typical deposits of saturated cells from training; but the energy clipped away in a saturated cell cannot be recovered, and this is exactly the source of the resolution limit (see "The saturation ceiling").</p>
+
+<p><strong>Can I use it on muons?</strong> No. The model is electron-specific (its inputs are ECAL cells and electron track features). Muons need no correction — the Z→μμ σ68 = 0.0144 is itself the resolution reference, better than any electron algorithm.</p>
+
+<p><strong>Can I use it on data?</strong> It runs (the input branches are the same), but the correction is trained on MC only; before using it in a physics result, validate the m<sub>ee</sub> peak position and width on Z→ee data (see "MC-only training").</p>
+
+<p><strong>Can I use it on Run 3?</strong> Not v1.0.0: two of the 80 global quantities are Prs/Spd energies, and those detectors do not exist in Run 3. A new feature spec (without the two entries) plus a retraining on Run 3 MC is needed (major version +1, see <a href="#ch19" class="xref"></a> and <a href="#ch21" class="xref"></a>).</p>
+
+<p><strong>Can I use it on electrons of other channels (J/ψ, B → Xeν, …)?</strong> It runs, but electrons with p<sub>T</sub> ≤ 20 GeV are outside the training domain and carry status bit 2 (extrapolation) with no reliability guarantee; an official release for low-p<sub>T</sub> electrons needs a corresponding training sample and retraining.</p>
+
+<p><strong>How large is the model? How fast is it?</strong> 96,174 parameters per seed (≈ 396 KB); the three seeds plus the ONNX graph total about 2 MB. On a laptop CPU the throughput is about 1 ms per electron candidate (a 1,400-entry ntuple takes about 3 s).</p>
+
+<p><strong>Friend or merge?</strong> Friend by default: the new file contains only the new branches, the original file is untouched, uproot suffices, and the analysis attaches it with <code>TTree::AddFriend</code>. Merge produces a single file but rewrites all branches (very slow for large files, and needs PyROOT). The branch content of the two modes is identical (see <a href="#ch17" class="xref"></a>).</p>
+
+<p><strong>Can Sigma be used directly as an error bar?</strong> Yes, and it is better than a fixed resolution: it is a per-electron uncertainty correlated with the amount of radiation; the 68 % interval covers about 70 % in reality. For asymmetric errors use Q16/Q84.</p>
+
+<p><strong>Why is there no direction correction and no charge-dependent correction?</strong> For the direction, see the first answer; the charge is already an input feature (charge, charge-signed slope changes, charge-split residual statistics) and the network uses it on its own, so no separate per-charge correction is needed.</p>
+
+</section>

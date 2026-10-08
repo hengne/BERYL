@@ -1,0 +1,192 @@
+<section class="chapter" id="ch05" data-title="只用量能器的 Cell Transformer">
+<h1>复现幻灯片：只用量能器的 Cell Transformer</h1>
+
+<p>本章讲述整个研究的第一步：以无泄漏的方式，忠实复现幻灯片
+《Enhancing Electron Energy Resolution at LHCb with Cell Transformer Regression》
+中的 Cell Transformer（CT）基线。复现有两重意义。第一，它用一个外部参考结果验证
+了整条数据管线——cell 解码、几何、真值匹配、训练与评估。第二，它定下"只用量能器"
+的性能水平，<a href="#ch06" class="xref"></a> 到 <a href="#ch08" class="xref"></a>
+中的每一个后续算法都必须超过它。数据样本、按文件划分和真值匹配见
+<a href="#ch03" class="xref"></a>；各项指标（响应 R、σ68、DSCB 拟合）的定义见
+<a href="#ch04" class="xref"></a>。</p>
+
+<table class="data" id="tab-ch05-defs"><caption>本章用到的算法代号。</caption>
+<thead><tr><th>代号</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td>RECO</td><td>默认重建（LHCb 标准电子）：径迹动量加 BremAdder 轫致辐射光子恢复，不用机器学习</td></tr>
+<tr><td>CT-S</td><td>只用量能器的 Cell Transformer，小网络（29,889 个参数），即幻灯片复现</td></tr>
+<tr><td>CT</td><td>只用量能器的 Cell Transformer，大网络（80,833 个参数）</td></tr>
+<tr><td>MU</td><td>Z→μμ 缪子的默认重建，只作分辨率参考，不是电子结果</td></tr>
+</tbody></table>
+
+<h2>动机</h2>
+
+<p>默认重建（RECO）用偶极磁铁中径迹（track）的偏转测电子动量，再把 BremAdder 在
+光子落点附近找到的轫致辐射（bremsstrahlung）光子加回去。在本样本上它以两种典型
+方式失效（<a href="#ch02" class="xref"></a>）：93.9% 的电子一个光子也没加回，重建
+动量就等于辐射之后的径迹动量；而量能器（calorimeter）的 cell 在
+E<sub>T</sub> ≈ 10 GeV 处饱和（saturation），即使记录到的能量也被截断。RECO 的响应
+中位数为 0.925、σ68 为 0.1375，重建的 Z→ee 质量峰只有 84.0 GeV（DSCB 拟合），远
+低于 Z 质量。</p>
+
+<p>幻灯片的思路是把电子簇（cluster）里的每个 ECAL cell 当作一个小 Transformer 的
+token，直接回归修正量。这个思路的吸引力在于：cell 的能量分布图案——多少能量落在
+饱和 cell 与未饱和 cell 里、它们围绕电子和光子落点如何分布——恰好包含默认重建忽略
+的信息。用我们自己的数据处理复现这一结果，还暴露出此前一次尝试的三处硬伤，只有
+修正之后所有数字才可信：测试集泄漏（训练按电子随机切分，约 80% 的"测试电子"其实
+参与了训练）、ECAL 几何解码错误（内区外区认反、cell 尺寸用错）以及 cell 重复计数
+（电子簇与轫致辐射光子簇共享的 digit 出现两次）。<a href="#ch03" class="xref"></a>
+的管线把三处全部修正：按 ntuple 文件切分（训练/验证/测试 165/20/22 个文件）、按
+CaloCellID 真实位结构解码、按 cell 标识去重。</p>
+
+<h2>方法</h2>
+
+<h3>输入：cell token 与全局特征</h3>
+
+<p>电子方向 ΔR &lt; 0.2 内的每个 ECAL cell 成为一个 token：去重后按能量降序，最多
+保留 64 个（测试样本平均每电子 41 个 cell，很少触顶）。每个 cell 带 15 个特征：
+幻灯片的 11 个——能量 e、横能量 e<sub>T</sub>、cell 中心 (x, y, z)、列号行号、
+η、φ，以及相对主簇簇心的偏移 dx、dy——再加上本工作添加的 4 个：ADC 计数、饱和
+标记（ADC = 3839）、是否属于 BremAdder 找到的光子簇而非主簇、共享 cell 分给本簇的
+能量份额。饱和标记让网络能把被截断的 cell 与真正的小沉积区分开；光子簇标记告诉它
+哪些 cell 已经被默认重建归给了轫致辐射。</p>
+
+<p>cell token 之外，25 个全局特征概括这个电子和所在事件：默认重建的动量矢量
+（P、p<sub>T</sub>、p<sub>x</sub>、p<sub>y</sub>、p<sub>z</sub>、E）、η 和 φ、
+种子 cell 周围的能量和 E1、E4、E9、簇的位置与能量（HypoX、HypoY、ClusterE、
+HypoE、HypoEt）、量能器粒子鉴别量（CaloChargedEcal、CaloEoverP），以及另外 7 个：
+预簇射与 SPD 能量、BremMatch 匹配量、簇数、输入 cell 数、饱和 cell 数和作为特征的
+径迹 p<sub>T</sub>（注意：径迹动量矢量本身<em>没有</em>使用——那是
+<a href="#ch06" class="xref"></a> 的一步）。所有输入按训练集的均值和标准差做
+z 分数归一化，并裁到 ±8。</p>
+
+<h3>网络：小模型与大模型</h3>
+
+<p>结构沿用幻灯片。每个 cell 向量先线性嵌入到 d<sub>model</sub> 维空间，进入
+pre-norm 的 Transformer 编码器（GELU 激活，dropout 0.1），padding 位置的 token 用
+掩码屏蔽；cell 输出做掩码平均汇聚（masked mean pooling）。全局特征过一个小 MLP
+（LayerNorm + ReLU），与汇聚后的 cell 向量拼接，由回归头输出一个数 ŷ。训练了两个
+尺寸：</p>
+
+<ul>
+<li><strong>CT-S</strong>（幻灯片配置）：d<sub>model</sub> = 48、3 个注意力头、
+2 层编码器、FFN 宽 32——29,889 个参数；</li>
+<li><strong>CT</strong>：d<sub>model</sub> = 64、4 头、3 层、FFN 宽 64——
+80,833 个参数。</li>
+</ul>
+
+<p>以今天的标准看两者都很小（大模型 float32 约 0.3 MB）。训练两种尺寸是为了把
+<em>输入信息量</em>的收益与<em>容量</em>的收益分开：如果缺的是有物理意义的输入，
+把网络做大也补不回来——后面几章正好展示了这个规律。</p>
+
+<h3>目标、损失与修正</h3>
+
+<p>回归目标是真值与重建横动量之比的对数：</p>
+<div class="eq" id="eq-ch05-target" data-tex="y = \log \frac{p_{T,\mathrm{true}}}{p_{T,\mathrm{reco}}}, \qquad p_{T,\mathrm{corr}} = p_{T,\mathrm{reco}} \cdot \exp(\hat{y})"></div>
+<p>损失取残差的 log-cosh：</p>
+<div class="eq" id="eq-ch05-loss" data-tex="\mathcal{L} = \log \cosh \left( y - \hat{y} \right)"></div>
+<p>它对小残差像平方误差、对大残差像绝对误差。这个选择是有考虑的：残差分布有长
+尾巴（磁铁前辐射掉 40% 以上动量的电子），纯平方误差会让这些少数事件主导训练，
+损害主体的精度。在对数空间工作使修正是乘性的，网络只会学到正的尺度因子；方向则
+原样取径迹方向，因为径迹方向误差折算到 p<sub>x</sub>、p<sub>y</sub> 只有
+10–20 MeV，约为动量误差的 1/200（<a href="#ch04" class="xref"></a>）。</p>
+
+<p>训练用 AdamW，学习率 3×10<sup>−4</sup>，3% 预热后余弦退火，batch 1024，最多
+50 个 epoch 并按验证损失早停，训练集 355,587 个电子。在 Apple M3 Max 上 CT-S 训练
+一次约 13 分钟，大模型约 40 分钟。</p>
+
+<h2>结果</h2>
+
+<p>在 46,901 个电子（18,600 对 Z 候选）的保留测试集上，Cell Transformer 彻底改变了
+结果，见 <a href="#tab-ch05-results" class="xref"></a>。单电子响应中位数从 0.925
+（RECO）回到 1.014（CT-S）和 1.001（CT），σ68 从 0.1375 收窄到 0.0689 和 0.0633，
+改善了整整一倍。Z→ee 质量峰从 84.0 GeV 移到 CT-S 的 90.61 GeV，与真值电子运动学
+允许的位置只差 0.6 GeV；峰芯 DSCB 宽度从 5.45 GeV 收窄到 5.02 GeV（CT-S）和
+4.75 GeV（CT）。</p>
+
+<table class="data" id="tab-ch05-results"><caption>只用量能器的 Cell Transformer 的测试集结果。响应 R = p<sub>T,修正</sub>/p<sub>T,真</sub>；m<sub>ee</sub> 峰位与宽度来自 DSCB 拟合（<a href="#ch04" class="xref"></a>）。</caption>
+<thead><tr><th>代号</th><th>参数</th><th>R 中位数</th><th>R σ68</th><th>±2% 内</th><th>m<sub>ee</sub> DSCB μ [GeV]</th><th>m<sub>ee</sub> DSCB σ [GeV]</th></tr></thead>
+<tbody>
+<tr><td>RECO</td><td>—</td><td>0.925</td><td>0.1375</td><td>25.2%</td><td>83.96</td><td>5.45</td></tr>
+<tr><td>CT-S</td><td>29,889</td><td>1.014</td><td>0.0689</td><td>24.7%</td><td>90.61</td><td>5.02</td></tr>
+<tr><td>CT</td><td>80,833</td><td>1.001</td><td>0.0633</td><td>29.0%</td><td>89.47</td><td>4.75</td></tr>
+<tr><td>MU（参考）</td><td>—</td><td>1.000</td><td>0.0144</td><td>76.8%</td><td>90.76</td><td>2.37</td></tr>
+</tbody></table>
+
+<p>表中有三点值得强调。第一，大网络在分辨率（0.0633 对 0.0689）和无偏性（中位数
+1.001 对 1.014）上都更好，说明容量有帮助——但幅度有限，且两者都仍是缪子参考值
+0.0144 的 4.4–4.8 倍。第二，CT-S 落在真值 ±2% 内的比例几乎没有超过 RECO：网络把
+<em>平均</em>电子修得很好，但逐事件的宽度受限于某种量能器单独提供不了的东西。
+第三，CT 的质量峰（89.47 GeV）比 CT-S（90.61 GeV）更低，尽管 CT 是更好的模型——
+这个表面矛盾在下文解开：峰位不是分辨率指标。</p>
+
+<p>复现报告里的消融实验量化了性能的来源。严格只用幻灯片的 11 个 cell 特征和 18 个
+全局量时 σ68 退化到 0.074；把 Transformer 换成对逐 cell 汇总统计量的 MLP 得 0.079；
+完全不用 cell、只用 25 个全局量得 0.089。因此，对单个能量沉积的 cell 级注意力是
+核心成分，而新增特征（饱和标记、ADC、簇归属）也有可测量的贡献。小模型的三个训练
+种子给出 m<sub>ee</sub> 峰位 90.61、89.89、89.92 GeV（均值 90.14 ± 0.41 GeV），
+说明峰位的种子间涨落是单种子拟合误差的好几倍——这提醒我们绝不能只按峰位来调
+算法。</p>
+
+<figure id="fig-train_curves_CT"><img src="figures/zh/train_curves_CT.png" alt="CT 的训练与验证损失随 epoch 的变化"><figcaption>CT（运行 cellT_big_seed42）的训练过程：共训练 47 个 epoch，最优为第 37 个（竖虚线），该处验证损失 0.0067；最后一个 epoch 的训练/验证损失为 0.0060/0.0068。模型 80,833 个参数，训练 0.7 小时。验证损失在最低点后走平，没有过拟合发散——所以 <a href="#ch06" class="xref"></a>–<a href="#ch08" class="xref"></a> 中更大的训练都直接跑满 50 个 epoch，再按验证集选最优 epoch。</figcaption></figure>
+
+<h2>为什么修正后的峰不在 Z 质量上</h2>
+
+<p>回归的目标是每个电子各自的真值动量，而不是 Z 质量，所以完美的逐电子修正并不
+自动把 m<sub>ee</sub> 峰放到 91.2 GeV。复现报告把剩余的峰位缺口拆成三部分。
+（1）真值目标是不含末态辐射光子的"裸"电子，可及峰位上限约为 91.07 GeV——只贡献
+0.1 GeV。（2）真值质量分布有低质量尾，与有限的逐电子分辨率卷积后，众数被拖低
+0.4–0.8 GeV（对应此处 5–7% 的分辨率）。（3）逐电子残差与事件运动学相关（向均值
+回归：损失大的电子修不足、损失小的修过头），又贡献约 0.8 GeV。三者都不是训练失败，
+而是有限分辨率下逐电子中位数回归的固有性质。由此得到全手册沿用的实用结论：算法
+一律按 σ68 和分档响应中位数排名，绝不按 m<sub>ee</sub> 峰离 91.2 GeV 多近排名。</p>
+
+<h2>标准对比图</h2>
+
+<p><a href="#fig-cmp_repro_pT" class="xref"></a> 到
+<a href="#fig-cmp_repro_mee" class="xref"></a> 是本算法家族的标准七变量对比图
+（读法见 <a href="#ch04" class="xref"></a>）：p<sub>T</sub>、p<sub>x</sub>、
+p<sub>y</sub>、p<sub>z</sub>、p、E、m<sub>ee</sub> 每个变量左图是与 MC 真值
+（灰色填充）的分布叠加，右图是与真值之差及其中位数和 σ68。虚线缪子曲线是 Z→μμ
+默认重建，按电子条目数归一，只作分辨率参考。</p>
+
+<p>七个变量上的图样完全一致。RECO 既偏（p<sub>T</sub> 中位数 −3.10 GeV、
+p<sub>z</sub> 中位数 −28.4 GeV）又宽；CT-S 只部分消除偏差（p<sub>T</sub> 中位数
++0.56 GeV），CT 则几乎无偏（+0.03 GeV）且显著更窄（p<sub>T</sub> 的 σ68 2.69 对
+5.92 GeV，m<sub>ee</sub> 4.74 对 10.10 GeV）。但电子曲线离缪子参考
+（p<sub>T</sub> 0.62 GeV、m<sub>μμ</sub> 1.10 GeV）仍然很远：只用量能器的网络
+已经榨干了 cell 图案所提供的信息，余下的部分——如 <a href="#ch06" class="xref"></a>
+所示——必须来自径迹。</p>
+
+<figure id="fig-cmp_repro_pT"><img src="figures/zh/cmp_repro_pT.png" alt="标准对比图 repro 的 pT"><figcaption>标准对比图"repro"，变量 p<sub>T</sub>：RECO 与只用量能器的 Cell Transformer（CT-S 小网络、CT 大网络）。左：与 MC 真值（灰）的分布叠加；右：与真值之差，各曲线 σ68 [GeV]：RECO 5.92、CT-S 2.88、CT 2.69、缪子 0.62。缪子曲线为 Z→μμ 默认重建，按电子条目数归一，只作参考。</figcaption></figure>
+
+<figure id="fig-cmp_repro_px"><img src="figures/zh/cmp_repro_px.png" alt="标准对比图 repro 的 px"><figcaption>"repro"组，变量 p<sub>x</sub>。残差 σ68 [GeV]：RECO 3.88、CT-S 1.89、CT 1.71、缪子 0.36。三种重建在 p<sub>x</sub> 上都几乎无偏（中位数 ≈ 0），收益全在宽度上，因为方向取径迹、只修正尺度。</figcaption></figure>
+
+<figure id="fig-cmp_repro_py"><img src="figures/zh/cmp_repro_py.png" alt="标准对比图 repro 的 py"><figcaption>"repro"组，变量 p<sub>y</sub>。残差 σ68 [GeV]：RECO 3.61、CT-S 1.64、CT 1.48、缪子 0.35。图样与 p<sub>x</sub> 相同。</figcaption></figure>
+
+<figure id="fig-cmp_repro_pz"><img src="figures/zh/cmp_repro_pz.png" alt="标准对比图 repro 的 pz"><figcaption>"repro"组，变量 p<sub>z</sub>。残差 σ68 [GeV]：RECO 63.13、CT-S 29.31、CT 27.52、缪子 8.22。占主导的动量分量同样改善一倍；RECO 中位数 −28.4 GeV 正是轫致辐射损失的积分效果。</figcaption></figure>
+
+<figure id="fig-cmp_repro_p"><img src="figures/zh/cmp_repro_p.png" alt="标准对比图 repro 的 p"><figcaption>"repro"组，变量 p。残差 σ68 [GeV]：RECO 63.45、CT-S 29.53、CT 27.76、缪子 8.24。</figcaption></figure>
+
+<figure id="fig-cmp_repro_E"><img src="figures/zh/cmp_repro_E.png" alt="标准对比图 repro 的 E"><figcaption>"repro"组，变量 E。此能区电子质量可忽略，能量残差与 p 的残差数值相同（σ68 [GeV]：RECO 63.45、CT-S 29.53、CT 27.76、缪子 8.24）。</figcaption></figure>
+
+<figure id="fig-cmp_repro_mee"><img src="figures/zh/cmp_repro_mee.png" alt="标准对比图 repro 的 mee"><figcaption>"repro"组，变量 m<sub>ee</sub>，由同一事件的两个电子合成。残差 σ68 [GeV]：RECO 10.10、CT-S 5.08、CT 4.74、缪子（m<sub>μμ</sub> − m<sub>μμ,真</sub>）1.10。RECO 中位数 −11.0 GeV 就是未修正 Z 峰只有 84 GeV 的原因。</figcaption></figure>
+
+<h2>解读</h2>
+
+<p>这次复现用独立的、无泄漏的管线证实了幻灯片的核心主张：一个作用于 ECAL cell 的
+小 Transformer 能把默认重建的分辨率改善一倍，并把 Z 峰修回到逐电子真值回归所能
+允许位置的千分之几以内。它同时也画出了剩余问题的地图。残余响应仍是无辐射电子
+径迹测量的约五倍宽；大辐射端的偏差仍在（响应中位数在最高辐射档仍然下掉，
+<a href="#ch06" class="xref"></a> 有定量）；而网络只能从邻近图案<em>推断</em>饱和
+cell 里藏的能量——它拿不到那个对每个电子都精确测量的量：径迹动量。把径迹加进来
+正是 <a href="#ch06" class="xref"></a> 的主题。</p>
+
+<div class="lessons"><h3>本章要点</h3><ul>
+<li>无泄漏的管线是前提而不是润色：按电子随机切分时，早先的尝试报告了 91.0 GeV 的不可信峰位；按文件切分的诚实复现给出 90.61 GeV、σ68 0.069。</li>
+<li>作用于量能器 cell 的小 Transformer（29,889–80,833 参数）已能把默认重建的分辨率改善一倍：σ68 0.1375 → 0.0689（CT-S）/ 0.0633（CT），m<sub>ee</sub> 峰 84.0 → 90.61 GeV。</li>
+<li>cell 级注意力是核心成分——只用全局量只能到 0.089，对 cell 汇总的 MLP 为 0.079。</li>
+<li>算法排名看 σ68 和分档中位数，绝不要看 m<sub>ee</sub> 峰位：更好的模型（CT）峰位反而更低，因为峰位混入了向均值回归的相关性。</li>
+<li>量能器作为信息源会饱和：相对缪子参考还剩约 4.4 倍的分辨率差距，必须引入径迹（<a href="#ch06" class="xref"></a>）。</li>
+</ul></div>
+</section>

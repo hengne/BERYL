@@ -1,0 +1,145 @@
+<section class="chapter" id="ch01" data-title="引言">
+<h1>引言与本手册的阅读方法</h1>
+
+<p>本章会用到手册中的全部算法代号，它们都在本章的总定义表
+<a href="#tab-master" class="xref"></a> 中定义；后续各章开头会重复给出该章所用代号的简表。</p>
+
+<h2>本手册的目的</h2>
+<p>BERYL（Bremsstrahlung-aware Electron Regression Yielding Likelihoods，轫致辐射感知的电子回归似然）
+是对 LHCb 实验电子动量的一个训练修正。电子在偶极磁铁前的探测器材料中会辐射轫致辐射
+（bremsstrahlung）光子；径迹（track）系统测到的只是辐射之后剩下的动量，而本可以找回辐射能量的
+电磁量能器（calorimeter，ECAL）却在最亮的 cell 里饱和。因此默认重建（default reconstruction）
+平均低估电子动量约 7.5%，且分辨率又宽又不对称。BERYL 用一个读取 ECAL cell、径迹和事件级信息的
+Transformer 网络，为每个电子给出修正因子的完整概率密度，取代这一估计。</p>
+<p>本手册记录完整的链条：问题的物理（<a href="#ch02" class="xref"></a>）、数据与预处理
+（<a href="#ch03" class="xref"></a>）、评价方法（<a href="#ch04" class="xref"></a>）、从幻灯片复现
+一路走到最终算法的研究路径（第二部分，<a href="#ch05" class="xref"></a>–<a href="#ch13" class="xref"></a>），
+以及 BERYL 软件包本身——架构、用法、训练、验证与集成（第三部分，
+<a href="#ch14" class="xref"></a>–<a href="#ch22" class="xref"></a>）。手册按教程写法组织：每个算法
+先定义后使用，每个数字都能追溯到某次训练运行或某个评估脚本，附录汇集了完整的特征清单、结果总表、
+超参数与复现命令。</p>
+<p>本手册同时服务两个目标。对想<em>使用</em> BERYL 的物理工作者，它解释修正做了什么、各输出量的含义、
+以及如何在自己的 ntuple 上运行。对想<em>理解、复现或改进</em>它的读者，它记录了每一项设计决策的理由，
+包括那些失败的实验以及为什么失败。</p>
+
+<h2>不同读者该读哪些章</h2>
+<p>手册的组织方式让不同读者可以在不同深度停下。第一部分（<a href="#ch01" class="xref"></a>–<a href="#ch04" class="xref"></a>）
+是共同的基础，所有人都应该读。之后建议的路径如下：</p>
+<table class="data" id="tab-readers">
+<caption>阅读指南：不同读者对应的章节。</caption>
+<thead><tr><th>你是……</th><th>建议阅读</th><th>第一遍可以跳过</th></tr></thead>
+<tbody>
+<tr><td>只想把 ntuple 里的电子修正好的分析者</td><td><a href="#ch01" class="xref"></a>–<a href="#ch04" class="xref"></a>，然后 <a href="#ch16" class="xref"></a>（快速上手）、<a href="#ch17" class="xref"></a>（用户指南）、<a href="#ch18" class="xref"></a>（参考手册）、<a href="#ch22" class="xref"></a>（局限与常见问题）</td><td>第二部分，<a href="#ch14" class="xref"></a>–<a href="#ch15" class="xref"></a>，<a href="#ch19" class="xref"></a>–<a href="#ch21" class="xref"></a></td></tr>
+<tr><td>评估 BERYL 是否可信的物理工作者</td><td>第一部分，<a href="#ch09" class="xref"></a>–<a href="#ch11" class="xref"></a>（最佳算法、收尾检验、饱和问题）、<a href="#ch13" class="xref"></a>（研究结论）、<a href="#ch20" class="xref"></a>（验证）、<a href="#ch22" class="xref"></a></td><td><a href="#ch05" class="xref"></a>–<a href="#ch08" class="xref"></a>、<a href="#ch12" class="xref"></a>、第三部分软件细节</td></tr>
+<tr><td>把 BERYL 集成进 LHCb 软件的开发者</td><td>第一部分，<a href="#ch14" class="xref"></a>–<a href="#ch15" class="xref"></a>（架构与算法）、<a href="#ch18" class="xref"></a>、<a href="#ch20" class="xref"></a>–<a href="#ch21" class="xref"></a></td><td>第二部分研究历史</td></tr>
+<tr><td>继续推进算法研究的研究者</td><td>第一、二部分全部，外加 <a href="#ch19" class="xref"></a>（训练新模型）与附录</td><td><a href="#ch16" class="xref"></a>–<a href="#ch17" class="xref"></a></td></tr>
+</tbody>
+</table>
+
+<h2>一页纸看完结果</h2>
+<p>本手册的所有结果都在同一个测试样本上测量：来自 22 个 Monte-Carlo ntuple 文件的 46,901 个电子
+（18,600 对 Z→ee 候选），这些文件在训练与模型选择中从未出现过（<a href="#ch03" class="xref"></a>）。
+核心量是<em>响应</em>（response）<span class="m" data-tex="R = p_{T,corr} / p_{T,true}"></span>，即修正后
+与真实横动量之比，用其稳健宽度 σ68（16–84% 分位间距的一半，<a href="#ch04" class="xref"></a>）概括。
+<a href="#tab-summary" class="xref"></a> 给出发展的主线：默认重建（RECO）、复现原幻灯片的只用量能器的
+Cell Transformer（CT）、加入径迹的混合密度（mixture density）模型 T9、粒子流输入加混合密度输出的
+P5、三种子集成加后校准的最终版本 P5-EC（即 BERYL v1.0.0），以及作为分辨率参照的 Z→μμ 缪子（MU）。</p>
+<table class="data" id="tab-summary">
+<caption>共同测试集（46,901 个电子、18,600 对）上的头条结果：响应中位数、σ68、落在 ±2% 内的比例；m<sub>ee</sub>（MU 为 m<sub>μμ</sub>）峰位与双边 Crystal Ball（DSCB）拟合宽度。MU 用默认缪子重建，只是分辨率参照，不是电子结果。</caption>
+<thead><tr><th>算法</th><th>是什么</th><th>R 中位数</th><th>σ68</th><th>±2% 内</th><th>m 峰位 [GeV]</th><th>m DSCB σ [GeV]</th></tr></thead>
+<tbody>
+<tr><td>RECO</td><td>默认重建（径迹 + BremAdder 光子恢复）</td><td>0.925</td><td>0.1375</td><td>25.2%</td><td>83.96</td><td>5.45</td></tr>
+<tr><td>CT</td><td>只用量能器的 Cell Transformer（大网络）</td><td>1.001</td><td>0.0633</td><td>29.0%</td><td>89.47</td><td>4.75</td></tr>
+<tr><td>T9</td><td>CT + 径迹，混合密度输出（大网络）</td><td>1.007</td><td>0.0485</td><td>39.5%</td><td>91.00</td><td>3.44</td></tr>
+<tr><td>P5</td><td>粒子流输入 + 混合密度输出</td><td>1.006</td><td>0.0458</td><td>40.3%</td><td>90.96</td><td>3.46</td></tr>
+<tr><td>P5-EC</td><td>P5 三种子集成 + 后校准 = BERYL v1.0.0</td><td>1.000</td><td>0.0445</td><td>41.6%</td><td>90.34</td><td>3.33</td></tr>
+<tr><td>MU</td><td>Z→μμ 缪子默认重建（参照）</td><td>1.000</td><td>0.0144</td><td>76.8%</td><td>90.76</td><td>2.37</td></tr>
+</tbody>
+</table>
+<p>三点观察已经讲完了第二部分的主要故事。第一，修正几乎找回了全部平均损失（中位数 0.925 → 1.000），
+分辨率缩小了三倍。第二，与缪子参照（σ68 = 0.0144）之间还差 3.1 倍，而 <a href="#ch11" class="xref"></a>
+会证明这个差距由 ECAL cell 饱和（saturation）决定，而不是算法：把饱和 cell 的能量换成真值，σ68 可到
+0.026。第三，BERYL 不仅给出修正后的动量，还给出校准过的逐电子不确定度——这是缪子参照无法为电子提供的。</p>
+
+<h2>BERYL 给 ntuple 增加了什么（一段话）</h2>
+<p>BERYL 作为后处理步骤运行在已有的分析 ntuple 上（其中包含标准的电子分支：径迹、量能器与簇
+（cluster）信息）。它对每个电子候选读取输入，应用冻结的 BERYL-v1.0.0 模型包，并把少量新分支写入
+friend tree（或直接合并进 ntuple）：动量<em>标度因子</em>（预测密度的中位数）、该因子的逐电子
+<em>不确定度</em>（68% 中心区间半宽）、定义中心区间本身的两个分位分支、<em>辐射份额</em>估计，
+以及标记超出训练域电子的状态字。电子动量乘以标度因子即完成修正；方向与事件中所有其他对象都不动。
+整个流程在命令行上只需三条命令（<a href="#ch16" class="xref"></a>），不需要 GPU，一个典型 ntuple
+几分钟即可处理完。</p>
+
+<h2>全手册的约定</h2>
+<ul>
+<li><strong>单位。</strong>能量、动量、质量用 GeV；位置用 mm（另注明者除外）；角度用弧度。横向量带下标 T（p<sub>T</sub>、E<sub>T</sub>）。</li>
+<li><strong>对数。</strong><span class="m" data-tex="\log"></span> 一律指自然对数。修正始终在对数空间学习：
+网络预测 ŷ&nbsp;=&nbsp;log(p<sub>T,corr</sub>/p<sub>T,reco</sub>)，修正动量为
+p<sub>T,corr</sub>&nbsp;=&nbsp;p<sub>T,reco</sub>&nbsp;&middot;&nbsp;exp(ŷ)。</li>
+<li><strong>σ68。</strong>稳健分辨率估计量：分布 16–84% 分位间距的一半。对高斯分布它等于标准差；与 RMS
+不同，它对轫致辐射造成的长尾不敏感。在我们的测试样本上其统计误差约 0.0003。</li>
+<li><strong>真值。</strong>“真值”或“MC 真值”指 Monte-Carlo 模拟的生成级数值，只用于训练目标与评估，
+从不作为算法输入（唯一的例外是饱和对照 P1c，它明确只是诊断量，不是可用算法）。</li>
+<li><strong>算法代号。</strong>每个模型变体都有一个短代号（CT、T9、P5……）。代号在每章首次使用时定义，
+并汇总在 <a href="#tab-master" class="xref"></a>。一个代号始终指某个特定的已训练模型加读出规则，
+而不是一族网络结构。</li>
+<li><strong>运行目录。</strong>每个训练好的模型存放在 <code>runs_v2/&lt;运行名&gt;/</code> 目录，内含冻结权重
+（<code>best.pt</code>）、训练历史以及验证集和测试集预测。派生算法（集成、校准）由这些预测构建。</li>
+<li><strong>小网络与大网络。</strong>“小网络”指约 3 万参数的配置（48 维、3 个注意力头、2 层）；“大网络”
+指约 8 万参数的配置（64 维、4 头、3 层）。</li>
+</ul>
+
+<h2>总定义表</h2>
+<p><a href="#tab-master" class="xref"></a> 定义了本手册用到的每一个算法代号：算法是什么、读什么输入、
+输出什么以及如何读出最终动量、冻结模型所在的运行目录（如适用）、测试集 σ68。每一行背后的研究故事在
+第二部分讲述；逐算法完整指标见附录 B。所有 σ68 都在同一批 46,901 个测试电子上测量，统计误差约
+0.0003；P5 的种子间涨落为 0.0008。</p>
+<table class="data" id="tab-master">
+<caption>全部算法代号的总定义表。“CT 输入” = 最多 64 个 ECAL cell token（CT-S/CT 为 ≤64×15 个特征，T 系列为 ≤64×22）加 25（CT）或 56（T 系列）个全局量；“粒子流输入（PF inputs）” = 最多 96 个 cell token（各 23 个特征）、8 个邻近簇 token（各 12 个）与 80 个全局量，并带逐 cell 真值监督训练。混合密度模型的读出除注明外均为逐电子中位数；以默认重建为锚的模型修正动量为 p<sub>reco</sub>·exp(预测)。σ68 = 测试集响应宽度（统计误差 ≈0.0003）。</caption>
+<thead><tr><th>代号</th><th>是什么</th><th>输入</th><th>输出 / 读出</th><th>运行目录</th><th>测试 σ68</th></tr></thead>
+<tbody>
+<tr><td>RECO</td><td>LHCb 默认电子重建（径迹动量 + BremAdder 轫致辐射光子恢复）</td><td>径迹、ECAL 簇</td><td>直接给出 p<sub>T</sub>（无训练）</td><td>—</td><td>0.1375</td></tr>
+<tr><td>CT-S</td><td>只用量能器的 Cell Transformer，小网络（幻灯片复现）</td><td>CT 输入（64×15，25 个全局量）</td><td>单个对数修正 ŷ，log-cosh 损失</td><td>cellT_seed42</td><td>0.0689</td></tr>
+<tr><td>CT</td><td>只用量能器的 Cell Transformer，大网络</td><td>CT 输入（64×15，25 个全局量）</td><td>单个对数修正 ŷ，log-cosh 损失</td><td>cellT_big_seed42</td><td>0.0633</td></tr>
+<tr><td>T1</td><td>CT + 径迹特征，单值回归，小网络</td><td>CT 输入 + 径迹（64×22，56 个全局量）</td><td>单值，log-cosh</td><td>trk_T1_feat</td><td>0.0576</td></tr>
+<tr><td>T2</td><td>CT + 径迹，以径迹动量为锚的单值回归，小网络</td><td>同 T1</td><td>单值，目标 log(p<sub>真</sub>/p<sub>径迹</sub>)</td><td>trk_T2b_anchor</td><td>0.0600</td></tr>
+<tr><td>T3</td><td>CT + 径迹，门控双头（径迹锚），小网络</td><td>同 T1</td><td>P(无辐射) + 全体/有辐射两专家，阈值 0.5</td><td>trk_T3_gate</td><td>0.0604</td></tr>
+<tr><td>T4</td><td>CT + 径迹，混合密度输出（径迹锚），小网络</td><td>同 T1</td><td>K=4 高斯，NLL，中位数</td><td>trk_T4_mdn</td><td>0.0602</td></tr>
+<tr><td>T5</td><td>CT + 径迹，门控双头（默认重建锚），小网络</td><td>同 T1</td><td>P(无辐射) + 全体/有辐射两专家</td><td>trk_T5_gate_reco</td><td>0.0570</td></tr>
+<tr><td>T6</td><td>CT + 径迹，单值回归，大网络</td><td>同 T1</td><td>单值，log-cosh</td><td>trk_T6_feat_big</td><td>0.0521</td></tr>
+<tr><td>T7</td><td>CT + 径迹，混合密度输出，小网络</td><td>同 T1</td><td>K=4 高斯，NLL，中位数</td><td>trk_T7_mdn_reco</td><td>0.0575</td></tr>
+<tr><td>T8</td><td>CT + 径迹，门控双头，大网络</td><td>同 T1</td><td>被门控分流的电子直接取径迹动量</td><td>trk_T8_gate_big</td><td>0.0534</td></tr>
+<tr><td>T9</td><td>CT + 径迹，混合密度输出，大网络</td><td>同 T1</td><td>K=4 高斯，NLL，中位数</td><td>trk_T9_mdn_big</td><td>0.0485</td></tr>
+<tr><td>T10</td><td>T9 + 径迹击中 token + 径迹分段拟合量（一项平行研究）</td><td>T1 输入 + 56×14 击中 + 26 个分段拟合量</td><td>同 T9</td><td>trk_T10_hits_seg</td><td>0.0481</td></tr>
+<tr><td>T11</td><td>T9 + 只加分段拟合量（消融）</td><td>T1 输入 + 分段拟合量</td><td>同 T9</td><td>trk_T11_seg_only</td><td>0.0486</td></tr>
+<tr><td>T12</td><td>T9 + 只加径迹击中 token（消融）</td><td>T1 输入 + 击中</td><td>同 T9</td><td>trk_T12_hits_only</td><td>0.0490</td></tr>
+<tr><td>P1</td><td>粒子流（径迹 + 逐 cell 光子能量），小网络</td><td>粒子流输入（小网络）</td><td>p = p<sub>径迹</sub> + p<sub>参考</sub>(Σ t<sub>up</sub> + δ)，λ=5 逐 cell 监督</td><td>pf_small</td><td>0.0566</td></tr>
+<tr><td>P2</td><td>P1 去掉逐 cell 真值监督（消融）</td><td>同 P1</td><td>同 P1，λ=0</td><td>pf_small_nodense</td><td>0.0580</td></tr>
+<tr><td>P3</td><td>粒子流，大网络</td><td>粒子流输入</td><td>同 P1</td><td>pf_big</td><td>0.0501</td></tr>
+<tr><td>P1c</td><td>对照：P1 但饱和 cell 用 MC 真值能量（不是可用算法，衡量饱和的代价）</td><td>同 P1 + 饱和 cell 真值</td><td>同 P1</td><td>pf_small_unsat</td><td>0.0261</td></tr>
+<tr><td>S1</td><td>两级：P3 式第一级 + 两层第二级 Transformer 整体修正</td><td>粒子流输入</td><td>p = p<sub>A</sub>·exp(r<sub>B</sub>)</td><td>pf2_full</td><td>0.0528</td></tr>
+<tr><td>S2</td><td>S1 去掉第二级（30 轮，消融）</td><td>粒子流输入</td><td>同 P3</td><td>pf2_noB</td><td>0.0595</td></tr>
+<tr><td>S3</td><td>S1 但 cell 仍做 ΔR&lt;0.2 截断（30 轮，消融）</td><td>粒子流输入，cell 截 ΔR&lt;0.2</td><td>同 S1</td><td>pf2_drcut</td><td>0.0734</td></tr>
+<tr><td>S4</td><td>S1 但不用邻近簇（30 轮，消融）</td><td>粒子流输入，无簇 token</td><td>同 S1</td><td>pf2_noclus</td><td>0.0584</td></tr>
+<tr><td>P4</td><td>粒子流输入 + 混合密度输出，径迹锚，分量 0 固定为“没辐射”</td><td>粒子流输入</td><td>K=4 高斯（μ<sub>0</sub>、σ<sub>0</sub> 固定），读出取均值</td><td>pf_mdn_trk</td><td>0.0467</td></tr>
+<tr><td>P5</td><td>粒子流输入 + 混合密度输出，默认重建锚（种子 42）</td><td>粒子流输入</td><td>K=4 高斯，NLL，中位数</td><td>pf_mdn_reco</td><td>0.0458</td></tr>
+<tr><td>P5-s7</td><td>P5，种子 7</td><td>同 P5</td><td>同 P5</td><td>pf_mdn_reco_s7</td><td>0.0468</td></tr>
+<tr><td>P5-s123</td><td>P5，种子 123</td><td>同 P5</td><td>同 P5</td><td>pf_mdn_reco_s123</td><td>0.0473</td></tr>
+<tr><td>P5-E</td><td>P5 三种子集成（对数预测取平均）</td><td>同 P5</td><td>三个种子中位数在对数空间取平均</td><td>—（由三个 P5 运行派生）</td><td>0.0447</td></tr>
+<tr><td>P5-C</td><td>P5 单种子 + 按预测宽度分档的后校准（验证集构建）</td><td>同 P5</td><td>中位数减去按宽度分档的偏移</td><td>—（派生）</td><td>0.0450</td></tr>
+<tr><td>P5-EC</td><td>P5 集成 + 后校准 = BERYL v1.0.0</td><td>同 P5</td><td>集成中位数，按 10 个宽度档校准</td><td>—（派生；冻结为 BERYL-v1.0.0 模型包）</td><td>0.0445</td></tr>
+<tr><td>P6</td><td>P5 + 径迹击中 token + 分段拟合量（收尾检验）</td><td>粒子流输入 + 击中 + 分段拟合量</td><td>同 P5</td><td>pf_mdn_hitseg</td><td>0.0456</td></tr>
+<tr><td>P7a</td><td>P5 + 7×7 邻域全部 ECAL digit token（来自全事件 digit 文件）</td><td>粒子流输入 + 最多 96 个邻域 digit</td><td>同 P5</td><td>pf_mdn_win</td><td>0.0523</td></tr>
+<tr><td>P7b</td><td>P7a + 经典簇射轮廓去饱和能量作为额外输入</td><td>同 P7a + 4 个去饱和特征</td><td>同 P5</td><td>pf_mdn_desat</td><td>0.0498</td></tr>
+<tr><td>Z1</td><td>T9 + 两电子 Z 质量约束配对拟合（只适用于已知 Z→ee；m<sub>ee</sub> 被约束，不能当检验）</td><td>两个电子的 T9 混合密度</td><td>配对拟合同时拉动两个动量</td><td>trk_T9_mdn_big_zfit</td><td>0.0428</td></tr>
+<tr><td>MU</td><td>Z→μμ 缪子默认重建（分辨率参照）</td><td>缪子径迹</td><td>直接给出 p<sub>T</sub></td><td>—</td><td>0.0144</td></tr>
+</tbody>
+</table>
+<div class="note"><p>命名陷阱：曾有两个不同的运行都叫“T10”。本手册中 T10 一律指
+<code>trk_T10_hits_seg</code>（T9 + 径迹击中 token + 分段拟合量）。一项平行研究早期那个只用 cell 的
+混合密度运行 <code>trk_T10_mdn_cellonly_big</code>（σ68 0.0611）只在附录表中按运行名出现。有疑义时
+一律引用运行目录名，而不只是代号。</p></div>
+<p>定义既已固定，<a href="#ch02" class="xref"></a> 解释让电子动量难以测量的物理，
+<a href="#ch03" class="xref"></a> 构建本手册所有数字赖以计算的数据样本，
+<a href="#ch04" class="xref"></a> 严格定义各项评价指标。</p>
+</section>

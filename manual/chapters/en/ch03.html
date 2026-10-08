@@ -1,0 +1,264 @@
+<section class="chapter" id="ch03" data-title="Data and preprocessing">
+<h1>Data samples and preprocessing</h1>
+
+<p>This chapter describes the data; the algorithms appear only where the data versions are tied to them.
+The codes used here are:</p>
+<table class="data" id="tab-defs">
+<caption>Codes used in this chapter.</caption>
+<thead><tr><th>Code</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>RECO</td><td>Default LHCb electron reconstruction (track momentum + BremAdder photon recovery)</td></tr>
+<tr><td>CT-S / CT</td><td>Calorimeter-only Cell Transformer, small (~31k parameters) / large (~81k); the slide-deck reproduction that defines the baseline data version</td></tr>
+<tr><td>P7a / P7b</td><td>P5 plus tokens for all ECAL digits in a 7&times;7 neighbourhood (P7a), and P7a plus classical desaturated energies (P7b); the algorithms that motivated the data_v5 window extraction</td></tr>
+<tr><td>MU</td><td>Z&rarr;&mu;&mu; muons, default reconstruction; resolution reference</td></tr>
+</tbody>
+</table>
+
+<h2>The raw samples</h2>
+<p>The study rests on two Monte-Carlo samples, both simulated with the magnetic field pointing down
+(MagDown):</p>
+<table class="data" id="tab-samples">
+<caption>The two raw samples.</caption>
+<thead><tr><th>Sample</th><th>Files / tree</th><th>Content</th><th>Size</th></tr></thead>
+<tbody>
+<tr><td>Z&rarr;ee MC (main sample)</td><td><code>zeeroot/zee_mc_subjob_0000.root</code> &hellip; <code>0206.root</code>, tree <code>zee/DecayTree</code></td><td>207 ntuple files, 276,696 events; event type 42122001 (Z&rarr;ee), all MagDown; a preselection 60&nbsp;&lt;&nbsp;Z0_M&nbsp;&lt;&nbsp;120&nbsp;GeV on the reconstructed di-electron mass is already applied at ntuple level. Each event carries the two electron candidates as <code>ep_*</code> and <code>em_*</code> branch families</td><td>27&nbsp;GB</td></tr>
+<tr><td>Z&rarr;&mu;&mu; MC (reference)</td><td><code>zmumu_mc_cell_tracker_subjob_0000.root</code>, tree <code>zmumu/DecayTree</code></td><td>12,274 candidates, mostly combinatorial background; MagDown</td><td>164&nbsp;MB</td></tr>
+</tbody>
+</table>
+<p>Three properties of the main sample shape everything downstream. First, the 60&nbsp;GeV preselection cut
+truncates the low-mass side of m<sub>ee</sub>; all mass distributions in this manual inherit it (the
+reproduction of the original slide deck, whose sample started at 40&nbsp;GeV, verified that this changes the
+left tail but not the resolution conclusions, <a href="#ch05" class="xref"></a>). Second, only the MagDown
+polarity is available, so polarisation cross-checks use e<sup>+</sup>/e<sup>&minus;</sup> consistency instead of
+MagUp/MagDown. Third, <code>Z0_M</code>, the mass stored in the ntuple, is computed from the
+default-reconstruction momenta — it is identical to the m<sub>ee</sub> we compute ourselves from
+<code>ep_*</code>/<code>em_*</code>, so it carries no independent information.</p>
+
+<h2>Branches used</h2>
+<p>From the many branches of the DecayTree, the extraction reads four groups, listed in
+<a href="#tab-branches-kin" class="xref"></a>–<a href="#tab-branches-trk" class="xref"></a> (shown with the
+<code>ep_</code> prefix; <code>em_</code> is identical). The guiding principle: everything the default
+reconstruction itself used, plus the MC truth needed for training targets and diagnostics — but truth never
+becomes an input feature.</p>
+<table class="data" id="tab-branches-kin">
+<caption>Kinematics and truth branches (prefix <code>ep_</code>/<code>em_</code>).</caption>
+<thead><tr><th>Branch</th><th>Meaning</th><th>Used for</th></tr></thead>
+<tbody>
+<tr><td><code>PT, P, PX, PY, PZ, PE, ETA, PHI</code></td><td>Default-reconstruction four-momentum and direction (after BremAdder)</td><td>Anchor of the correction (p<sub>reco</sub>), global features, m<sub>ee</sub></td></tr>
+<tr><td><code>Track_P</code> and track p<sub>T</sub></td><td>Momentum of the track alone (curvature across the magnet)</td><td>Reference frame of the particle-flow models, features, no-brem diagnostic</td></tr>
+<tr><td><code>TRUEPT, TRUEP_X/Y/Z/E</code></td><td>Generator-level momentum of the matched true electron</td><td>Training target, response evaluation</td></tr>
+<tr><td><code>TRUEID, MC_MOTHER_ID</code></td><td>PDG id of the matched true particle and of its mother</td><td>Truth matching (|TRUEID| = 11, mother = Z)</td></tr>
+<tr><td><code>Z0_M</code></td><td>Di-electron mass stored in the ntuple (from default reconstruction)</td><td>Preselection, cross-checks</td></tr>
+</tbody>
+</table>
+<table class="data" id="tab-branches-calo">
+<caption>Calorimeter branches.</caption>
+<thead><tr><th>Branch</th><th>Meaning</th><th>Used for</th></tr></thead>
+<tbody>
+<tr><td><code>hasCalo, CaloEoverP, CaloEcalE, CaloPrsE, CaloSpdE, CaloBremMatch</code></td><td>Calorimeter summary: calorimeter association, E/p, ECAL / preshower / SPD energies, brem-match flag</td><td>Selection and global features</td></tr>
+<tr><td><code>EcalMatch_HasMainCluster, EcalMatch_MainClusterIndex, EcalMatch_MainClusterE/X/Y</code></td><td>Matched ECAL main cluster: presence, index, energy and position</td><td>Selection, cluster bookkeeping</td></tr>
+<tr><td><code>EcalMatch_TrackX/Y</code></td><td>Track extrapolated to the ECAL through the magnet: the electron impact point E</td><td>Geometry features, reference point for cell coordinates</td></tr>
+<tr><td><code>nCaloCluster, CaloCluster_Seed/E/ET/DigitOffset/DigitCount</code></td><td>All clusters of the event: seed cell, energy, transverse energy, and the slice of the digit array belonging to each cluster</td><td>Cluster tokens, navigation of the digit list</td></tr>
+<tr><td><code>CaloDigit_CellID/E/ADC/Fraction</code></td><td>The ECAL digits of the electron’s clusters: cell identifier, energy, ADC count, assignment fraction</td><td>Cell tokens (the core input), saturation flag</td></tr>
+<tr><td><code>CaloMCTruth_EcalDigit_*, CaloMCTruth_EcalLink_*</code></td><td>Truth links of every digit: which MC particle deposited how much energy in this cell (weights include daughter particles) — also for saturated cells</td><td>Per-cell truth: electron deposit w<sub>e</sub>, pre-magnet photon deposit w<sub>up</sub></td></tr>
+</tbody>
+</table>
+<table class="data" id="tab-branches-trk">
+<caption>Track branches.</caption>
+<thead><tr><th>Branch</th><th>Meaning</th><th>Used for</th></tr></thead>
+<tbody>
+<tr><td>First track state (x, y, z, t<sub>x</sub>, t<sub>y</sub>) before the magnet</td><td>Position and slopes at the start of the track</td><td>Straight-line extrapolation to the photon impact point B</td></tr>
+<tr><td>Track fit &chi;&sup2;, number of hits</td><td>Track fit quality</td><td>Global features</td></tr>
+<tr><td><code>Track_Meas_{X,Y,Z,Detector,Residual,ResidualErr,Active}</code></td><td>&asymp;38 measurement points per track (Detector: 1 = VELO, 2 = TT, 3 = IT, 4 = OT); X/Y are the fitted trajectory positions at each z, the raw hits enter through the residuals</td><td>Track-hit tokens and segment refits of a parallel study (T10–T12, P6; data_v3/seg_*)</td></tr>
+<tr><td><code>Track_StoredState_*</code></td><td>9 stored track states along the trajectory</td><td>Cross-checks (their q/p differ by only 2&times;10<sup>&minus;4</sup> — the file stores one fit, not independent measurements)</td></tr>
+</tbody>
+</table>
+
+<h2>Truth matching</h2>
+<p>An electron candidate enters the training/evaluation sample only if it is matched to a generator-level
+electron from the Z: |TRUEID| = 11 and MC_MOTHER_ID = 23 (the Z boson). This removes the residual
+combinatorial and misidentified background that survives the calorimeter matching, so that the regression
+target log(p<sub>T,true</sub>/p<sub>T,reco</sub>) always compares the reconstruction to the right object.
+The same matching is what allows the per-cell truth of the next sections: the true electron and its
+bremsstrahlung photons are followed through the EcalLink truth links into individual cells.</p>
+
+<h2>CaloCellID decoding and the ECAL geometry</h2>
+<p>Every ECAL digit carries a CaloCellID — an integer that packs the cell address into bit fields.
+The decoding used everywhere in this manual is the official LHCb layout:</p>
+<table class="data" id="tab-cellid">
+<caption>CaloCellID bit layout and the resulting geometry. Indices run 0–63; the cell centre is (index − 31.5) &times; cell size in each of x and y, at z &asymp; 12,650 mm.</caption>
+<thead><tr><th>Bits</th><th>Field</th><th>Values</th></tr></thead>
+<tbody>
+<tr><td>0–5</td><td>column</td><td>0–63; x = (col − 31.5) &times; size</td></tr>
+<tr><td>6–11</td><td>row</td><td>0–63; y = (row − 31.5) &times; size</td></tr>
+<tr><td>12–13</td><td>area</td><td>0 = Outer (122.1 mm), 1 = Middle (61.24 mm), 2 = Inner (40.9 mm)</td></tr>
+<tr><td>14–15</td><td>calorimeter</td><td>2 = ECAL</td></tr>
+</tbody>
+</table>
+<p>The cell sizes and the z position were not taken on trust: they were fitted from the data themselves by a
+least-squares comparison of seed-cell positions against cluster barycentres on 50,000 clusters, yielding
+122.1 / 61.24 / 40.9&nbsp;mm and z&nbsp;&asymp;&nbsp;12.65&nbsp;m with residuals of 10–20&nbsp;mm (consistent with
+the shower spread). This fit is what protects the pipeline from the area-swap and wrong-cell-size errors of the
+earlier attempts (<a href="#sec-pitfalls">section on pitfalls</a> below). <a href="#fig-geom_ecal" class="xref"></a>
+shows the result: the cells hit by the first 20,000 test electrons reproduce the expected three-area layout —
+Inner cells of 40.9&nbsp;mm around the beam-pipe hole, then Middle, then the 122.1&nbsp;mm Outer cells — with
+6,008 distinct cells hit in total (1,536 Inner, 1,792 Middle, 2,680 Outer). The electrons are spread roughly
+evenly over the areas: the leading (highest-energy) cell sits in the Outer area for 37.5&nbsp;% of the
+electrons, in Middle for 30.7&nbsp;%, in Inner for 31.8&nbsp;%.</p>
+<figure id="fig-geom_ecal"><img src="figures/en/geom_ecal.png" alt="Map of ECAL cells hit by test electrons, coloured by area"><figcaption>x–y map of the ECAL cells hit by the first 20,000 test electrons, each cell drawn once and coloured by area: Inner 40.9 mm (1,536 cells), Middle 61.24 mm (1,792), Outer 122.1 mm (2,680). The beam-pipe hole at the centre is clearly visible; the three-area structure validates the CaloCellID decoding of <a href="#tab-cellid" class="xref"></a>.</figcaption></figure>
+
+<h2>Digit de-duplication</h2>
+<p>The ntuple stores the electron’s digits as a concatenation of cluster digit lists: the electron cluster
+(ECAL hypothesis 10) followed by the bremsstrahlung-photon cluster (hypothesis 4) that the reconstruction
+associated to the electron. When the photon cluster shares cells with the electron cluster — which, given the
+28&nbsp;mm median B–E separation of <a href="#ch02" class="xref"></a>, is common — those cells appear twice,
+up to 9 cells per electron. The extraction de-duplicates by CaloCellID, keeping the copy that belongs to the
+electron’s main cluster, and records for each cell whether it was also part of the photon cluster (the
+<code>is_brem</code> feature). Without this step the same energy is summed twice and the network sees
+duplicated tokens — one of the bugs that invalidated the earlier attempts.</p>
+
+<h2>Per-cell truth: w<sub>e</sub> and w<sub>up</sub></h2>
+<p>The CaloMCTruth/EcalLink branches give, for every digit, the list of MC particles that deposited energy in
+that cell and how much each contributed (the weights fold in daughter particles). Aggregating these links per
+cell yields the two truth quantities that drive the particle-flow training of Part&nbsp;II:</p>
+<ul>
+<li><strong>w<sub>e</sub></strong> — the true total deposit in the cell from the electron and all its
+bremsstrahlung photons;</li>
+<li><strong>w<sub>up</sub></strong> — the part of the cell’s deposit that comes from photons radiated
+<em>before the magnet</em> (“upstream”), identified through the slope discriminator of
+<a href="#ch02" class="xref"></a>.</li>
+</ul>
+<p>Two properties deserve emphasis. First, the truth is available <em>also for saturated cells</em>: the
+links are built at simulation level, before the ADC clipping, so a saturated cell keeps its true, unclipped
+deposit in the training data — this is what makes supervised desaturation possible at all. Second, the
+electron-level sums of w<sub>e</sub> and w<sub>up</sub> define the true radiated fraction
+f<sub>b</sub> = &Sigma;w<sub>up</sub>/p<sub>true</sub> used throughout the manual for diagnostics, e.g. the
+bias–resolution decomposition of <a href="#ch04" class="xref"></a>.</p>
+
+<h2>Electron selection</h2>
+<p>The offline selection follows the reference analysis that this work reproduces: an electron candidate must
+have p<sub>T</sub>&nbsp;&gt;&nbsp;20&nbsp;GeV and 2&nbsp;&lt;&nbsp;&eta;&nbsp;&lt;&nbsp;4.5, a calorimeter
+association (<code>hasCalo</code>), E/p&nbsp;&gt;&nbsp;0.1, and a matched ECAL main cluster; in addition it must
+pass the truth matching above. In the test sample 99.6&nbsp;% of the selected true electrons have
+p<sub>T</sub>&nbsp;&gt;&nbsp;20&nbsp;GeV. <a href="#fig-data_kin" class="xref"></a> shows the resulting
+kinematics: the true p<sub>T</sub> spectrum has median 42.1&nbsp;GeV (mean 43.1), the true momentum spectrum
+median 403&nbsp;GeV; the default reconstruction shifts both visibly downward (medians 36.5 and 351&nbsp;GeV) —
+the average bremsstrahlung loss that Part&nbsp;II sets out to recover. The &eta; distribution covers the LHCb
+acceptance (2.0–4.5, median 2.92) and &phi; is flat.</p>
+<figure id="fig-data_kin"><img src="figures/en/data_kin.png" alt="Kinematic distributions of test electrons, truth versus default reconstruction"><figcaption>Kinematics of the 46,901 test electrons (grey fill: MC truth; blue line: default reconstruction). The median p<sub>T</sub> is 42.1 GeV in truth and 36.5 GeV after reconstruction; the median p is 403 vs 351 GeV. The downward shift of the reconstructed spectra is the integrated bremsstrahlung loss; η spans 2–4.5 and φ is uniform.</figcaption></figure>
+
+<h2>The by-file split</h2>
+<p>The 207 ntuple files are divided into training, validation and test sets <em>by file</em>, with a fixed
+random permutation of the file list: 165 files for training, 20 for validation, 22 for testing —
+355,587 / 43,362 / 46,901 electrons (<a href="#fig-data_split" class="xref"></a>). Splitting by file rather
+than by electron guarantees that the two electrons of one event — and, more importantly, all events of one
+file, whose ECAL conditions and calibration are correlated — never cross the boundary. The test set is touched
+only by evaluation scripts; model selection (best epoch, read-out choice, calibration constants) uses the
+validation set only. During training, 253 extreme outliers with |target| &gt; 1.5 in log space are dropped
+from the training set (355,334 electrons remain); nothing is dropped from validation or test.</p>
+<figure id="fig-data_split"><img src="figures/en/data_split.png" alt="By-file split into train, validation and test"><figcaption>The by-file split: 165 files / 355,587 electrons for training, 20 / 43,362 for validation, 22 / 46,901 for testing. Because the split is by ntuple file, one event — and one file’s correlated conditions — can never appear in two subsets.</figcaption></figure>
+
+<h2>The extracted datasets: data_v2 &rarr; v3 &rarr; v4 &rarr; v5</h2>
+<p>The raw branches are compacted into numpy feature stores by a series of extraction scripts. Four
+generations exist; crucially, <strong>all of them contain exactly the same electrons in exactly the same
+order</strong> (every version asserts <code>np.allclose(meta[:, :12], ...)</code> against the others), so any
+two models trained on different versions can still be compared electron by electron. The 14 meta columns are:
+file_idx, event_idx, charge, p<sub>T,reco</sub>, p<sub>T,true</sub>, &eta;, &phi;, z0_m, true p<sub>x</sub>,
+true p<sub>y</sub>, true p<sub>z</sub>, true E, p<sub>T,trk</sub>, p<sub>trk</sub>. The regression target is
+y&nbsp;=&nbsp;log(p<sub>T,true</sub>/p<sub>T,reco</sub>); v3 and later also store
+target_trk&nbsp;=&nbsp;log(p<sub>T,true</sub>/p<sub>T,trk</sub>).</p>
+<table class="data" id="tab-versions">
+<caption>The four data generations. All contain the same electrons in the same order.</caption>
+<thead><tr><th>Version</th><th>Extractor</th><th>Cell block</th><th>Other blocks</th><th>Motivation</th></tr></thead>
+<tbody>
+<tr><td>data_v2</td><td><code>extract.py</code></td><td>&le;64 cells &times; 15 features, &Delta;R(cell, e) &lt; 0.2</td><td>25 global features; meta (12)</td><td>Baseline reproduction of the slide deck (CT-S, CT)</td></tr>
+<tr><td>data_v3</td><td><code>extract_trk.py</code></td><td>&le;64 cells &times; 22 features (adds positions relative to the E and B impact points, E/p<sub>trk</sub> ratios)</td><td>56 globals (track added); meta (14); target_trk; <code>pf_*.npz</code> (w<sub>e</sub>, w<sub>up</sub>, 8 scalars, 14 track-fit statistics); <code>seg_*.npz</code> (56&times;14 track hits, 26 segment quantities, a parallel study)</td><td>Adding the track (T1–T12) and the first particle-flow models (P1–P3)</td></tr>
+<tr><td>data_v4</td><td><code>extract_v4.py</code></td><td>&le;96 cells &times; 23 features, <em>no &Delta;R cut</em> (adds distance to the photon corridor)</td><td>8 neighbour-cluster tokens &times; 12 features; 80 globals; meta (14); aligned <code>pf_*.npz</code></td><td>The full-information input set of S1–S4, P4–P7 and BERYL</td></tr>
+<tr><td>data_v5</td><td><code>extract_win.py</code> (+ <code>desat_profile.py</code>)</td><td>&le;96 window digits &times; 13 features: <em>all</em> ECAL digits of the event in a 7&times;7 window around the seed and each saturated cell, from the full-event digit file</td><td>window mask, per-digit w<sub>e</sub>/w<sub>up</sub>; <code>desat_*.npz</code> with classically desaturated energies</td><td>The saturation attack P7a/P7b (<a href="#ch11" class="xref"></a>)</td></tr>
+</tbody>
+</table>
+<p><a href="#fig-data_ncells" class="xref"></a> quantifies what an electron actually looks like in the final
+(v4) representation: a mean of 41.1 cells (median 41, at most 84 — the cap of 96 is never reached), a mean of
+3.53 neighbour clusters (19.8&nbsp;% of electrons have none; 20.9&nbsp;% reach the cap of 8), and a mean of
+1.27 saturated cells with 99.1&nbsp;% of electrons having at least one and at most 4. Saturated cells are only
+3.1&nbsp;% of all cells, but they include the electron’s brightest cell in 98.4&nbsp;% of the cases.</p>
+<figure id="fig-data_ncells"><img src="figures/en/data_ncells.png" alt="Number of cells, clusters and saturated cells per electron"><figcaption>Per-electron counts in the test sample: cells (mean 41.1, max 84, far below the cap of 96), neighbour clusters (mean 3.53, capped at 8; 21 % of electrons hit the cap) and saturated cells (mean 1.27; 99.1 % of electrons have at least one). Saturated cells are 3.1 % of all cells but hold the brightest deposits.</figcaption></figure>
+
+<h2>What the default reconstruction does in this sample</h2>
+<p>Because the correction is anchored on the default reconstruction, it is worth measuring precisely what
+RECO does on this sample. <a href="#fig-data_reco_vs_trk" class="xref"></a> compares the default-reco
+p<sub>T</sub> with the track p<sub>T</sub>, both divided by the truth: for 93.9&nbsp;% of the electrons the two
+are identical to 10<sup>&minus;4</sup> — BremAdder added nothing. The remaining 6.1&nbsp;% received photon
+energy, with a median reco/track ratio of 3.88; and for 1.4&nbsp;% of all electrons a photon was added even
+though the truth shows no pre-magnet radiation. Overall the track alone gives a median p<sub>T,trk</sub>/p<sub>T,true</sub>
+of 0.921, the default reconstruction 0.925 — the photon recovery improves the average by less than half a per
+cent. This is the quantitative statement of the RECO failure mode of <a href="#ch02" class="xref"></a>, and the
+reason the learned correction has so much room to improve.</p>
+<figure id="fig-data_reco_vs_trk"><img src="figures/en/data_reco_vs_trk.png" alt="Default reconstruction versus track momentum"><figcaption>Left: default-reco p<sub>T</sub> versus track p<sub>T</sub>, both divided by the MC-truth p<sub>T</sub>; 93.9 % of the electrons sit exactly on the diagonal — the default reconstruction adds no photon for them. Right: p<sub>T</sub>(reco)/p<sub>T</sub>(track) for the 6.1 % where BremAdder did add a photon (median ratio 3.88).</figcaption></figure>
+
+<h2>The radiated fraction</h2>
+<p>The single most important truth quantity for understanding every result in this manual is the true
+fraction of momentum radiated before the magnet, f<sub>b</sub>. Its distribution
+(<a href="#fig-brem_frac_dist" class="xref"></a>) is strongly non-Gaussian: the median is 6.81&nbsp;% and the
+mean 15.5&nbsp;%; 13.8&nbsp;% of electrons radiate less than 10<sup>&minus;4</sup> of their momentum, while
+27.2&nbsp;% radiate more than 20&nbsp;%. The six bins marked in the figure — &lt;0.5&nbsp;%, 0.5–3&nbsp;%,
+3–10&nbsp;%, 10–20&nbsp;%, 20–40&nbsp;%, &gt;40&nbsp;%, containing 22.2/15.4/19.8/15.5/16.5/10.6&nbsp;% of the
+electrons — are the standard grid on which bias and resolution are decomposed in
+<a href="#ch04" class="xref"></a> and throughout Part&nbsp;II. Related but distinct is the operational
+“no-brem” definition used for selection studies: the 31.3&nbsp;% of electrons whose track momentum is within
+3&nbsp;% of the truth.</p>
+<figure id="fig-brem_frac_dist"><img src="figures/en/brem_frac_dist.png" alt="Distribution of the true radiated momentum fraction"><figcaption>True fraction of momentum radiated before the magnet for the 46,901 test electrons (MC truth, logarithmic x axis; values ≤ 10<sup>−4</sup> are drawn in the first bin). The dashed lines are the six standard bin edges with the per-bin electron shares: &lt;0.5 % 22.2 %, 0.5–3 % 15.4 %, 3–10 % 19.8 %, 10–20 % 15.5 %, 20–40 % 16.5 %, &gt;40 % 10.6 %. The median is only 6.81 %, yet 27.2 % of the electrons radiate more than 20 % of their momentum.</figcaption></figure>
+
+<h2>The Z→μμ sample</h2>
+<p>The reference sample is produced from the Z&rarr;&mu;&mu; ntuple by a three-step selection
+(implemented in <code>pipeline/pf2_mu_page.py</code>, function <code>load_mu()</code>):</p>
+<table class="data" id="tab-musel">
+<caption>Z&rarr;&mu;&mu; selection flow, from the raw ntuple to the final reference sample.</caption>
+<thead><tr><th>Step</th><th>Requirement</th><th>Events left</th></tr></thead>
+<tbody>
+<tr><td>0</td><td>Candidates in the ntuple (mostly combinatorial background)</td><td>12,274</td></tr>
+<tr><td>1</td><td>Both tracks truth-matched to a &mu;<sup>+</sup>&mu;<sup>&minus;</sup> pair from the Z</td><td>789</td></tr>
+<tr><td>2</td><td>60 &lt; M<sub>reco</sub> &lt; 120 GeV (the same mass window as the Z&rarr;ee preselection)</td><td>704</td></tr>
+<tr><td>3</td><td>Both muons inside 2 &lt; &eta; &lt; 4.5; one candidate per event</td><td>573</td></tr>
+</tbody>
+</table>
+<p>The final sample has 573 events and 1,146 muons. Two spectrum checks validate it as a resolution reference:
+the muon truth-energy spectrum is harder than the electron one (median 456 vs 403&nbsp;GeV — muons are more
+penetrating, so the selection accepts more of the high-energy tail), but the p<sub>T</sub> spectra are
+statistically identical (median 42&nbsp;GeV in both samples), and the true mass-line shapes agree
+(KS test p&nbsp;=&nbsp;0.24). Since the momentum resolution of a track is driven by its p<sub>T</sub> and
+direction rather than its energy, the muon response &sigma;68 = 0.0144 can be compared directly with the
+electron response.</p>
+
+<h2>The full-event ECAL digit file</h2>
+<p>One more data product enters late in the study: <code>zee_mc_ecal_digits_merged.root</code> contains
+<em>all</em> ECAL digits of each event — not only the digits of the electron-associated clusters stored in the
+analysis ntuple. It is matched to the main sample by run and event number (99.7&nbsp;% of the test electrons
+find their event), and the <code>extract_win.py</code> script builds the data_v5 windows from it: every ECAL
+digit of the event inside a 7&times;7 cell window around the seed cell and around each saturated cell of the
+electron, as extra tokens for the saturation attack P7a/P7b. Two things the file does <em>not</em> contain,
+and which <a href="#ch11" class="xref"></a> identifies as the information that could break the saturation
+ceiling: per-cell preshower (PS) readout — the preshower does not saturate at these energies and would
+constrain the photon energy independently — and time samples of the saturated cells, which would allow the
+clipped pulse height to be estimated from the pulse shape.</p>
+
+<h2 id="sec-pitfalls">Pitfalls found in earlier attempts, and how the pipeline avoids them</h2>
+<p>Before the pipeline described here existed, a series of earlier attempts (kept in the legacy directories
+<code>code/</code>, <code>data/</code>, <code>runs/</code>, <code>eval*/</code>) produced plausible-looking but
+invalid results. Four distinct bugs were identified; each has a specific guard in the current pipeline, and
+they are documented here because they are exactly the mistakes one would make redoing this work:</p>
+<table class="data" id="tab-pitfalls">
+<caption>The four invalidating bugs of the earlier attempts and the corresponding guard in the current pipeline.</caption>
+<thead><tr><th>Bug in the earlier attempts</th><th>Effect</th><th>Guard in the current pipeline</th></tr></thead>
+<tbody>
+<tr><td>Test-set leakage: training used a random 80/10/10 split <em>by electron</em> over the pooled sample; the “test set” was then taken by file</td><td>&asymp;80&nbsp;% of the “test” electrons had been seen in training; the reported mass peak (91.0 GeV) was meaningless</td><td>The by-file split is done once, at extraction time; training scripts only ever open <code>train.npz</code>, early stopping and all model choices use <code>val.npz</code>, figures and metrics use <code>test.npz</code></td></tr>
+<tr><td>Swapped Inner/Outer areas: the area was guessed from the numeric range of the CellID instead of its bit fields</td><td>Inner-area electrons were treated as Outer and vice versa; all geometry features wrong in two areas</td><td>CaloCellID decoded by its official bit layout (<a href="#tab-cellid" class="xref"></a>); the decoding is validated by the seed-cell/cluster-barycentre least-squares fit (residuals 10–20 mm) and by the three-area map of <a href="#fig-geom_ecal" class="xref"></a></td></tr>
+<tr><td>Wrong cell sizes (40/80/160 mm) and cell offsets taken relative to the strongest cell instead of the cluster centre</td><td>Cell positions wrong; the &Delta;R filter “removed 99&nbsp;% of cells” and had to be abandoned</td><td>Cell sizes fitted from data (122.1/61.24/40.9 mm); offsets computed relative to the cluster barycentre; &Delta;R filtering works normally when used</td></tr>
+<tr><td>Double-counted cells: the digit list concatenates the electron cluster (hypothesis 10) and the brem-photon cluster (hypothesis 4), so shared cells appear twice (up to 9 per electron)</td><td>Shared energy summed twice; duplicated tokens in the network input</td><td>De-duplication by CaloCellID keeping the electron-cluster copy, with an explicit <code>is_brem</code> flag feature instead of a duplicate</td></tr>
+</tbody>
+</table>
+<p>On top of these guards, two global consistency checks run in every evaluation script: the electron
+alignment assertion (<code>np.allclose(meta[:, :12], ...)</code>) between any prediction file and the data
+store, and the identical electron counts across data_v2/v3/v4. Together they make the mistakes above
+structurally impossible rather than merely unlikely.</p>
+</section>

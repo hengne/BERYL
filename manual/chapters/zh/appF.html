@@ -1,0 +1,69 @@
+<section class="chapter" id="appF" data-title="附录 F：术语表、缩写与文档历史">
+<h1>附录 F：术语表、缩写与文档历史</h1>
+
+<h2>F.1 物理与探测器术语</h2>
+
+<table class="data" id="tab-appF-gloss"><caption>术语表</caption>
+<thead><tr><th>术语</th><th>释义</th></tr></thead>
+<tbody>
+<tr><td>轫致辐射（bremsstrahlung）</td><td>电子在材料中受原子核库仑场减速而辐射光子的过程。LHCb 中大部分辐射发生在磁铁之前的 VELO 材料里；只有磁铁前辐射会使径迹动量偏离真实电子动量</td></tr>
+<tr><td>辐射长度（radiation length, X₀）</td><td>高能电子能量因轫致辐射降到 1/e 所经过的平均材料厚度；材料预算以 X₀ 为单位计量</td></tr>
+<tr><td>Molière 半径</td><td>电磁簇射横向宽度的特征尺度（约 90 % 的簇射能量所在的圆柱半径）；决定簇射在 ECAL 上横跨的 cell 数</td></tr>
+<tr><td>shashlik 量能器</td><td>铅/闪烁体层叠、波长位移光纤读出的取样量能器技术；LHCb ECAL 即为此类，分 Inner/Middle/Outer 三个 cell 尺寸不同的区</td></tr>
+<tr><td>饱和（saturation）</td><td>ECAL 的 12 位 ADC 在 3839 计数（约 10 GeV 横能）处截断，超出的能量丢失；99 % 的 Z 电子至少有一个饱和 cell，是分辨率的首要限制</td></tr>
+<tr><td>簇（cluster）</td><td>量能器中相邻 cell 的能量团，对应一个光子的沉积（或部分沉积）；电子的“主簇”是其自己的簇中能量最高的一个</td></tr>
+<tr><td>光子道（photon road / corridor）</td><td>ECAL 面上从 B 点（磁铁前辐射的估计落点）到 E 点（径迹外推出口点）的线段；轫致辐射光子应落在其附近，邻近簇即沿它搜索</td></tr>
+<tr><td>BremAdder</td><td>LHCb 默认重建中把轫致辐射光子簇的能量加回电子四动量的标准工具</td></tr>
+<tr><td>响应（response, R）</td><td>修正后 p<sub>T</sub> 与真值 p<sub>T</sub> 之比；本手册的主要分辨率变量</td></tr>
+<tr><td>σ68</td><td>分布的 16 % 到 84 % 分位的半宽；对高斯等于标准差，但对有尾巴的分布稳健得多</td></tr>
+<tr><td>DSCB</td><td>双边 Crystal Ball 函数（高斯核 + 两侧幂律尾），用于拟合 m<sub>ll</sub> 峰位与宽度</td></tr>
+<tr><td>BW ⊗ 高斯</td><td>相对论 Breit–Wigner（Γ<sub>Z</sub> 固定 2.4952 GeV）与高斯分辨率的卷积，m<sub>ll</sub> 分辨率的另一种拟合模型</td></tr>
+<tr><td>PIT</td><td>概率积分变换（probability integral transform）：真值在预测分布中的累积概率；分布校准时应均匀，用于检验逐电子不确定度的可信度</td></tr>
+<tr><td>覆盖率（coverage）</td><td>真值落在预测的中心 X % 区间内的实际比例；BERYL 68 % 区间实际覆盖约 70 %</td></tr>
+<tr><td>无辐射电子（no-brem / spike）</td><td>径迹动量在真值 ±3 % 内的电子（占 31.3 %），其径迹分辨率 σ68 = 0.013 与缪子相当</td></tr>
+<tr><td>混合密度网络（MDN）</td><td>输出 K 个高斯的权重、中心与宽度而非单一数值的网络；本项目中 K = 4，读出取中位数</td></tr>
+<tr><td>粒子流（particle flow, PF）</td><td>本研究中的用法：p = p<sub>trk</sub> + E<sub>γ</sub>，把“径迹 + 找回的光子能量”的结构写进网络，而非泛指全事件粒子流重建</td></tr>
+<tr><td>VELO / TT / IT / OT (T 站)</td><td>LHCb 径迹探测器：顶点Locator（磁铁前）、Tracker Turicensis（磁铁前）、内/外径迹室（磁铁后，合称 T 站）</td></tr>
+<tr><td>SPD / PS（Prs）</td><td>闪烁平板探测器与 preshower：ECAL 前的两层闪烁体，用于电荷/光子区分与早期簇射测量；Run 3 已拆除（80 个全局量中有 2 个来自它们）</td></tr>
+<tr><td>ECAL / HCAL</td><td>电磁 / 强子量能器</td></tr>
+<tr><td>Kalman 节点残差</td><td>径迹 Kalman 拟合在各测量点的残差（及其误差），pull = 残差/误差；本手册的 14 个径迹残差统计量由此而来</td></tr>
+</tbody></table>
+
+<h2>F.2 缩写表</h2>
+
+<table class="data" id="tab-appF-abbr"><caption>缩写</caption>
+<thead><tr><th>缩写</th><th>全称</th></tr></thead>
+<tbody>
+<tr><td>BERYL</td><td>Bremsstrahlung-aware Electron Regression Yielding Likelihoods（软件包与算法名）</td></tr>
+<tr><td>ADC</td><td>analog-to-digital converter（模数转换计数）</td></tr>
+<tr><td>AUC</td><td>area under the ROC curve</td></tr>
+<tr><td>CLI</td><td>command-line interface</td></tr>
+<tr><td>CT</td><td>Cell Transformer（只用 cell token 的基线算法代号）</td></tr>
+<tr><td>CVMFS</td><td>CERN Virtual Machine File System</td></tr>
+<tr><td>DSCB</td><td>double-sided Crystal Ball</td></tr>
+<tr><td>DST / µDST</td><td>data summary tape / micro-DST（LHCb 数据层）</td></tr>
+<tr><td>FSR</td><td>final-state radiation（末态辐射）</td></tr>
+<tr><td>LCG</td><td>LHC Computing Grid（亦指其软件栈）</td></tr>
+<tr><td>MAE</td><td>mean absolute error</td></tr>
+<tr><td>MC</td><td>Monte Carlo（模拟）</td></tr>
+<tr><td>MDN</td><td>mixture-density network</td></tr>
+<tr><td>MLP</td><td>multi-layer perceptron</td></tr>
+<tr><td>MPS</td><td>Metal Performance Shaders（Apple GPU 的 PyTorch 后端）</td></tr>
+<tr><td>NLL</td><td>negative log-likelihood</td></tr>
+<tr><td>npz</td><td>numpy 的压缩数组文件格式</td></tr>
+<tr><td>ONNX</td><td>Open Neural Network Exchange（模型交换格式；onnxruntime 为其推理引擎）</td></tr>
+<tr><td>PF</td><td>particle flow</td></tr>
+<tr><td>PIT</td><td>probability integral transform</td></tr>
+<tr><td>RMS</td><td>root mean square</td></tr>
+<tr><td>ThOr</td><td>LHCb 的触发离线统一 functor 框架（B 层备选形态）</td></tr>
+</tbody></table>
+
+<h2>F.3 文档历史</h2>
+
+<table class="data" id="tab-appF-hist"><caption>文档历史</caption>
+<thead><tr><th>版本</th><th>日期</th><th>内容</th></tr></thead>
+<tbody>
+<tr><td>v1.0</td><td>2026 年 10 月</td><td>首版。对应软件 BERYL 1.0.0 与模型包 BERYL-v1.0.0（特征规范 1.0，spec 哈希 d332edbe7dd0…）：Run 2 Z→ee 训练，σ68 = 0.0445</td></tr>
+</tbody></table>
+
+</section>

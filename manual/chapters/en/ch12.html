@@ -1,0 +1,98 @@
+<section class="chapter" id="ch12" data-title="Selections and alternative uses">
+<h1>Selections and alternative uses</h1>
+
+<p>The previous chapters asked how to correct every electron as well as possible. This chapter changes the angle: if an analysis is willing to trade efficiency for resolution, can the per-electron information of the mixture density (no-radiation probability, predicted width, estimated radiated fraction) be used to select good electrons? And once selected, is it better to use the bare track momentum? For events known to be Z→ee, can the Z mass constrain the pair further? The answers decide how BERYL's outputs should be used in real analyses.</p>
+
+<table class="data" id="tab-ch12-codes"><caption>Codes used in this chapter (the full list is defined in <a href="#ch01" class="xref"></a>).</caption>
+<thead><tr><th>Code</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>RECO</td><td>Default reconstruction (track momentum + BremAdder photon recovery)</td></tr>
+<tr><td>T8</td><td>CT + track, gated two-head model (its gate head is a candidate selection discriminant)</td></tr>
+<tr><td>T9</td><td>CT + track features, mixture-density output, large</td></tr>
+<tr><td>P3</td><td>Particle flow, large (its gate head is a candidate selection discriminant)</td></tr>
+<tr><td>P4</td><td>Particle-flow inputs + mixture-density output, track anchor (its pinned-component weight π₀ is a candidate selection discriminant)</td></tr>
+<tr><td>P5</td><td>Particle-flow inputs + mixture-density output, reco anchor (seed 42)</td></tr>
+<tr><td>R1</td><td>Selection strategy: rank electrons by a no-radiation probability, keep the top fraction, and use the bare track momentum for the kept ones (p = p<sub>trk</sub>·e<sup>c₀</sup>, c₀ = +0.0073 being the median track-momentum offset of training no-brem electrons); the rest are discarded</td></tr>
+<tr><td>Z1</td><td>T9's per-electron mixture densities + a Z-mass-constrained fit of the electron pair (valid only for known Z→ee)</td></tr>
+<tr><td>MU</td><td>Z→μμ muons, default reconstruction (resolution reference)</td></tr>
+</tbody></table>
+
+<h2>R1: select low-radiation electrons and use the track momentum</h2>
+
+<p>The motivation is direct: the track momentum of non-radiating electrons is already excellent (σ68 = 0.0133, close to the muon level), so if such electrons can be identified reliably, no calorimeter correction is needed for them at all. R1 ranks electrons by a 'no pre-magnet radiation' probability, keeps the top fraction, and assigns p = p<sub>trk</sub>·e<sup>c₀</sup> to the kept ones. The discriminant itself uses calorimeter + track information (by default the probability mass of P5's mixture inside the ±3% track window) and requires no new training.</p>
+
+<p><a href="#tab-ch12-auc" class="xref"></a> compares the candidate discriminants. All reach AUC 0.88–0.91 for identifying truly non-radiating electrons (track momentum within ±3% of the truth, 31% of the sample), and all rely on calorimeter information — with track information only (p, η and fit residuals) the AUC is just 0.71 (see the track-residual study at the end of this chapter). The selection itself works: at 30% kept, the purity (the fraction of kept electrons that are truly non-radiating) is 76%, against 31% in the full sample.</p>
+
+<table class="data" id="tab-ch12-auc"><caption>AUC of the candidate selection discriminants for truly non-radiating electrons (test set).</caption>
+<thead><tr><th>Discriminant</th><th>AUC</th></tr></thead>
+<tbody>
+<tr><td>P3 particle-flow gate head</td><td>0.909</td></tr>
+<tr><td>P5 no-radiation probability (mixture mass inside the ±3% track window)</td><td>0.908</td></tr>
+<tr><td>T8 gate head</td><td>0.905</td></tr>
+<tr><td>P4 pinned-component weight π₀</td><td>0.885</td></tr>
+<tr><td>P5 predicted width (narrower first)</td><td>0.880</td></tr>
+<tr><td>Track information only (p, η, fit residuals; reference)</td><td>0.71</td></tr>
+</tbody></table>
+
+<p>The key result is negative: <strong>at no keep fraction is R1 better than P5 evaluated on the same kept electrons</strong>. <a href="#tab-ch12-scan" class="xref"></a> shows the keep-fraction scan (discriminant: P5 no-radiation probability). The more electrons are kept, the more radiating electrons leak in; their track momenta are systematically low, so R1's median slides down (0.9875 at 50% kept, 0.9701 at 70%) and the m<sub>ee</sub> peak follows, while P5 still compensates part of the loss on the same electrons. Other discriminants do not change the conclusion: with P4's π₀ at 30% kept, for example, the purity is 71.8%, the track σ68 is 0.0250 against P5's 0.0220, and the m<sub>ee</sub> DSCB σ is 2.39 (track) against 2.29 (P5).</p>
+
+<table class="data" id="tab-ch12-scan"><caption>Keep-fraction scan of R1 (discriminant: P5 no-radiation probability; test set of 46,901 electrons). R1 σ68 is the response σ68 of the kept electrons using the track momentum; the P5 columns are evaluated on the same electrons; pair efficiency is the fraction of Z candidates with both electrons kept; the last two columns give the m<sub>ee</sub> DSCB σ [GeV].</caption>
+<thead><tr><th>keep</th><th>purity</th><th>R1 σ68</th><th>R1 median</th><th>P5 σ68 (same)</th><th>P5 median</th><th>pair eff.</th><th>m<sub>ee</sub> σ: R1</th><th>m<sub>ee</sub> σ: P5</th></tr></thead>
+<tbody>
+<tr><td>20%</td><td>84%</td><td>0.0175</td><td>1.0005</td><td>0.0167</td><td>1.0029</td><td>4%</td><td>1.78</td><td>2.05</td></tr>
+<tr><td>30%</td><td>76%</td><td>0.0213</td><td>0.9973</td><td>0.0200</td><td>1.0034</td><td>8%</td><td>2.29</td><td>2.14</td></tr>
+<tr><td>40%</td><td>68%</td><td>0.0272</td><td>0.9931</td><td>0.0239</td><td>1.0040</td><td>15%</td><td>2.66</td><td>2.41</td></tr>
+<tr><td>50%</td><td>58%</td><td>0.0354</td><td>0.9875</td><td>0.0277</td><td>1.0046</td><td>23%</td><td>3.01</td><td>2.59</td></tr>
+<tr><td>60%</td><td>50%</td><td>0.0470</td><td>0.9797</td><td>0.0314</td><td>1.0052</td><td>34%</td><td>3.52</td><td>2.75</td></tr>
+<tr><td>70%</td><td>44%</td><td>0.0638</td><td>0.9701</td><td>0.0346</td><td>1.0057</td><td>47%</td><td>4.18</td><td>2.77</td></tr>
+<tr><td>80%</td><td>39%</td><td>0.0858</td><td>0.9586</td><td>0.0378</td><td>1.0059</td><td>62%</td><td>5.30</td><td>2.97</td></tr>
+<tr><td>100%</td><td>31%</td><td>0.1542</td><td>0.9278</td><td>0.0458</td><td>1.0060</td><td>100%</td><td>5.01</td><td>3.46</td></tr>
+</tbody></table>
+
+<p>The reason is fundamental: <strong>R1 is a degenerate case of P5</strong>. P5's mixture already contains a narrow component pinned on the track momentum; for electrons the network judges non-radiating, P5's read-out is approximately the track momentum. R1 turns this soft judgement into a hard cut and discards the rest — like T8's gate, a misjudgement has no cushion: a radiating electron misclassified as non-radiating may keep a track momentum 30% low in R1, whereas in P5 the remaining mixture components still correct it.</p>
+
+<p>The price is efficiency. m<sub>ee</sub> requires both electrons to pass: at 50% kept only 23% of the pairs remain, at 20% only 4%. At 20% kept, R1's m<sub>ee</sub> residual σ68 reaches 1.26 GeV, close to the muons' 1.1 GeV — but with only 4% of the events. <strong>Usable conclusion</strong>: if an analysis can trade efficiency for resolution, select on P5's no-radiation probability or predicted width and still use P5's momentum — that beats switching to the track momentum; <a href="#tab-ch12-scan" class="xref"></a> doubles as a lookup table of working points.</p>
+
+<h2>Cutting on the estimated radiated fraction</h2>
+
+<p>Another reconstructible selector is P5's own estimate of the radiated fraction,</p>
+<div class="eq" id="eq-ch12-fhat" data-tex="\hat{f} = 1 - p_{\mathrm{trk}}/\hat{p}_{\mathrm{P5}}"></div>
+<p>which uses only reconstructed quantities (the track momentum and P5's prediction) and correlates with the true radiated fraction at 0.91. <a href="#tab-ch12-bremcut" class="xref"></a> gives two working points. The f̂ ≤ 50% cut costs almost nothing (93.5% of electrons, 87.4% of pairs kept) and improves σ68 from 0.0458 to 0.0420 — it removes only the most extreme tail that P5 can least correct. The real gain comes from f̂ ≤ 10%: σ68 = <strong>0.0277</strong>, 54.8% of electrons within ±2%, m<sub>ee</sub> DSCB σ = 2.62 GeV (muon reference 2.37) — at the price of keeping 52% of the electrons and 25% of the pairs. In that subset 56% of the electrons are truly non-radiating and 7% still radiate more than 10% — the estimate is imperfect but good enough to isolate the cleanest sample. Even the tightest subset remains a factor 1.9 from the muon resolution, showing once more that the gap lives in saturated electrons, not in the selection.</p>
+
+<table class="data" id="tab-ch12-bremcut"><caption>Working points of cuts on P5's estimated radiated fraction f̂ (m<sub>ee</sub> subsets require both electrons to pass).</caption>
+<thead><tr><th>Cut</th><th>electrons kept</th><th>truly no-brem</th><th>true radiation still above cut</th><th>pairs kept</th><th>response median</th><th>response σ68</th><th>within ±2%</th><th>m<sub>ee</sub> peak [GeV]</th><th>m<sub>ee</sub> DSCB σ [GeV]</th></tr></thead>
+<tbody>
+<tr><td>none</td><td>100.0% (46,901)</td><td>31%</td><td>—</td><td>100.0% (18,600)</td><td>1.0060</td><td>0.0458</td><td>40.3%</td><td>90.96</td><td>3.46</td></tr>
+<tr><td>f̂ ≤ 50%</td><td>93.5% (43,864)</td><td>33%</td><td>1.2%</td><td>87.4% (16,252)</td><td>1.0061</td><td>0.0420</td><td>42.2%</td><td>91.02</td><td>3.36</td></tr>
+<tr><td>f̂ ≤ 10%</td><td>52.0% (24,389)</td><td>56%</td><td>7.0%</td><td>25.2% (4,696)</td><td>1.0049</td><td>0.0277</td><td>54.8%</td><td>91.13</td><td>2.62</td></tr>
+</tbody></table>
+
+<h2>The Z-mass-constrained pair fit (Z1)</h2>
+
+<p>For events known to be Z→ee, the two electrons' corrections can be constrained jointly: Z1 takes the mixture densities p₁(y₁), p₂(y₂) that T9 predicts for each electron and multiplies them by the Z-mass probability distribution as a link,</p>
+<div class="eq" id="eq-ch12-z1" data-tex="p\left(y_1, y_2\right) \propto p_1\left(y_1\right) \cdot p_2\left(y_2\right) \cdot P_Z\left(\log m_{\mathrm{reco}} + \frac{y_1 + y_2}{2}\right)"></div>
+<p>then reads out the median of each electron's marginal posterior. The result: the single-electron σ68 improves from T9's 0.0485 to <strong>0.0428</strong>, with 42.6% within ±2% and the m<sub>ee</sub> DSCB σ shrinking to 1.04 GeV. Two limitations must be kept in mind: it is valid only for events known to be Z→ee (P<sub>Z</sub> is the Z lineshape); and because m<sub>ee</sub> is narrowed by the constraint itself, <strong>it can no longer serve as an independent check</strong> — the 1.04 GeV mass width is a product of the fit assumption, not a resolution measurement. For anything beyond a Z analysis, Z1 does not apply.</p>
+
+<h2>The Z mass as a training target: two negative results (a parallel study)</h2>
+
+<p>A parallel study tried the more aggressive option of putting Z-mass information directly into the training loss of the per-electron network. Both variants failed, and they are worth recording as a warning (run tables in appendix <a href="#appB" class="xref"></a>):</p>
+<ul>
+<li><strong>Mass/shape-constraint trainings</strong>: the shape difference between the corrected and true m<sub>ee</sub> distributions (a one-dimensional Wasserstein distance or a histogram χ²) was added to the loss. The m<sub>ee</sub> peak indeed narrows (DSCB σ from 5.13 to 4.56 GeV for the shape term at λ = 1), but this is <strong>sculpting</strong>: the model pushes every electron's p<sub>T</sub> towards the typical Z value — the fitted slope of p<sub>T</sub> against the truth falls from 0.863 to 0.652, the single-electron σ68 degrades by 31%, and pairing electrons from different events produces about 20% extra events near 91 GeV out of nothing. The χ² shape-constraint version is equally negative (single-electron σ68 from 0.052 to 0.075; χ²/ndf of the corrected mass distribution against the truth from 8.7 to 12.0). The root cause: the corrected mass distribution is the truth convolved with the single-electron resolution, so demanding the same shape as the truth is demanding zero resolution — impossible, and the network is left scrambling the per-electron correction under noisy gradients.</li>
+</ul>
+<p>Conclusion: the Z mass lineshape should be a <strong>check</strong>, not a training target; the right place to exploit the Z mass is an inference-time pair constraint like Z1 (or the classical few-parameter scale &amp; smearing in-situ calibration), not the training loss.</p>
+
+<h2>Two small conclusions</h2>
+
+<p><strong>No direction correction is needed.</strong> All algorithms correct only the magnitude of the momentum and keep the measured track direction. This is justified: the track direction error maps to 10–20 MeV on p<sub>x</sub> and p<sub>y</sub>, about 1/200 of the momentum error, so correcting the direction would be pointless.</p>
+
+<p><strong>Track residuals help selection only marginally.</strong> A systematic study of track-fit residuals (the reference for R1's selectors) found an AUC of 0.713 for separating electrons with pre-magnet radiation using all residual features, against 0.710 with (p, η) alone — the residuals add almost nothing; only for electrons radiating inside the magnet (true E<sub>mid</sub>/p &gt; 3%, about 5.5%) do they genuinely discriminate (AUC 0.79 versus 0.62). This is consistent with the closure tests of <a href="#ch10" class="xref"></a>: the track is blind to pre-magnet radiation, so selection must rely on calorimeter information.</p>
+
+<div class="lessons"><h3>Lessons</h3><ul>
+<li>Selecting low-radiation electrons works (calorimeter + track discriminants reach AUC ≈ 0.91), but using the bare track momentum afterwards (R1) is never better than P5 on the same electrons — R1 is a degenerate case of P5, and the information thrown away by the hard cut is still being used by P5's soft mixture.</li>
+<li>To trade efficiency for resolution, select on P5's no-radiation probability / predicted width / estimated radiated fraction and keep using P5's momentum; <a href="#tab-ch12-scan" class="xref"></a> and <a href="#tab-ch12-bremcut" class="xref"></a> are working-point tables (e.g. f̂ ≤ 10%: σ68 0.0277, 54.8% within ±2%, 25% of pairs kept).</li>
+<li>The Z1 pair fit pushes the single-electron σ68 to 0.0428 for known Z→ee, but m<sub>ee</sub> is constrained (DSCB σ 1.04 GeV is not a resolution measurement) and cannot be used as an independent check.</li>
+<li>Putting the Z mass shape into the training loss sculpts a fake peak (~20% extra events near 91 GeV in the mixed-pair test): the Z mass is a check, not a training target.</li>
+<li>Direction corrections are unnecessary (10–20 MeV ≈ 1/200 of the momentum error); track residuals add nothing over (p, η) for the no-radiation discriminant (AUC 0.713 versus 0.710) except for in-magnet radiation.</li>
+</ul></div>
+
+</section>

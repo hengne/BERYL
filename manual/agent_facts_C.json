@@ -1,0 +1,313 @@
+{
+ "A_data_and_detector": {
+  "geom_ecal": {
+   "n_electrons": 20000,
+   "n_unique_cells": 6008,
+   "unique_cells_by_area": {
+    "Outer": 2680,
+    "Middle": 1792,
+    "Inner": 1536
+   },
+   "cell_size_mm": {
+    "Outer": 122.1,
+    "Middle": 61.24,
+    "Inner": 40.9
+   },
+   "x_range_mm": [
+    -3846.14990234375,
+    3846.14990234375
+   ],
+   "y_range_mm": [
+    -3113.550048828125,
+    3113.550048828125
+   ],
+   "frac_electrons_leading_cell_in_area": {
+    "Outer": 0.3754930598494702,
+    "Middle": 0.3069444148312403,
+    "Inner": 0.3175625253192896
+   }
+  },
+  "data_kin": {
+   "pT": {
+    "true_median": 42.12807258890561,
+    "reco_median": 36.46615712173163,
+    "true_mean": 43.05334903701616,
+    "reco_mean": 37.453458304278435
+   },
+   "eta": {
+    "true_median": 2.9237526672423786,
+    "reco_median": 2.92366526078977,
+    "true_mean": 2.966930202518737,
+    "reco_mean": 2.9669304925335447
+   },
+   "phi": {
+    "true_median": 0.013920866332072618,
+    "reco_median": 0.014074744691589964,
+    "true_mean": 0.004408371590614481,
+    "reco_mean": 0.004537426905050449
+   },
+   "p": {
+    "true_median": 403.4147382633583,
+    "reco_median": 351.0915222167969,
+    "true_mean": 491.64782371453526,
+    "reco_mean": 427.1305236816406
+   },
+   "n_electrons": 46901,
+   "frac_pT_true_above_20GeV": 0.996481951344321,
+   "frac_pT_reco_above_20GeV": 1.0,
+   "eta_true_min": 1.9994672303830963,
+   "eta_true_max": 4.4874252989235845
+  },
+  "data_ncells": {
+   "cells_mean": 41.06726935459798,
+   "cells_median": 41.0,
+   "cells_max": 84,
+   "frac_at_cap_96": 0.0,
+   "clusters_mean": 3.531310633035543,
+   "clusters_frac_zero": 0.1979062280121959,
+   "clusters_max": 8,
+   "clusters_frac_at_cap_8": 0.20941984179441803,
+   "sat_mean": 1.2743438306219483,
+   "sat_frac_zero": 0.00852860280164602,
+   "sat_median": 1.0,
+   "sat_max": 4,
+   "frac_cells_saturated": 0.03103064437078941
+  },
+  "data_split": {
+   "train": {
+    "files": 165,
+    "electrons": 355587
+   },
+   "val": {
+    "files": 20,
+    "electrons": 43362
+   },
+   "test": {
+    "files": 22,
+    "electrons": 46901
+   }
+  },
+  "data_reco_vs_trk": {
+   "frac_identical_rtol1e-4": 0.9390844544892433,
+   "frac_identical_rtol1e-3": 0.9390844544892433,
+   "n": 46901,
+   "frac_reco_above_trk": 0.0609155455107567,
+   "median_ratio_when_different": 3.8753599434280757,
+   "median_pTtrk_over_true": 0.9209825737002818,
+   "median_pTreco_over_true": 0.9246778879829157,
+   "frac_brem_added_but_no_truth_brem": 0.014350717535876793
+  }
+ },
+ "B_saturation": {
+  "sat_adc": {
+   "n_cells": 1926096,
+   "n_saturated_cells": 0,
+   "frac_saturated": 0.0,
+   "adc_max": 3838.9999866485596,
+   "adc_min": -4.999999888241291,
+   "n_cells_above_3839": 0,
+   "electrons_with_sat_cell": 0.991471397198354,
+   "mean_sat_cells_per_electron": 1.2743438306219483,
+   "leading_cell_saturated_frac": 0.9843286923519754,
+   "adc_median": 9.999999776482582
+  },
+  "sat_energy": {
+   "n_electrons": 46901,
+   "median_true_deposit_share_in_sat_cells": 0.798150402987576,
+   "median_true_in_sat_over_ptrue": 0.7751865241227119,
+   "median_hidden_over_ptrue": 0.46302041518672193,
+   "mean_hidden_over_ptrue": 0.4494291838034177,
+   "median_hidden_over_readout_cellsum": 0.8889611709479855,
+   "p16_p84_hidden_over_readout": [
+    0.44138501581823797,
+    1.5750841759029686
+   ],
+   "median_readout_cellsum_over_ptrue": 0.5180474107742832,
+   "median_true_cellsum_over_ptrue": 0.9788985324655944,
+   "photon_share_in_sat_median_brem_gt3pct": 0.7260145348206325,
+   "n_electrons_brem_gt3pct": 28919,
+   "frac_electrons_brem_gt3pct": 0.6165966610520032,
+   "photon_share_in_sat_median_all_with_photon_deposit": 0.6859086820922687,
+   "frac_electrons_with_photon_deposit_in_cells": 0.8472740453295239,
+   "note": "the 46 % check value is hidden energy / p_true; the share of the true deposit sitting in saturated cells is larger (second field)"
+  },
+  "sat_control": {
+   "RECO": {
+    "sigma68": 0.13753471589756694,
+    "median": 0.9246778855045867,
+    "within_2pct": 0.2520202127886399,
+    "mee_dscb_sigma": 5.44818236434764,
+    "mee_dscb_mu": 83.96323305326429,
+    "mee_sigma68": 10.528081475239517
+   },
+   "P1": {
+    "sigma68": 0.05659439564094115,
+    "median": 1.0014097373501951,
+    "within_2pct": 0.35621841751775013,
+    "mee_dscb_sigma": 3.9422217158345942,
+    "mee_dscb_mu": 90.1557014636639,
+    "mee_sigma68": 5.248595992025116
+   },
+   "P1c": {
+    "sigma68": 0.026077631599809803,
+    "median": 1.0019849468804796,
+    "within_2pct": 0.5853606532909746,
+    "mee_dscb_sigma": 2.40461444520121,
+    "mee_dscb_mu": 90.88973686593992,
+    "mee_sigma68": 4.233553279718805
+   },
+   "MC_truth_mee_dscb": 1.2101904822747045,
+   "improvement_sigma68_P1_to_P1c": 0.5392188342241986,
+   "n_pairs": 18600
+  },
+  "desat_cell": {
+   "classical": {
+    "n_cells": 59583,
+    "cell_log_median": -0.5211558675763589,
+    "cell_log_s68": 0.45418496995114926,
+    "electron_hidden_log_median": -0.5928140786743711,
+    "electron_hidden_log_s68": 0.4219899223396384,
+    "n_electrons": 46367
+   },
+   "clipped_readout_same_cells": {
+    "cell_log_median": -0.911474489728426,
+    "cell_log_s68": 0.4624168517676853,
+    "electron_hidden_log_median": -0.9824569900411444,
+    "electron_hidden_log_s68": 0.37198142166119097
+   },
+   "network_P3_t_tot": {
+    "n_cells": 59740,
+    "cell_log_median": 0.021569424805503504,
+    "cell_log_s68": 0.1634621858400292,
+    "electron_hidden_log_median": 0.019740724200356004,
+    "electron_hidden_log_s68": 0.0718945848141462,
+    "n_electrons": 46482
+   },
+   "clipped_readout_data_v3_cells": {
+    "cell_log_median": -0.9109731176383427,
+    "cell_log_s68": 0.46256964020080554
+   },
+   "desat_info_json_test_cell_log_s68": 0.4546076448587831,
+   "template_lambda_mm": {
+    "0": [
+     21.711516557834408,
+     21.78665929975392,
+     0.9038638204586609
+    ],
+    "1": [
+     12.495895329803687,
+     79.9709926136853,
+     0.9982404883621787
+    ],
+    "2": [
+     8.615755406481597,
+     65.30753149781717,
+     0.9695061941695171
+    ]
+   },
+   "corr_log_classical_vs_truth": 0.7926532443130514
+  },
+  "desat_lateral": {
+   "truth_seed_cell_fraction_p16_p50_p84": {
+    "Outer": [
+     0.38969730505950956,
+     0.8579925474927532,
+     0.937720117927652
+    ],
+    "Middle": [
+     0.1738032436006179,
+     0.686253570197741,
+     0.8477596684936078
+    ],
+    "Inner": [
+     0.1769451163995577,
+     0.6341547548709398,
+     0.7780676934143105
+    ]
+   },
+   "truth_first_ring_fraction_p16_p50_p84": {
+    "Outer": [
+     0.05903628109448393,
+     0.13776244415136446,
+     0.6046505269633262
+    ],
+    "Middle": [
+     0.13245608246961732,
+     0.2910387865352482,
+     0.7982969912749333
+    ],
+    "Inner": [
+     0.18489909290829326,
+     0.3258534061660503,
+     0.776350289100059
+    ]
+   },
+   "readout_ring_over_true_seed_energy_p16_p50_p84": {
+    "Outer": [
+     0.08165475467585082,
+     0.2305832160222767,
+     0.6686265063883655
+    ],
+    "Middle": [
+     0.18713359483093114,
+     0.38993098591918246,
+     0.8930730220187467
+    ],
+    "Inner": [
+     0.2606760036843486,
+     0.46050054422690934,
+     0.9814421947056876
+    ]
+   },
+   "n_saturated_seed_electrons": {
+    "Outer": 17303,
+    "Middle": 14107,
+    "Inner": 14596
+   },
+   "n_nobrem_electrons": {
+    "Outer": 5543,
+    "Middle": 4720,
+    "Inner": 4398
+   },
+   "cell_size_mm": {
+    "Outer": 122.1,
+    "Middle": 61.24,
+    "Inner": 40.9
+   },
+   "moliere_radius_mm": 35.0,
+   "cell_size_over_moliere": {
+    "Outer": 3.4885714285714284,
+    "Middle": 1.7497142857142858,
+    "Inner": 1.1685714285714286
+   },
+   "ring_over_seed_spread_ratio_p84_over_p16": {
+    "Outer": 8.18845772108002,
+    "Middle": 4.772382119980156,
+    "Inner": 3.7649886481078307
+   }
+  },
+  "win_tokens": {
+   "window_cells_mean": 37.58973156222682,
+   "window_cells_max": 96,
+   "own_in_window_mean": 31.38726253171574,
+   "extra_digits_mean": 6.202469030511076,
+   "extra_digits_median": 4.0,
+   "own_list_cells_mean_v4": 41.06726935459798,
+   "frac_window_cells_in_own_digit_list_by_cid": 0.8349956551234377,
+   "frac_window_cells_in_cluster_flag": 0.8349956551234377,
+   "agreement_cid_vs_flag": 1.0,
+   "frac_in_own_list_by_chebyshev_ring": {
+    "ring_0": 1.0,
+    "ring_1": 0.9966325700661071,
+    "ring_2": 0.9188075164251591,
+    "ring_3": 0.6318950729594678,
+    "ring_4": 0.5178596639841875
+   },
+   "frac_in_own_list_3x3": 0.9969894528913937,
+   "frac_in_own_list_5x5": 0.9489116099589695,
+   "frac_in_own_list_7x7": 0.842832078847742,
+   "frac_extra_digits_with_energy_gt_0": 0.9273329162398334,
+   "frac_electrons_found_window": 0.9975267051875226
+  }
+ }
+}

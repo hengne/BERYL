@@ -1,0 +1,108 @@
+<section class="chapter" id="ch21" data-title="Integration into the LHCb software">
+<h1>Integration into the LHCb software</h1>
+
+<p>BERYL v1.0.0 delivers ntuple post-processing (tier A). This chapter explains where the input information the algorithm needs exists in the LHCb data tiers, the three-tier integration plan (A/B/C) into the LHCb software stack, the interface design of tier B (a C++ tool inside DaVinci), the official components that can be reused, and the Run 3 considerations. The chapter mirrors the package document <code>docs/INTEGRATION_LHCB.md</code>; statements marked "(to be verified)" have not been checked against the LHCb software stack.</p>
+
+<table class="data" id="tab-ch21-defs"><caption>Codes and terms used in this chapter</caption>
+<thead><tr><th>Code</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>RECO</td><td>Default reconstruction (LHCb standard electron: track + BremAdder recovery); the BERYL scale factor acts on its four-momentum</td></tr>
+<tr><td>P5-EC</td><td>The algorithm delivered as BERYL v1.0.0 (particle-flow mixture density, three-seed ensemble + post-calibration)</td></tr>
+<tr><td>DST / µDST</td><td>The full and the slimmed (Stripping) LHCb data tiers</td></tr>
+<tr><td>Turbo / FULL (Sprucing)</td><td>The two Run 3 stream classes: Turbo persists only the selected candidates, FULL keeps more reconstructed information for offline filtering</td></tr>
+<tr><td>TupleTool</td><td>The DaVinci C++ tool writing per-candidate branches into an ntuple; the TupleTool that produced this analysis's ntuples already retrieves digits, clusters and track measurements</td></tr>
+<tr><td>tier A / B / C</td><td>The three integration tiers: ntuple post-processing / algorithm inside DaVinci / reconstruction level (Rec)</td></tr>
+</tbody></table>
+
+<h2>Where the required information exists</h2>
+
+<p>The hard requirement of BERYL is <strong>cell-level digit information</strong> (the CaloDigits of the electron's own clusters: energy, ADC, saturation), plus all reconstructed clusters of the event, the track fit result (with the Kalman-node residuals) and the calorimeter summary quantities. Their availability per data tier:</p>
+
+<table class="data" id="tab-ch21-tiers"><caption>Availability of the required information in the LHCb data tiers</caption>
+<thead><tr><th>Information</th><th>Run 2 DST</th><th>Run 2 µDST (Stripping)</th><th>Run 3 Turbo</th><th>Run 3 FULL / Sprucing</th><th>This ntuple</th></tr></thead>
+<tbody>
+<tr><td>CaloDigits of the electron cluster (energy, ADC, saturation)</td><td>yes</td><td>usually no</td><td>must be persisted explicitly</td><td>can be present</td><td>yes</td></tr>
+<tr><td>All reconstructed clusters of the event</td><td>yes</td><td>no</td><td>must be persisted explicitly</td><td>yes</td><td>yes</td></tr>
+<tr><td>Track measurement residuals (Kalman nodes)</td><td>yes (fit result)</td><td>no</td><td>no</td><td>fit result must be persisted</td><td>yes</td></tr>
+<tr><td>Prs/Spd energy</td><td>yes</td><td>yes</td><td>detector removed</td><td>does not exist</td><td>yes</td></tr>
+</tbody></table>
+
+<p>Two conclusions:</p>
+
+<ul>
+<li><strong>Can it run at "DST level"?</strong> Yes, but only on the full DST, or on streams where digits and fit results are persisted. On µDST and on default Turbo the inputs are missing. This is exactly why the TupleTool of this analysis writes the digits into the ntuple itself.</li>
+<li><strong>Run 3 needs retraining.</strong> Two of the 80 global quantities are Prs/Spd energies, and the training MC has Run 2 geometry and the L0 trigger. The feature spec must drop these two entries (bundle major version +1) and the model must be retrained on Run 3 MC (see <a href="#ch19" class="xref"></a>). The network architecture itself is not tied to a data-taking period.</li>
+</ul>
+
+<h2>The three integration tiers</h2>
+
+<table class="data" id="tab-ch21-abc"><caption>Integration tiers A / B / C</caption>
+<thead><tr><th>Tier</th><th>Form</th><th>What changes</th><th>When</th></tr></thead>
+<tbody>
+<tr><td>A. Ntuple post-processing (<strong>delivered</strong>)</td><td>Python package + CLI (<code>beryl-correct</code>) reading the existing ntuple, writing a friend tree or a merged copy</td><td>Nothing in the LHCb framework</td><td>Now</td></tr>
+<tr><td>B. DaVinci algorithm (interface documented only)</td><td>C++ <code>TupleToolBeryl</code> (or a ThOr functor): recompute the same features from ProtoParticle → Track (fit result), CaloHypo → CaloCluster → CaloDigit, call onnxruntime, write the branches directly</td><td>C++ port of the feature computation inside Gaudi + onnxruntime linkage + a per-electron parity test against Python</td><td>Medium term</td></tr>
+<tr><td>C. Reconstruction level (Rec, long term)</td><td>Replace or complement the brem recovery of the electron hypothesis so that the corrected momentum becomes the ProtoParticle/Particle momentum</td><td>Collaboration review, Run 3 retraining without Prs/Spd, CPU-budget evaluation, a decision on how the corrected momentum and its uncertainty are stored in the event model</td><td>Long term</td></tr>
+</tbody></table>
+
+<h2>Tier B: the C++ TupleTool interface</h2>
+
+<p>Tier B currently exists <strong>as an interface specification only; no implementation is delivered</strong>. The design principle is "port the Python features line by line and call the same ONNX graph", so that the tier-B output agrees with tier A electron by electron. The existing TupleTool that produced this analysis's ntuples is the skeleton: it already retrieves digits, clusters and track measurements per candidate; tier B adds a single inference step after the features are computed.</p>
+
+<h3>Inputs and their sources (Gaudi event model)</h3>
+
+<table class="data" id="tab-ch21-inputs"><caption>Tier-B inputs: sources and the features they feed</caption>
+<thead><tr><th>Input</th><th>Source</th><th>Features it feeds</th></tr></thead>
+<tbody>
+<tr><td>Track quantities: P, PT, PX, PY, PZ, χ²/NDoF, NDoF, ghost probability, Velo/T/match fit χ² and NDoF, nLHCbID, first state (X, Y, Z, TX, TY), stored states (location, TX, TY), measurement detector / z / residual / residual error</td><td>ProtoParticle → Track, including the fit result</td><td>Global quantities, 6 slope-change quantities, 14 fit-residual statistics, track entry point (x<sub>b</sub>, y<sub>b</sub>)</td></tr>
+<tr><td>Electron cluster digits: CellID, E, ADC, fraction; cluster seed, E, ET, digit offset and count</td><td>CaloHypo → CaloCluster → CaloDigit</td><td>96 cell tokens × 23 features, main/brem cluster membership</td></tr>
+<tr><td>ECAL match quantities: has main cluster, main cluster index, main cluster E/X/Y, track X/Y, ΔR; CaloEoverP, CaloEcalE, CaloPrsE, CaloSpdE, CaloBremMatch, CaloBremChi2, InAccBrem</td><td>Existing Calo/brem matching tools</td><td>Global quantities, track exit point (x<sub>e</sub>, y<sub>e</sub>), photon corridor</td></tr>
+<tr><td>Event cluster container: seed, size, E, ET, X, Y, charged association count of every reconstructed cluster</td><td>Event-level CaloCluster container</td><td>Up to 8 neighbouring-cluster tokens (12 features each)</td></tr>
+<tr><td>Particle four-momentum (default reconstruction)</td><td>Particle</td><td>Global quantities 1–8; the base of the corrected four-momentum</td></tr>
+</tbody></table>
+
+<h3>The four hard requirements of the interface</h3>
+
+<ol>
+<li><strong>Feature computation.</strong> The C++ code must be a line-by-line port of <code>beryl/features.py</code> (with constants from <code>beryl/featurespec.py</code>), producing <code>cells (96,23)</code>, <code>mask (96)</code>, <code>clus (8,12)</code>, <code>kmask (8)</code>, <code>glob (80)</code>, the status bits and p<sub>trk</sub>. Normalisation uses the bundle's <code>stats.npz</code>. The port must be validated by a <strong>per-electron parity test on the same events</strong>: run the Python package on the ntuple and the C++ tool on the same input, and compare every feature of every electron (float32 round-off tolerance, as in the Python parity test).</li>
+<li><strong>Model loading.</strong> Load <code>ensemble.onnx</code> from the bundle (located by <code>BERYL_MODEL_PATH</code> or a data-package path) with onnxruntime; check the bundle's <code>spec_hash</code> against the one compiled into the C++ feature code and refuse to run on mismatch.</li>
+<li><strong>Inference and read-out.</strong> Inputs <code>cells, mask, clus, kmask, glob</code>; outputs <code>logpi, mu, sig</code> of shape (S,N,K). The C++ side reproduces the read-out of <code>beryl.mixture.quantiles</code> (median, 16 %, 84 % on the CDF grid with linear interpolation), the mean over seeds, and <code>calibration.json</code> (<code>log_scale − corr[digitize(width, edges)]</code>).</li>
+<li><strong>Outputs.</strong> The same branches as the Python package: <code>&lt;P&gt;_BERYL_PX/PY/PZ/PE/PT/P/Scale/Sigma/Q16/Q84/BremFrac/Status</code> and a version string, with the same status bits.</li>
+</ol>
+
+<div class="warn">A known difference to resolve before tier B starts: the research features obtain (x<sub>b</sub>, y<sub>b</sub>) by a <strong>straight-line extrapolation of the first state</strong> to the ECAL. In C++ the official extrapolator (<code>ITrackExtrapolator</code>) would normally be used, which changes these features slightly. There are two ways out: either the Python side changes in step (new feature-spec version, retraining or at least revalidation), or the C++ port keeps the straight-line rule. The choice must be made when tier B starts, because it decides whether the existing bundle can be reused.</div>
+
+<h2>Reusable official components (tier B)</h2>
+
+<table class="data" id="tab-ch21-reuse"><caption>LHCb components reusable by tier B</caption>
+<thead><tr><th>Need</th><th>Component</th><th>Remark</th></tr></thead>
+<tbody>
+<tr><td>Track extrapolation to the ECAL entry/exit</td><td><code>ITrackExtrapolator</code></td><td>The current (x<sub>b</sub>, y<sub>b</sub>) is a straight-line extrapolation of the first state; switching changes the features (see the warning above)</td></tr>
+<tr><td>Access to digits and clusters, cell-ID decoding</td><td><code>LHCb::Detector::Calo::CellID</code></td><td>Replaces the bit-manipulation decoding of the Python side</td></tr>
+<tr><td>Calorimeter geometry</td><td><code>DeCalorimeter</code></td><td>Instead of the hard-coded idealised grid (cell sizes 122.1/61.24/40.9 mm, z ≈ 12,650 mm)</td></tr>
+<tr><td>Brem-matching quantities</td><td>The official Calo tools behind <code>CaloBremMatch</code>, <code>CaloBremChi2</code>, <code>InAccBrem</code></td><td>Ready-made quantities, taken directly</td></tr>
+<tr><td>Neural-network inference</td><td>onnxruntime from the LCG stack</td><td>ONNX Runtime is available in the LCG stack (as stated in the design discussion; versions not individually verified)</td></tr>
+<tr><td>An existing ONNX wrapper inside the LHCb stack</td><td><strong>To be verified</strong></td><td>Whether the LHCb stack already provides a common ONNX wrapper has not been checked; inspect the Rec repository before tier B starts</td></tr>
+<tr><td>TupleTool skeleton</td><td>The existing TupleTool that produced these ntuples</td><td>Already retrieves digits, clusters and track measurements; tier B = it + one inference step</td></tr>
+</tbody></table>
+
+<h2>Run 3 considerations</h2>
+
+<ul>
+<li><strong>Prs/Spd are removed.</strong> A Run 3 model must be retrained with a new feature specification without these two entries (80 → 78 globals, major version +1); the v1.0.0 bundle cannot be reused.</li>
+<li><strong>Training MC.</strong> Run 3 Z→ee simulation is needed; the current training MC has Run 2 geometry and the L0 trigger. The availability of suitable Run 3 MC is a precondition (to be verified).</li>
+<li><strong>Data tiers.</strong> Turbo streams do not contain digits and fit results by default; the corresponding objects must be persisted explicitly. The FULL/Sprucing path can carry this information. Which streams can persist digits and fit results has to be confirmed with the people responsible for the streams (to be verified).</li>
+<li><strong>Trigger-level use</strong> is not part of the current plan; only tier C touches reconstruction-level integration, which requires collaboration review and a CPU-budget evaluation.</li>
+</ul>
+
+<h2>Open questions</h2>
+
+<ol>
+<li>Whether the LHCb stack already contains an ONNX wrapper to reuse (to be verified in Rec).</li>
+<li>The extrapolator choice for (x<sub>b</sub>, y<sub>b</sub>): keep the straight-line rule or move to <code>ITrackExtrapolator</code> (a feature-spec change).</li>
+<li>Whether tier B is in scope for a later round, and for which data streams digits and fit results can be persisted.</li>
+<li>Run 3: availability of Run 3 MC for retraining and the exact feature list without Prs/Spd.</li>
+<li>Data/MC validation on Z→ee data (peak position and width, possible scale and resolution correction) — outside the scope of the package, see <a href="#ch22" class="xref"></a>.</li>
+<li>Tier C: whether the corrected momentum may be adopted at reconstruction level and how its uncertainty is stored in the event model.</li>
+</ol>
+
+</section>

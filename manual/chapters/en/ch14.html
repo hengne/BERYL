@@ -1,0 +1,240 @@
+<section class="chapter" id="ch14" data-title="Architecture and design">
+<h1>Architecture and design</h1>
+
+<table class="data" id="tab-defs"><caption>Algorithm codes used in this chapter.</caption>
+<thead><tr><th>Code</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>P5</td><td>The particle-flow mixture-density model: the electron's own ECAL cells (up to 96), up to 8 neighbouring reconstructed clusters and 80 global quantities feed a three-layer Transformer whose output is a Gaussian mixture (K = 4) for log(p<sub>true</sub>/p<sub>reco</sub>), read out at the median. Single training seed 42.</td></tr>
+<tr><td>P5-E</td><td>Ensemble of the three P5 seeds (42, 7, 123): the mean of the three log-scale predictions.</td></tr>
+<tr><td>P5-C</td><td>Single-seed P5 with the width-binned post-calibration applied.</td></tr>
+<tr><td>P5-EC</td><td>Ensemble plus post-calibration: the final research recipe, packaged as the model bundle BERYL-v1.0.0.</td></tr>
+<tr><td>RECO</td><td>The default LHCb electron reconstruction stored in the ntuple (branches <code>ep_P</code>, <code>ep_PT</code>, …), the baseline that BERYL corrects.</td></tr>
+</tbody>
+</table>
+
+<p>This chapter describes how the research model P5-EC (the ensemble-and-calibrated particle-flow mixture-density model of <a href="#ch10" class="xref"></a>) is turned into a piece of software: what the package is called and why, the principles that govern its layout, the format of the model bundle it ships, and how the bundle is stored, located and executed. The algorithm itself — features, network, read-out — is the subject of <a href="#ch15" class="xref"></a>; installation and first use are in <a href="#ch16" class="xref"></a>.</p>
+
+<h2>The name and its meaning</h2>
+
+<p>BERYL is named after <em>beryllium</em>, the element LHCb uses for its beam pipe and for the RF foil of the vertex detector (VELO). Beryllium is chosen there precisely because its low atomic number minimises bremsstrahlung (the radiation of photons by electrons traversing material): every gram of low-Z material removed from the detector is momentum that stays in the electron instead of being radiated away. The software does for the reconstructed electron what beryllium does for the detector — it takes bremsstrahlung out of the measurement. It cannot prevent the radiation, but it learns, from the calorimeter cells around the electron and from the track, how much momentum was radiated before the magnet and puts it back into the four-momentum.</p>
+
+<p>Beryl is also the mineral — emerald and aquamarine are varieties of it — whose clarity gave the element its name. That is the second half of the message: a correction that is applied to every electron of an analysis should be transparent and understood, not a black box. This manual exists for that reason.</p>
+
+<p>If an acronym is preferred, BERYL stands for <strong>B</strong>remsstrahlung-aware <strong>E</strong>lectron <strong>R</strong>egression <strong>Y</strong>ielding <strong>L</strong>ikelihoods. The word "likelihoods" is deliberate: the network does not return a single number but a full probability density for the correction — a Gaussian mixture for log(p<sub>true</sub>/p<sub>reco</sub>) — from which the central value, the per-electron uncertainty and the estimated radiated fraction are all read off (<a href="#ch15" class="xref"></a>). The naming convention that follows from the choice is:</p>
+
+<table class="data" id="tab-naming"><caption>Naming convention of the package.</caption>
+<thead><tr><th>Item</th><th>Name</th></tr></thead>
+<tbody>
+<tr><td>Package / repository</td><td>BERYL (Python package <code>beryl</code>, distribution name <code>beryl-lhcb</code>)</td></tr>
+<tr><td>Output branch prefix</td><td><code>BERYL_</code> (e.g. <code>ep_BERYL_PX</code>)</td></tr>
+<tr><td>Model bundle version</td><td><code>BERYL-v1.0.0</code></td></tr>
+<tr><td>Command-line entry points</td><td><code>beryl-correct</code>, <code>beryl-validate</code>, <code>beryl-export</code></td></tr>
+<tr><td>Bundle locator</td><td>environment variable <code>BERYL_MODEL_PATH</code> or the <code>--model</code> option</td></tr>
+</tbody>
+</table>
+
+<h2>Design principles</h2>
+
+<p>Four decisions, fixed for the 1.0 series, shape everything in the package. They are summarised in <a href="#tab-decisions" class="xref"></a> and explained below.</p>
+
+<table class="data" id="tab-decisions"><caption>Design decisions fixed for BERYL v1.0.</caption>
+<thead><tr><th>Item</th><th>Decision</th></tr></thead>
+<tbody>
+<tr><td>Package name</td><td>BERYL (Python package <code>beryl</code>, branch prefix <code>BERYL_</code>, model version <code>BERYL-v1.0.0</code>, entry point <code>beryl-correct</code>)</td></tr>
+<tr><td>Default output mode</td><td>Friend tree: a new file with only the new branches, never a modification of the input</td></tr>
+<tr><td>ONNX</td><td>Delivered: <code>ensemble.onnx</code> is part of the model bundle</td></tr>
+<tr><td>Training code</td><td>Lives in the package, in <code>beryl/train</code> (optional install extra <code>[train]</code>)</td></tr>
+<tr><td>DaVinci integration</td><td>Documented as an interface only (<code>docs/INTEGRATION_LHCB.md</code>, <a href="#ch21" class="xref"></a>), not implemented in v1.0</td></tr>
+</tbody>
+</table>
+
+<h3>Training produces bundles; the package only consumes bundles</h3>
+
+<p>The single most important design rule is the responsibility split between the research pipeline and the package: <strong>the training workflow produces a model bundle; the inference package only consumes bundles.</strong> A bundle (<a href="#tab-bundle" class="xref"></a>) is a self-describing directory that contains everything inference needs — weights, normalisation statistics, calibration table, manifest — and nothing it does not. The package contains no path dependence on research directories such as <code>data_v4/</code>, <code>runs_v2/</code> or <code>pipeline/</code>: nothing in <code>beryl/</code> imports research code or reads research data at run time. This is what makes the package installable on any machine and testable against a frozen artefact.</p>
+
+<p>The rule has a second half. The <em>only</em> code shared between the training side and the inference side is <code>beryl/features.py</code> together with <code>beryl/featurespec.py</code>, and training must use them too. Feature computation is the one place where training and inference can silently diverge — a different scaling of one input out of 115 would degrade the correction without any error message — so there is exactly one implementation, written once in the package, used on both sides. The training extraction (<code>beryl/train/extract_training.py</code>) calls the same <code>compute_features</code> that the production command <code>beryl-correct</code> calls.</p>
+
+<h3>No truth, no cuts at inference</h3>
+
+<p>At inference no truth information is read and no row is dropped. The training selection (p<sub>T</sub> &gt; 20 GeV, 2 &lt; η &lt; 4.5, E/p &gt; 0.1, a valid calorimeter association) becomes a <em>status flag</em> rather than a cut: electrons outside the domain still receive a prediction, marked with the out-of-domain status bit, and electrons with genuinely missing inputs receive the identity correction (Scale = 1) and a missing-input bit (<a href="#ch15" class="xref"></a>). The output therefore always has exactly as many rows as the input, which is what makes the friend-tree mechanism of <a href="#ch17" class="xref"></a> safe.</p>
+
+<h3>Direction untouched, scale only</h3>
+
+<p>The corrected four-momentum is the default-reconstruction four-momentum multiplied by one number per electron; the direction is that of the default reconstruction, which is the track direction. The track direction error maps to only 10–20 MeV on p<sub>x</sub>/p<sub>y</sub> — about 1/200 of the momentum error — so a learned direction correction is unnecessary, and decoupling the direction from the track would actively fail whenever the standard bremsstrahlung recovery adds a photon on the wrong side. Scaling only is both the simplest and the most robust choice.</p>
+
+<h2>Package layout</h2>
+
+<p>The repository contains the Python package <code>beryl/ </code>, the shipped model bundle <code>models/BERYL-v1.0.0/</code>, the parity test suite <code>tests/</code>, the documentation <code>docs/</code> and the end-to-end validation script <code>scripts/validate_e2e.py</code>. <a href="#tab-modules" class="xref"></a> lists the modules of the package with their one-line roles; the binding interface contract of each module is <code>docs/INTERFACES.md</code>, and the full signatures are collected in <a href="#ch18" class="xref"></a>.</p>
+
+<table class="data" id="tab-modules"><caption>Modules of the <code>beryl</code> package and their roles.</caption>
+<thead><tr><th>Module</th><th>Role</th></tr></thead>
+<tbody>
+<tr><td><code>beryl/featurespec.py</code></td><td>The feature specification: geometry constants, feature-name lists (23 cell, 12 cluster, 80 global), selection thresholds, status-bit values, spec version and <code>spec_hash()</code>. Pure constants, no data.</td></tr>
+<tr><td><code>beryl/features.py</code></td><td>Feature computation: ntuple branches → (cells 96×23, mask, clus 8×12, kmask, glob 80, status bits). Pure numpy; the single implementation shared by training and inference.</td></tr>
+<tr><td><code>beryl/model.py</code></td><td>The <code>PFMDN</code> network definition (inference-only: no training code) and <code>load_seed()</code>, which loads a bundle <code>seedNN.pt</code> checkpoint with <code>strict=True</code>.</td></tr>
+<tr><td><code>beryl/mixture.py</code></td><td>Read-out of the 1-D Gaussian mixtures (numpy only): quantiles by bisection on the mixture CDF, with a vectorised Chebyshev error function.</td></tr>
+<tr><td><code>beryl/calibration.py</code></td><td>The width-binned post-calibration: a look-up subtraction in log space, and the function that builds the table from the validation set.</td></tr>
+<tr><td><code>beryl/bundle.py</code></td><td>Reading and verifying model bundles: manifest, statistics, calibration, optional checksum verification (<code>SHA256SUMS</code>), lazy torch import.</td></tr>
+<tr><td><code>beryl/corrector.py</code></td><td>The <code>Corrector</code> class: <code>from_bundle()</code> → <code>predict()</code> / <code>correct()</code>; backend selection (ONNX Runtime or torch); the bundle search logic.</td></tr>
+<tr><td><code>beryl/io_root.py</code></td><td>ROOT file I/O with uproot: reads the tree in chunks, computes features, applies the <code>Corrector</code>, writes the friend tree or (via a PyROOT subprocess) the merged copy.</td></tr>
+<tr><td><code>beryl/_merge_root.py</code></td><td>Helper run as a subprocess for <code>--mode merge</code>: PyROOT <code>AddFriend</code> + RDataFrame <code>Snapshot</code>; kept in a separate process so ROOT never shares a process with torch/onnxruntime.</td></tr>
+<tr><td><code>beryl/validate.py</code></td><td>Bundle validation: reproduces the test-set σ68 metric of a bundle on a <code>data_v4</code>-style npz file.</td></tr>
+<tr><td><code>beryl/export_onnx.py</code></td><td>Exports the seed ensemble as one ONNX graph and checks torch/ONNX agreement; rewrites <code>SHA256SUMS</code>.</td></tr>
+<tr><td><code>beryl/cli.py</code></td><td>The three command-line entry points <code>beryl-correct</code>, <code>beryl-validate</code>, <code>beryl-export</code>.</td></tr>
+<tr><td><code>beryl/train/</code></td><td>Training and packaging (optional extra <code>[train]</code>): <code>extract_training.py</code> (truth-bearing sample extraction), <code>train.py</code> (the training loop), <code>make_bundle.py</code> (three run directories → bundle). Described in <a href="#ch19" class="xref"></a>.</td></tr>
+</tbody>
+</table>
+
+<p>The dependency footprint is deliberately small: numpy, uproot and awkward are the only hard dependencies, plus either onnxruntime or torch for the network forward pass. Everything numerical in the read-out path is plain numpy — even the error function is implemented locally, so neither scipy nor torch is needed to evaluate the mixture quantiles.</p>
+
+<h2>The feature specification and its hash</h2>
+
+<p>The feature specification is the contract between a trained model and the code that feeds it. It lives in <code>beryl/featurespec.py</code> and consists only of constants: the geometry of the idealised Run 2 ECAL grid (cell sizes 122.1 / 61.24 / 40.9 mm for the Outer / Middle / Inner areas, cell-plane z positions 12 650 / 12 650 / 12 658 mm, grid centre index 31.5, ADC saturation at 3839), the token limits (96 cells, 8 clusters, neighbour search radius 600 mm), the training-domain thresholds, the three feature-name lists in their exact order, and the status-bit values. <a href="#tab-spec" class="xref"></a> gives the complete constant set.</p>
+
+<table class="data" id="tab-spec"><caption>Constants of the feature specification (<code>beryl/featurespec.py</code>, spec version 1.0).</caption>
+<thead><tr><th>Constant</th><th>Value</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>SPEC_VERSION</code></td><td><code>"1.0"</code></td><td>Version of the specification itself</td></tr>
+<tr><td><code>MAX_CELLS</code>, <code>MAX_CLUS</code></td><td>96, 8</td><td>Maximum number of cell and neighbour-cluster tokens</td></tr>
+<tr><td><code>CLUS_R</code></td><td>600.0 mm</td><td>Neighbour clusters are kept within this distance of the photon road</td></tr>
+<tr><td><code>CELL_SIZE</code></td><td>(122.1, 61.24, 40.9) mm</td><td>Cell size of ECAL area 0/1/2 (Outer/Middle/Inner)</td></tr>
+<tr><td><code>CELL_Z</code></td><td>(12650.0, 12650.0, 12658.0) mm</td><td>z of the cell plane per area</td></tr>
+<tr><td><code>GRID_CENTER</code></td><td>31.5</td><td>Cell centre = (index − 31.5) × size</td></tr>
+<tr><td><code>Z_ECAL</code></td><td>12650.0 mm</td><td>Reference z for the straight-line track extrapolation</td></tr>
+<tr><td><code>ADC_SAT</code></td><td>3839.0</td><td>ADC saturation value (≈ 10 GeV E<sub>T</sub>)</td></tr>
+<tr><td><code>DOMAIN</code></td><td>p<sub>T</sub> &gt; 20 000 MeV, 2.0 &lt; η &lt; 4.5, E/p &gt; 0.1</td><td>Training selection; defines the out-of-domain status bit</td></tr>
+<tr><td><code>CELL_NAMES</code>, <code>CLUS_NAMES</code>, <code>GLOB_NAMES</code></td><td>23, 12, 80 names</td><td>Feature names, verbatim from the research extraction code (<a href="#ch15" class="xref"></a>)</td></tr>
+<tr><td><code>STATUS_*</code></td><td>0 / 1 / 2 / 4</td><td>Status bits ok / missing input / out of domain / truncated</td></tr>
+</tbody>
+</table>
+
+<p>The mechanism that binds a bundle to a specification is the <strong>spec hash</strong>. <code>spec_hash()</code> serialises every constant of the module — version, geometry, thresholds, the three complete name lists and the status bits — to JSON with sorted keys and takes the SHA256 hex digest of the result. Any change to any constant, including a reordering of a single feature name, changes the hash. The hash of the specification the model was trained with is recorded in the bundle manifest (<code>spec_hash</code> field), and when a <code>Corrector</code> is constructed it recomputes <code>spec_hash()</code> from the installed code and compares the two.</p>
+
+<div class="note"><p>The interface contract (<code>docs/INTERFACES.md</code>) states that a hash mismatch must be <em>rejected</em>, and the planned C++ port (<a href="#ch21" class="xref"></a>) is required to refuse to run on mismatch. The v1.0.0 Python implementation is deliberately softer: it emits a <code>RuntimeWarning</code> naming both hashes but still runs, so that a bundle can be exercised with a modified spec during development. Treat the warning as an error in any production use: a model fed with features that differ from its training spec produces wrong numbers, not exceptions.</p></div>
+
+<p>The version string written into every output file, <code>BERYL-1.0.0 spec 1.0 d332edbe7dd0</code>, contains the bundle version, the spec version and the first 12 characters of the spec hash — enough to reproduce exactly which feature definition produced the numbers (<a href="#ch17" class="xref"></a>).</p>
+
+<h2>The model bundle</h2>
+
+<p>A model bundle is a directory <code>BERYL-vX.Y.Z/</code> with the fixed content of <a href="#tab-bundle" class="xref"></a>. Everything inference needs is in the bundle; everything that was only needed for training (multi-GB npz training samples, run directories) stays in the research area and is referred to only by checksums in <code>provenance.json</code>.</p>
+
+<table class="data" id="tab-bundle"><caption>Content of a BERYL model bundle (the shipped <code>models/BERYL-v1.0.0/</code>).</caption>
+<thead><tr><th>File</th><th>Content</th></tr></thead>
+<tbody>
+<tr><td><code>manifest.json</code></td><td>Name, version, feature-spec version and hash, anchor, K, network hyper-parameters, seed file names, ONNX file name, calibration file name, read-out rule, ensemble rule, training description, test metrics, creation date, author (<a href="#tab-manifest" class="xref"></a>).</td></tr>
+<tr><td><code>stats.npz</code></td><td>Feature normalisation statistics of the training set: <code>cell_mean/cell_std</code> (23), <code>clus_mean/clus_std</code> (12), <code>glob_mean/glob_std</code> (80), float32.</td></tr>
+<tr><td><code>seed42.pt</code>, <code>seed7.pt</code>, <code>seed123.pt</code></td><td>Torch <code>state_dict</code>s of the three seeds, 96 174 parameters each (≈ 396 KB per file, CPU tensors).</td></tr>
+<tr><td><code>ensemble.onnx</code></td><td>The three seeds exported as one graph with a dynamic batch axis. Inputs <code>cells (N,96,23)</code>, <code>mask (N,96)</code>, <code>clus (N,8,12)</code>, <code>kmask (N,8)</code>, <code>glob (N,80)</code>; outputs <code>logpi</code>, <code>mu</code>, <code>sig</code>, each <code>(S,N,K)</code> with S = 3 seeds. The read-out stays outside the graph, in numpy (and, for the DaVinci tier, in C++).</td></tr>
+<tr><td><code>calibration.json</code></td><td>The width-binned post-calibration table: 9 bin edges and 10 corrections, plus the source they were derived from (<a href="#ch15" class="xref"></a>).</td></tr>
+<tr><td><code>provenance.json</code></td><td>SHA256 of every source file used in training, run-directory names, training-history summaries.</td></tr>
+<tr><td><code>SHA256SUMS</code></td><td>Checksums of every file of the bundle; verified on request by <code>beryl.bundle.verify_checksums</code>.</td></tr>
+</tbody>
+</table>
+
+<p>The manifest is the bundle's self-description; <a href="#tab-manifest" class="xref"></a> lists its fields as shipped in BERYL-v1.0.0. Because the manifest names the hyper-parameters, the seed files, the read-out and the ensemble rule, the inference code contains no hard-coded model specifics beyond the <code>PFMDN</code> architecture itself: a retrained bundle with different seeds or a different calibration is a drop-in replacement.</p>
+
+<table class="data" id="tab-manifest"><caption>Fields of <code>manifest.json</code> in the shipped bundle (values of BERYL-v1.0.0).</caption>
+<thead><tr><th>Field</th><th>Value / meaning</th></tr></thead>
+<tbody>
+<tr><td><code>name</code>, <code>version</code></td><td><code>"BERYL"</code>, <code>"1.0.0"</code></td></tr>
+<tr><td><code>spec_version</code>, <code>spec_hash</code></td><td><code>"1.0"</code>, <code>d332edbe7dd0…</code> — the feature specification the model was trained with</td></tr>
+<tr><td><code>anchor</code></td><td><code>"reco"</code> — the target is log(p<sub>true</sub>/p<sub>reco</sub>) of the default reconstruction</td></tr>
+<tr><td><code>K</code></td><td>4 mixture components</td></tr>
+<tr><td><code>hparams</code></td><td><code>d_model 64, n_heads 4, n_layers 3, d_ffn 64, d_global 32, d_head 48</code></td></tr>
+<tr><td><code>seeds</code></td><td><code>["seed42.pt", "seed7.pt", "seed123.pt"]</code></td></tr>
+<tr><td><code>onnx</code>, <code>calibration</code></td><td>File names of the ONNX ensemble and the calibration table inside the bundle</td></tr>
+<tr><td><code>readout</code>, <code>ensemble</code></td><td><code>"median"</code>, <code>"mean_of_log_scale"</code></td></tr>
+<tr><td><code>training</code></td><td>Free-form description: target, data, loss, 96 174 parameters per seed, 50 epochs, batch 1024, learning rate 3×10<sup>−4</sup>, weight decay 10<sup>−4</sup>, seeds, best validation NLL of each seed</td></tr>
+<tr><td><code>metrics_test</code></td><td>Test-split metrics of the bundle: 46 901 electrons, σ68 0.1375 (RECO) → 0.0458 (single seed) → 0.0447 (ensemble) → <strong>0.0445</strong> (ensemble + calibration), median ratio 1.0002</td></tr>
+<tr><td><code>created</code>, <code>author</code></td><td>Creation timestamp (UTC) and author</td></tr>
+</tbody>
+</table>
+
+<p>Versioning follows a three-part rule (<a href="#tab-versioning" class="xref"></a>). The rationale: the feature spec is part of the model's identity — a model trained on one spec is a <em>different model</em> under another spec, hence a major bump. A retrain with the same spec keeps the interface and the meaning of every branch, hence minor. Documentation fixes change no number, hence patch.</p>
+
+<table class="data" id="tab-versioning"><caption>Versioning rules for model bundles.</caption>
+<thead><tr><th>Change</th><th>Version part</th><th>Example</th></tr></thead>
+<tbody>
+<tr><td>Feature-spec change (features added, removed, reordered, rescaled; geometry change)</td><td>major</td><td>Run 3 spec without the Prs/Spd features → v2.0.0</td></tr>
+<tr><td>Retraining, new seeds, new calibration table (same spec)</td><td>minor</td><td>Retrain on more MC → v1.1.0</td></tr>
+<tr><td>Documentation-only changes</td><td>patch</td><td>Manifest wording → v1.0.1</td></tr>
+</tbody>
+</table>
+
+<h2>Storage and deployment</h2>
+
+<p>A full bundle is about 2 MB — three checkpoints of ≈ 396 KB, the ONNX ensemble, statistics, calibration and metadata. That is small enough that the shipping location depends only on the phase of use (<a href="#tab-storage" class="xref"></a>). During development the bundle lives in <code>models/</code> inside the repository, under version control: small enough not to need separate management, and every checkout carries a reproducible model. For collaboration-wide production use the bundle is meant to be distributed as an LHCb data package (ParamFiles or a dedicated <code>BerylModels</code> package) via CVMFS, one directory per version — the standard LHCb practice for weight files, identical on all machines.</p>
+
+<table class="data" id="tab-storage"><caption>Storage of model bundles by phase.</caption>
+<thead><tr><th>Phase</th><th>Location</th><th>Reason</th></tr></thead>
+<tbody>
+<tr><td>Development / local</td><td><code>models/</code> inside the repository, under version control (≈ 2 MB)</td><td>Small enough not to need separate management; reproducible</td></tr>
+<tr><td>Collaboration / production</td><td>LHCb data package distributed via CVMFS, one directory per version</td><td>Standard LHCb practice for weight files; identical on all machines</td></tr>
+</tbody>
+</table>
+
+<p>The bundle in use is located in this order: (1) the <code>--model</code> command-line argument or the <code>path</code> argument of <code>Corrector.from_bundle()</code>; (2) the environment variable <code>BERYL_MODEL_PATH</code>; (3) the newest <code>models/BERYL-v*</code> directory shipped with the installed package (version numbers compared numerically). If none exists, loading fails with a clear error. This order means a production job never picks up a development bundle by accident: set <code>BERYL_MODEL_PATH</code> to the CVMFS path and the shipped bundle is ignored.</p>
+
+<h2>Runtime backends</h2>
+
+<p>The network forward pass can run on two backends. <strong>ONNX Runtime is the preferred backend</strong> for three reasons: it removes the torch dependency from inference installations (onnxruntime is a fraction of torch's size and is available in the LCG software stack); the same <code>ensemble.onnx</code> graph is usable from C++, which is exactly what the DaVinci integration tier needs (<a href="#ch21" class="xref"></a>); and the exported graph is checked numerically against the torch reference at export time (outputs must agree to better than 10<sup>−4</sup> on the mixture parameters and 10<sup>−5</sup> on the raw log scale). The torch path is kept as the reference implementation and for training.</p>
+
+<p>Backend selection is automatic: with <code>--backend auto</code> (the default) the <code>Corrector</code> uses onnxruntime if it is importable and falls back to torch otherwise. The ONNX session runs on the CPU execution provider; batches of at most 4 096 electrons are evaluated per call. Everything outside the forward pass — feature computation, mixture read-out, calibration, four-momentum scaling — is identical numpy code on both backends, so the choice of backend cannot change the physics output beyond the verified 10<sup>−5</sup> level. The end-to-end validation (<a href="#ch20" class="xref"></a>) confirms this on the full test split: the ROOT-path log scale through the ONNX backend differs from the research recipe by at most 2.66×10<sup>−7</sup> (median 1.9×10<sup>−8</sup>).</p>
+
+<h2>The system architecture</h2>
+
+<p><a href="#fig-arch" class="xref"></a> puts the pieces together. On the left, the training side — which lives in the research area and is not distributed — turns the truth-bearing Z → ee simulation ntuple into a model bundle via the training extra of the package. The bundle is the only artefact that crosses the boundary. On the right, the production side consumes it: the same feature code that produced the training samples computes the features of every electron of an analysis ntuple, the <code>Corrector</code> evaluates the three seeds, averages, calibrates, and the I/O layer writes the result as a friend tree (or, optionally, a merged copy). Below the boundary sit the two future integration tiers: the DaVinci tier reuses the same bundle through ONNX Runtime with a C++ port of the features, and the reconstruction tier is a long-term option after Run 3 retraining (<a href="#ch21" class="xref"></a>).</p>
+
+<figure id="fig-arch"><svg viewBox="0 0 900 430" style="width:170mm" font-family="Helvetica, Arial, sans-serif">
+<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#164f50"/></marker></defs>
+<rect x="10" y="30" width="380" height="290" rx="8" fill="#f4f8f6" stroke="#1f6f62" stroke-width="1.5"/>
+<text x="200" y="22" font-size="14" text-anchor="middle" fill="#0f3d3e" font-weight="bold">Training side (research area, not distributed)</text>
+<rect x="30" y="50" width="340" height="52" rx="5" fill="#ffffff" stroke="#7aa89b"/>
+<text x="200" y="72" font-size="12" text-anchor="middle">Z→ee MC ntuple (with truth)</text>
+<text x="200" y="90" font-size="12" text-anchor="middle">beryl.train.extract_training</text>
+<rect x="30" y="122" width="340" height="44" rx="5" fill="#ffffff" stroke="#7aa89b"/>
+<text x="200" y="141" font-size="12" text-anchor="middle">beryl.train.train × 3 seeds (42, 7, 123)</text>
+<text x="200" y="157" font-size="12" text-anchor="middle">uses beryl.features — the same code as inference</text>
+<rect x="30" y="186" width="340" height="40" rx="5" fill="#ffffff" stroke="#7aa89b"/>
+<text x="200" y="211" font-size="12" text-anchor="middle">beryl.train.make_bundle + calibration table</text>
+<rect x="30" y="246" width="340" height="54" rx="5" fill="#ffffff" stroke="#7aa89b"/>
+<text x="200" y="268" font-size="12" text-anchor="middle">parity tests: features bit-exact,</text>
+<text x="200" y="286" font-size="12" text-anchor="middle">σ68 = 0.0445 reproduced, ONNX ≡ torch</text>
+<rect x="470" y="30" width="420" height="290" rx="8" fill="#eef6fb" stroke="#3b82b6" stroke-width="1.5"/>
+<text x="680" y="22" font-size="14" text-anchor="middle" fill="#164f50" font-weight="bold">Production side (distributed)</text>
+<rect x="490" y="50" width="380" height="44" rx="5" fill="#ffffff" stroke="#7aa89b"/>
+<text x="680" y="69" font-size="12" text-anchor="middle">Analysis ntuple (Run 2: digits, clusters, track)</text>
+<text x="680" y="85" font-size="12" text-anchor="middle">beryl.features.compute_features — same code as training</text>
+<rect x="490" y="114" width="380" height="52" rx="5" fill="#ffffff" stroke="#7aa89b"/>
+<text x="680" y="135" font-size="12" text-anchor="middle">Corrector: 3 seeds (ONNX Runtime or torch)</text>
+<text x="680" y="151" font-size="12" text-anchor="middle">→ mean of log scale → width-binned calibration</text>
+<rect x="490" y="186" width="380" height="44" rx="5" fill="#ffffff" stroke="#7aa89b"/>
+<text x="680" y="205" font-size="12" text-anchor="middle">beryl.io_root: friend tree (default) or merged copy</text>
+<text x="680" y="221" font-size="12" text-anchor="middle">beryl-correct INPUT.root OUTPUT.root</text>
+<rect x="490" y="250" width="380" height="50" rx="5" fill="#ffffff" stroke="#7aa89b"/>
+<text x="680" y="271" font-size="12" text-anchor="middle">Branches &lt;P&gt;_BERYL_PX/PY/PZ/PE/PT/P,</text>
+<text x="680" y="289" font-size="12" text-anchor="middle">Scale/Sigma/Q16/Q84/BremFrac/Status, BERYL_Version</text>
+<rect x="240" y="350" width="420" height="56" rx="8" fill="#fdf6ec" stroke="#e08a1e" stroke-width="1.5"/>
+<text x="450" y="372" font-size="12" text-anchor="middle" font-weight="bold">Model bundle BERYL-vX.Y.Z</text>
+<text x="450" y="390" font-size="11.5" text-anchor="middle">development: models/ in the repository (≈ 2 MB) · production: CVMFS data package</text>
+<line x1="200" y1="320" x2="380" y2="350" stroke="#164f50" stroke-width="1.5" marker-end="url(#arr)"/>
+<line x1="520" y1="350" x2="680" y2="320" stroke="#164f50" stroke-width="1.5" marker-end="url(#arr)"/>
+<text x="450" y="338" font-size="11.5" text-anchor="middle" fill="#164f50">the only artefact that crosses the boundary</text>
+<rect x="10" y="380" width="200" height="44" rx="5" fill="#ffffff" stroke="#b9c7c3"/>
+<text x="110" y="398" font-size="11" text-anchor="middle">Tier B (interface only): DaVinci</text>
+<text x="110" y="414" font-size="11" text-anchor="middle">C++ features + onnxruntime</text>
+<rect x="700" y="380" width="190" height="44" rx="5" fill="#ffffff" stroke="#b9c7c3"/>
+<text x="795" y="398" font-size="11" text-anchor="middle">Tier C (long term): Rec</text>
+<text x="795" y="414" font-size="11" text-anchor="middle">Run 3 retraining, no Prs/Spd</text>
+<line x1="240" y1="396" x2="240" y2="396" stroke="none"/>
+<line x1="240" y1="380" x2="110" y2="380" stroke="#b9c7c3" stroke-width="1" marker-end="url(#arr)"/>
+<line x1="660" y1="380" x2="795" y2="380" stroke="#b9c7c3" stroke-width="1" marker-end="url(#arr)"/>
+</svg>
+<figcaption>System architecture of BERYL. The training side (left) produces the model bundle (centre); the production side (right) only consumes it. The sole code shared across the boundary is the feature computation. Tiers B (DaVinci) and C (reconstruction level) reuse the same bundle and are documented as interfaces (<a href="#ch21" class="xref"></a>).</figcaption>
+</figure>
+
+<p>Two properties of this architecture are worth stating explicitly. First, the bundle is the <em>only</em> coupling between research and production: a new model is deployed by publishing a new bundle directory, and an analysis pins its model by pointing <code>BERYL_MODEL_PATH</code> at one versioned directory. Second, the design degrades gracefully: without torch, without PyROOT, and without any LHCb software, the package still installs from PyPI-style sources, runs the ONNX backend on CPU, and writes friend trees with uproot alone. The optional pieces (torch, PyROOT, the training extra) attach at well-defined seams.</p>
+
+<div class="warn"><p>The feature computation is the safety-critical part of the system. Never reimplement it ad hoc for a new input format: port it, then prove parity against <code>beryl.features</code> on the same electrons (the package's own tests do exactly this for the research npz files, with a float32-round-off tolerance of 10<sup>−6</sup> absolute / 10<sup>−5</sup> relative on every feature). A silently diverging feature does not crash — it quietly worsens every momentum.</p></div>
+
+</section>

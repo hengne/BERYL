@@ -1,0 +1,246 @@
+<section class="chapter" id="ch18" data-title="Reference: CLI, Python API, branches">
+<h1>Reference: command line, Python API and output branches</h1>
+
+<table class="data" id="tab-defs"><caption>Algorithm codes used in this chapter.</caption>
+<thead><tr><th>Code</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>P5-EC</td><td>The recipe delivered by BERYL v1.0.0: three-seed ensemble of the particle-flow mixture-density model plus width-binned post-calibration. Test σ68 0.0445.</td></tr>
+</tbody>
+</table>
+
+<p>This chapter collects, in one place, the complete public surface of BERYL v1.0.0: the three command-line programs with every option and default, every public function and class of the Python package with its signature, the output branch dictionary, the status bits, the manifest fields and the environment variables. Everything is transcribed from the shipped source (<code>beryl/cli.py</code>, <code>beryl/*.py</code>, <code>models/BERYL-v1.0.0/manifest.json</code>); the narrative around these entries is in <a href="#ch16" class="xref"></a> and <a href="#ch17" class="xref"></a>.</p>
+
+<h2>Command line</h2>
+
+<h3><code>beryl-correct</code></h3>
+
+<p>Writes BERYL-corrected electron momenta for a ROOT file and prints a JSON summary (entries, per-particle status counts, output, elapsed seconds, version, mode). Exit code 1 with a message on stderr on failure.</p>
+
+<table class="data" id="tab-cli-correct"><caption><code>beryl-correct INPUT OUTPUT</code> — options and defaults (<code>beryl.cli.main_correct</code>).</caption>
+<thead><tr><th>Argument</th><th>Default</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>input</code> (positional)</td><td>—</td><td>Input ROOT file.</td></tr>
+<tr><td><code>output</code> (positional)</td><td>—</td><td>Output ROOT file.</td></tr>
+<tr><td><code>--tree</code></td><td><code>zee/DecayTree</code></td><td>Tree path inside the file (directory/name).</td></tr>
+<tr><td><code>--particles</code></td><td><code>ep em</code></td><td>Branch prefixes of the electrons (one or more, space-separated).</td></tr>
+<tr><td><code>--mode</code></td><td><code>friend</code></td><td><code>friend</code>: write only the new branches (use with <code>TTree::AddFriend</code>); <code>merge</code>: write original + new branches (needs PyROOT, ROOT ≥ 6.26).</td></tr>
+<tr><td><code>--model</code></td><td><code>None</code></td><td>Model bundle directory; <code>None</code> → <code>$BERYL_MODEL_PATH</code> or the shipped bundle.</td></tr>
+<tr><td><code>--backend</code></td><td><code>auto</code></td><td><code>auto</code> | <code>onnx</code> | <code>torch</code>; <code>auto</code> = onnxruntime if importable, else torch.</td></tr>
+<tr><td><code>--chunk</code></td><td><code>5000</code></td><td>Entries per processing chunk (int).</td></tr>
+</tbody>
+</table>
+
+<h3><code>beryl-validate</code></h3>
+
+<p>Reproduces the test-set metric of a model bundle on a <code>data_v4</code>-style npz file (keys <code>cell_feats, cell_mask, clus_feats, clus_mask, glob_feats, target</code>). Prints <code>BERYL-1.0.0: n=… sigma68(exp(log_scale - target)) = 0.04450 median = 1.00019</code> for the shipped bundle on the full test sample.</p>
+
+<table class="data" id="tab-cli-validate"><caption><code>beryl-validate</code> — options and defaults (<code>beryl.cli.main_validate</code>).</caption>
+<thead><tr><th>Argument</th><th>Default</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>--model</code></td><td><code>None</code></td><td>Model bundle directory; <code>None</code> → the shipped bundle.</td></tr>
+<tr><td><code>--data</code></td><td><code>data_v4/test.npz</code></td><td>npz file in research format (relative to the working directory).</td></tr>
+<tr><td><code>--preds</code></td><td><code>None</code></td><td>Optional reference predictions npz (reserved, currently unused).</td></tr>
+<tr><td><code>--backend</code></td><td><code>auto</code></td><td><code>auto</code> | <code>onnx</code> | <code>torch</code>.</td></tr>
+<tr><td><code>-n</code></td><td><code>None</code></td><td>Use only the first N rows (int; <code>None</code> = all).</td></tr>
+</tbody>
+</table>
+
+<h3><code>beryl-export</code></h3>
+
+<p>(Re)creates <code>ensemble.onnx</code> from the seed <code>.pt</code> files of a bundle, rewrites <code>SHA256SUMS</code> if present, and checks torch/ONNX agreement (asserts &lt; 10<sup>−4</sup> on the mixture parameters, &lt; 10<sup>−5</sup> median on the raw log scale). Requires the <code>[train]</code> extra (torch, onnx, onnxscript) and onnxruntime.</p>
+
+<table class="data" id="tab-cli-export"><caption><code>beryl-export</code> — options and defaults (<code>beryl.cli.main_export</code>).</caption>
+<thead><tr><th>Argument</th><th>Default</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>--model</code></td><td><em>required</em></td><td>Model bundle directory.</td></tr>
+<tr><td><code>--data</code></td><td><code>data_v4/test.npz</code></td><td>npz used for the torch/ONNX agreement check.</td></tr>
+<tr><td><code>--n</code></td><td><code>2000</code></td><td>Rows used for the agreement check.</td></tr>
+<tr><td><code>--opset</code></td><td><code>18</code></td><td>ONNX opset version of the export.</td></tr>
+</tbody>
+</table>
+
+<h2>Python API</h2>
+
+<p>Package metadata: <code>beryl.__version__ == "1.0.0"</code>, <code>beryl.__author__</code>, <code>beryl.__email__</code>. All quantities below are numpy arrays unless noted; shapes use N = number of electrons, K = mixture components (4), S = seeds (3).</p>
+
+<h3><code>beryl.featurespec</code> — constants and the spec hash</h3>
+
+<table class="data" id="tab-api-spec"><caption>Public names of <code>beryl.featurespec</code>.</caption>
+<thead><tr><th>Name</th><th>Signature / value</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>SPEC_VERSION</code></td><td><code>"1.0"</code></td><td>Feature-spec version.</td></tr>
+<tr><td><code>MAX_CELLS</code>, <code>MAX_CLUS</code></td><td><code>96</code>, <code>8</code></td><td>Token limits.</td></tr>
+<tr><td><code>CLUS_R</code></td><td><code>600.0</code></td><td>Neighbour-cluster road distance [mm].</td></tr>
+<tr><td><code>CELL_SIZE</code>, <code>CELL_Z</code></td><td><code>(122.1, 61.24, 40.9)</code>, <code>(12650.0, 12650.0, 12658.0)</code></td><td>Cell size / plane z per area [mm].</td></tr>
+<tr><td><code>GRID_CENTER</code>, <code>Z_ECAL</code></td><td><code>31.5</code>, <code>12650.0</code></td><td>Grid centre index; reference z [mm].</td></tr>
+<tr><td><code>ADC_SAT</code></td><td><code>3839.0</code></td><td>ADC saturation value.</td></tr>
+<tr><td><code>DOMAIN</code></td><td><code>{"pt_min": 20000.0, "eta_min": 2.0, "eta_max": 4.5, "eop_min": 0.1}</code></td><td>Training selection (MeV).</td></tr>
+<tr><td><code>CELL_NAMES</code>, <code>CLUS_NAMES</code>, <code>GLOB_NAMES</code></td><td>lists of 23 / 12 / 80 strings</td><td>Feature names in order (<a href="#ch15" class="xref"></a>).</td></tr>
+<tr><td><code>N_CELL_F</code>, <code>N_CLUS_F</code>, <code>N_GLOB_F</code></td><td><code>23</code>, <code>12</code>, <code>80</code></td><td>Feature counts.</td></tr>
+<tr><td><code>STATUS_OK</code>, <code>STATUS_MISSING_INPUT</code>, <code>STATUS_OUT_OF_DOMAIN</code>, <code>STATUS_TRUNCATED</code></td><td><code>0</code>, <code>1</code>, <code>2</code>, <code>4</code></td><td>Status bits (<a href="#tab-status" class="xref"></a>).</td></tr>
+<tr><td><code>spec_hash()</code></td><td><code>() -&gt; str</code></td><td>SHA256 hex digest of the JSON dump (sorted keys) of all spec constants.</td></tr>
+</tbody>
+</table>
+
+<h3><code>beryl.features</code> — feature computation</h3>
+
+<table class="data" id="tab-api-features"><caption>Public names of <code>beryl.features</code>.</caption>
+<thead><tr><th>Name</th><th>Signature / value</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>REQUIRED_PARTICLE_BRANCHES</code></td><td>list of 60 strings</td><td>Branch suffixes (without the <code>&lt;P&gt;_</code> prefix) that the input tree must contain per particle.</td></tr>
+<tr><td><code>OPTIONAL_PARTICLE_BRANCHES</code></td><td><code>["CaloDigitTruncated", "CaloClusterTruncated", "Track_MeasTruncated"]</code></td><td>Used for the truncated status bit when present.</td></tr>
+<tr><td><code>REQUIRED_EVENT_BRANCHES</code></td><td>list of 7 strings</td><td><code>RecoEcalCluster_Seed/Size/E/ET/X/Y/ChargedAssocCount</code>.</td></tr>
+<tr><td><code>FeatureBatch</code></td><td>dataclass</td><td>Fields: <code>cells (N,96,23) f32</code>, <code>mask (N,96) bool</code>, <code>clus (N,8,12) f32</code>, <code>kmask (N,8) bool</code>, <code>glob (N,80) f32</code>, <code>status (N,) i32</code>, <code>p_reco (N,4) f64</code> [MeV], <code>p_trk (N,) f64</code>, <code>pt_trk (N,) f64</code>.</td></tr>
+<tr><td><code>compute_features</code></td><td><code>(ev: dict, prefix: str) -&gt; FeatureBatch</code></td><td>Compute the features of every entry of an uproot chunk (<code>library="np"</code> dict) for particle <code>prefix</code> (<code>"ep"</code> → charge +1, anything else → −1). One row per entry; missing inputs get all-zero features and the missing-input bit.</td></tr>
+</tbody>
+</table>
+
+<h3><code>beryl.model</code> — the network (torch)</h3>
+
+<table class="data" id="tab-api-model"><caption>Public names of <code>beryl.model</code>.</caption>
+<thead><tr><th>Name</th><th>Signature</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>DEFAULT_HPARAMS</code></td><td><code>{"d_model": 64, "n_heads": 4, "n_layers": 3, "d_ffn": 64, "d_global": 32, "d_head": 48}</code></td><td>Hyper-parameters of the released bundle.</td></tr>
+<tr><td><code>FeatureNorm</code></td><td><code>(mean, std, clip=None)</code></td><td>Fixed (x − μ)/σ normalisation with optional clip (module).</td></tr>
+<tr><td><code>PFMDN</code></td><td><code>(nc, nk, ng, stats, K=4, d_model=64, n_heads=4, n_layers=3, d_ffn=64, d_global=32, d_head=48, dropout=0.1)</code></td><td>The mixture-density network. <code>forward(cells, mask, clus, kmask, glob) -&gt; (logpi, mu, sig)</code>, each (N, K).</td></tr>
+<tr><td><code>build</code></td><td><code>(stats, hparams=None, K=4) -&gt; PFMDN</code></td><td>Build with defaults overridden by <code>hparams</code>.</td></tr>
+<tr><td><code>trim_type_emb</code></td><td><code>(state) -&gt; state</code></td><td>Drop a 4th all-zero type-embedding row of older research checkpoints (copy).</td></tr>
+<tr><td><code>load_seed</code></td><td><code>(path, stats, hparams=None, K=4) -&gt; PFMDN</code></td><td>Load a bundle <code>seedNN.pt</code> state_dict (strict), eval mode, CPU; <code>path</code> may be an already loaded dict.</td></tr>
+</tbody>
+</table>
+
+<h3><code>beryl.mixture</code> — mixture read-out (numpy only)</h3>
+
+<table class="data" id="tab-api-mixture"><caption>Public names of <code>beryl.mixture</code>.</caption>
+<thead><tr><th>Name</th><th>Signature / value</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>GRID</code></td><td><code>np.linspace(-1.0, 3.4, 1761)</code></td><td>The default CDF grid for the quantile read-out.</td></tr>
+<tr><td><code>erf</code></td><td><code>(x) -&gt; np.ndarray</code></td><td>Vectorised error function, |error| &lt; 10<sup>−14</sup> (piecewise Chebyshev interpolant).</td></tr>
+<tr><td><code>quantiles</code></td><td><code>(logpi, mu, sig, ps=(0.5, 0.16, 0.84), grid=GRID) -&gt; np.ndarray (N, len(ps))</code></td><td>Quantiles of the mixtures Σ<sub>k</sub> π<sub>k</sub> N(μ<sub>k</sub>, σ<sub>k</sub>) by bisection on the CDF grid with linear interpolation; float64.</td></tr>
+</tbody>
+</table>
+
+<h3><code>beryl.calibration</code> — post-calibration</h3>
+
+<table class="data" id="tab-api-calib"><caption>Public functions of <code>beryl.calibration</code>.</caption>
+<thead><tr><th>Name</th><th>Signature</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>apply</code></td><td><code>(log_scale, key, edges, corr) -&gt; np.ndarray</code></td><td><code>log_scale - corr[np.digitize(key, edges)]</code>; <code>key</code> is the predicted width.</td></tr>
+<tr><td><code>make_table</code></td><td><code>(log_scale_raw_val, y_val, key_val, nb=10) -&gt; (edges, corr)</code></td><td>Build the table: median log-residual of the validation set in <code>nb</code> quantile bins of <code>key_val</code>; bins with ≤ 30 entries get 0.</td></tr>
+</tbody>
+</table>
+
+<h3><code>beryl.bundle</code> — model bundles</h3>
+
+<table class="data" id="tab-api-bundle"><caption>Public names of <code>beryl.bundle</code>.</caption>
+<thead><tr><th>Name</th><th>Signature</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>sha256_file</code></td><td><code>(path, block=1&lt;&lt;20) -&gt; str</code></td><td>SHA256 hex digest of a file.</td></tr>
+<tr><td><code>load_manifest</code></td><td><code>(path) -&gt; dict</code></td><td>Read <code>manifest.json</code>.</td></tr>
+<tr><td><code>verify_checksums</code></td><td><code>(path) -&gt; bool</code></td><td>Check every line of <code>SHA256SUMS</code>; raises <code>ValueError</code> listing mismatching/missing files.</td></tr>
+<tr><td><code>Bundle</code></td><td>dataclass</td><td>Fields: <code>path, manifest, stats, hparams, calibration, seeds, K</code>; properties <code>edges</code>, <code>corr</code> (float64 arrays from the calibration), <code>onnx_path</code>.</td></tr>
+<tr><td><code>load_bundle</code></td><td><code>(path, load_seeds=True, verify=False) -&gt; Bundle</code></td><td>Load manifest, <code>stats.npz</code>, calibration and (if <code>load_seeds</code>) the torch state_dicts; with <code>verify=True</code> first checks <code>SHA256SUMS</code>.</td></tr>
+<tr><td><code>write_sha256sums</code></td><td><code>(path) -&gt; None</code></td><td>(Re)write <code>SHA256SUMS</code> for every file of the bundle directory.</td></tr>
+</tbody>
+</table>
+
+<h3><code>beryl.corrector</code> — the Corrector</h3>
+
+<table class="data" id="tab-api-corrector"><caption>Public names of <code>beryl.corrector</code>.</caption>
+<thead><tr><th>Name</th><th>Signature</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>default_bundle_path</code></td><td><code>() -&gt; str</code></td><td><code>$BERYL_MODEL_PATH</code>, else the newest <code>models/BERYL-v*</code> directory next to the package root; raises <code>FileNotFoundError</code> if none.</td></tr>
+<tr><td><code>Corrector</code></td><td><code>(bundle: Bundle, backend: str = "auto", batch_size: int = 4096)</code></td><td>Constructor; <code>auto</code> = onnxruntime if importable, else torch. Warns (<code>RuntimeWarning</code>) if the bundle's spec hash differs from the installed <code>featurespec</code>. Attributes: <code>version</code>, <code>spec_hash</code>, <code>n_seeds</code>, <code>backend</code>, <code>batch_size</code>.</td></tr>
+<tr><td><code>Corrector.from_bundle</code></td><td><code>(path: str | None = None, backend: str = "auto") -&gt; Corrector</code></td><td>Class method; <code>path=None</code> → <code>default_bundle_path()</code>. Loads the torch seeds only when needed.</td></tr>
+<tr><td><code>predict</code></td><td><code>(fb: FeatureBatch) -&gt; dict[str, np.ndarray]</code></td><td>Keys: <code>log_scale, scale, sigma, q16, q84, brem_frac, status</code> — all (N,), float64 except <code>status</code> int32. Missing-input rows: <code>scale=1, log_scale=0</code>, NaN elsewhere.</td></tr>
+<tr><td><code>correct</code></td><td><code>(fb: FeatureBatch) -&gt; dict[str, np.ndarray]</code></td><td><code>predict()</code> plus <code>PX, PY, PZ, PE, PT, P</code> = <code>p_reco</code> × scale [MeV].</td></tr>
+</tbody>
+</table>
+
+<h3><code>beryl.io_root</code> — ROOT file I/O</h3>
+
+<table class="data" id="tab-api-io"><caption>Public functions of <code>beryl.io_root</code>.</caption>
+<thead><tr><th>Name</th><th>Signature</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>version_string</code></td><td><code>(corrector) -&gt; str</code></td><td><code>"BERYL-&lt;version&gt; spec &lt;SPEC_VERSION&gt; &lt;spec_hash[:12]&gt;"</code>.</td></tr>
+<tr><td><code>correct_file</code></td><td><code>(input_path, output_path, tree="zee/DecayTree", particles=("ep", "em"), mode="friend", corrector=None, chunk=5000, branch_prefix="BERYL") -&gt; dict</code></td><td>The full loop behind <code>beryl-correct</code>. Returns the summary dict (<code>n_entries</code>, <code>status_counts</code>, <code>output</code>, <code>elapsed_s</code>, <code>version</code>, <code>mode</code>). Raises <code>KeyError</code> listing missing branches; <code>mode="merge"</code> raises a clear error if <code>import ROOT</code> fails.</td></tr>
+</tbody>
+</table>
+
+<h3><code>beryl.validate</code> and <code>beryl.export_onnx</code></h3>
+
+<table class="data" id="tab-api-validate"><caption>Public functions of <code>beryl.validate</code> and <code>beryl.export_onnx</code>.</caption>
+<thead><tr><th>Name</th><th>Signature</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>validate.sigma68</code></td><td><code>(x) -&gt; float</code></td><td>Half of the 15.865–84.135 percentile range.</td></tr>
+<tr><td><code>validate.validate_bundle</code></td><td><code>(model=None, data="data_v4/test.npz", backend="auto", n=None, batch=4096, verbose=True) -&gt; dict</code></td><td>Run the bundle on a research npz; returns <code>{"n", "sigma68", "median", "version"}</code> of exp(log scale − target).</td></tr>
+<tr><td><code>export_onnx.export</code></td><td><code>(bundle_path, out=None, opset=18, verbose=True) -&gt; str</code></td><td>Write <code>ensemble.onnx</code> (dynamic batch axis; dynamo exporter with legacy fallback).</td></tr>
+<tr><td><code>export_onnx.check_agreement</code></td><td><code>(bundle_path, data="data_v4/test.npz", n=2000, bs=500) -&gt; dict</code></td><td>Max/median |torch − onnx| of the outputs and the raw log scale.</td></tr>
+<tr><td><code>export_onnx.build_ensemble</code></td><td><code>(bundle) -&gt; EnsembleWrapper</code></td><td>The S-seed ensemble as one torch module (outputs stacked on a leading S axis).</td></tr>
+</tbody>
+</table>
+
+<h2>Output branch dictionary</h2>
+
+<p>Written per particle prefix <code>&lt;P&gt;</code> (e.g. <code>ep</code>, <code>em</code>), in both friend and merge mode. The four-momentum is the default-reconstruction four-momentum × Scale — the direction is unchanged.</p>
+
+<table class="data" id="tab-branches"><caption>Branches written by <code>beryl-correct</code> / <code>correct_file</code>.</caption>
+<thead><tr><th>Branch</th><th>Type</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>&lt;P&gt;_BERYL_PX</code>, <code>_PY</code>, <code>_PZ</code>, <code>_PE</code></td><td>double</td><td>Corrected four-momentum [MeV].</td></tr>
+<tr><td><code>&lt;P&gt;_BERYL_PT</code>, <code>_P</code></td><td>double</td><td>Corrected transverse and total momentum [MeV].</td></tr>
+<tr><td><code>&lt;P&gt;_BERYL_Scale</code></td><td>double</td><td>Multiplicative correction F = exp(calibrated ensemble median of log(p<sub>true</sub>/p<sub>reco</sub>)); 1 for missing-input rows.</td></tr>
+<tr><td><code>&lt;P&gt;_BERYL_Sigma</code></td><td>double</td><td>Half of the 16–84 % interval of the predicted mixture in log space (per-electron uncertainty); NaN for missing-input rows.</td></tr>
+<tr><td><code>&lt;P&gt;_BERYL_Q16</code>, <code>_Q84</code></td><td>double</td><td>Scale factors at the 16 % / 84 % quantiles of the predicted mixture, calibration shift applied (asymmetric errors); NaN for missing-input rows.</td></tr>
+<tr><td><code>&lt;P&gt;_BERYL_BremFrac</code></td><td>double</td><td>Estimated fraction of the momentum radiated before the magnet, 1 − p<sub>trk</sub>/(|p<sub>reco</sub>|·Scale); NaN for missing-input rows.</td></tr>
+<tr><td><code>&lt;P&gt;_BERYL_Status</code></td><td>int32</td><td>Status bits (<a href="#tab-status" class="xref"></a>).</td></tr>
+<tr><td><code>BERYL_Version</code></td><td>string</td><td>Per-entry version string, e.g. <code>BERYL-1.0.0 spec 1.0 d332edbe7dd0</code> (bundle version, spec version, spec hash prefix).</td></tr>
+</tbody>
+</table>
+
+<h2>Status bits</h2>
+
+<table class="data" id="tab-status"><caption>Status bits of <code>&lt;P&gt;_BERYL_Status</code> (int32, OR-ed; test with <code>&amp;</code>).</caption>
+<thead><tr><th>Value</th><th>Constant</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>0</td><td><code>STATUS_OK</code></td><td>Normal prediction.</td></tr>
+<tr><td>1</td><td><code>STATUS_MISSING_INPUT</code></td><td>No calo association / no main cluster / invalid cluster index / no digits / no cell within ΔR = 0.2. Not corrected: Scale = 1; Sigma, Q16, Q84, BremFrac = NaN.</td></tr>
+<tr><td>2</td><td><code>STATUS_OUT_OF_DOMAIN</code></td><td>Corrected, but outside the training selection (p<sub>T</sub> &gt; 20 GeV, 2 &lt; η &lt; 4.5, E/p &gt; 0.1): extrapolation.</td></tr>
+<tr><td>4</td><td><code>STATUS_TRUNCATED</code></td><td><code>CaloDigitTruncated</code>, <code>CaloClusterTruncated</code> or <code>Track_MeasTruncated</code> was true.</td></tr>
+</tbody>
+</table>
+
+<h2>Manifest fields</h2>
+
+<table class="data" id="tab-manifest"><caption>Fields of <code>manifest.json</code> (values of the shipped BERYL-v1.0.0).</caption>
+<thead><tr><th>Field</th><th>Type</th><th>Meaning / value</th></tr></thead>
+<tbody>
+<tr><td><code>name</code></td><td>str</td><td><code>"BERYL"</code></td></tr>
+<tr><td><code>version</code></td><td>str</td><td>Bundle version, <code>"1.0.0"</code></td></tr>
+<tr><td><code>spec_version</code></td><td>str</td><td>Feature-spec version, <code>"1.0"</code></td></tr>
+<tr><td><code>spec_hash</code></td><td>str</td><td>SHA256 of the training feature spec, <code>d332edbe7dd0…</code>; checked (warning) at load.</td></tr>
+<tr><td><code>anchor</code></td><td>str</td><td>Correction anchor, <code>"reco"</code></td></tr>
+<tr><td><code>K</code></td><td>int</td><td>Mixture components, 4</td></tr>
+<tr><td><code>hparams</code></td><td>dict</td><td><code>d_model, n_heads, n_layers, d_ffn, d_global, d_head</code></td></tr>
+<tr><td><code>seeds</code></td><td>list[str]</td><td>Seed checkpoint file names</td></tr>
+<tr><td><code>onnx</code></td><td>str</td><td>ONNX ensemble file name, <code>"ensemble.onnx"</code></td></tr>
+<tr><td><code>calibration</code></td><td>str</td><td>Calibration file name, <code>"calibration.json"</code></td></tr>
+<tr><td><code>readout</code></td><td>str</td><td><code>"median"</code></td></tr>
+<tr><td><code>ensemble</code></td><td>str</td><td><code>"mean_of_log_scale"</code></td></tr>
+<tr><td><code>training</code></td><td>dict</td><td>Free-form: target, data, loss, n_params_per_seed 96 174, epochs 50, batch 1024, lr 3×10<sup>−4</sup>, weight_decay 10<sup>−4</sup>, seeds, best_val_nll</td></tr>
+<tr><td><code>metrics_test</code></td><td>dict</td><td>n_test 46 901; σ68 reco 0.1375, single seed 0.0458, ensemble 0.0447, ensemble + calibration 0.0445; median ratio 1.0002; metric definition</td></tr>
+<tr><td><code>created</code></td><td>str</td><td>Creation timestamp (UTC)</td></tr>
+<tr><td><code>author</code></td><td>str</td><td>Author</td></tr>
+</tbody>
+</table>
+
+<h2>Environment variables</h2>
+
+<table class="data" id="tab-env"><caption>Environment variables read by BERYL.</caption>
+<thead><tr><th>Variable</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>BERYL_MODEL_PATH</code></td><td>Model bundle directory used when neither <code>--model</code> nor a <code>path</code> argument is given. In production, point it at the versioned CVMFS data-package directory. If unset, the newest <code>models/BERYL-v*</code> shipped with the package is used. This is the only environment variable the package reads.</td></tr>
+</tbody>
+</table>
+
+</section>

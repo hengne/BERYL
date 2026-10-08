@@ -1,0 +1,356 @@
+<section class="chapter" id="ch15" data-title="The algorithm inside BERYL">
+<h1>The algorithm inside BERYL</h1>
+
+<table class="data" id="tab-defs"><caption>Algorithm codes used in this chapter.</caption>
+<thead><tr><th>Code</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>P5</td><td>The particle-flow mixture-density model (≤ 96 cell tokens + ≤ 8 cluster tokens + 1 global token, three-layer Transformer, K = 4 Gaussian mixture for log(p<sub>true</sub>/p<sub>reco</sub>), median read-out), single seed 42. Test σ68 0.0458.</td></tr>
+<tr><td>P5-E</td><td>Ensemble of the three P5 seeds (42, 7, 123), mean of the log-scale predictions. Test σ68 0.0447.</td></tr>
+<tr><td>P5-C</td><td>P5 with the width-binned post-calibration. Test σ68 0.0450.</td></tr>
+<tr><td>P5-EC</td><td>Ensemble plus post-calibration — the recipe delivered by BERYL v1.0.0. Test σ68 0.0445.</td></tr>
+<tr><td>RECO</td><td>The default LHCb electron reconstruction of the ntuple, including the standard bremsstrahlung recovery; the anchor of the correction target. Test σ68 0.1375 on the high-p<sub>T</sub> Z → ee test electrons.</td></tr>
+</tbody>
+</table>
+
+<p>This chapter specifies completely what BERYL v1.0.0 computes for one electron: the exact input features with their units, scalings and source branches (<a href="#tab-cells" class="xref"></a>–<a href="#tab-glob-k" class="xref"></a>), the status bits, the network equations, the mixture read-out, the ensemble and calibration formulas, and the definitions of the output quantities. Everything written here is a description of the code as shipped — <code>beryl/features.py</code>, <code>beryl/model.py</code>, <code>beryl/mixture.py</code>, <code>beryl/calibration.py</code>, <code>beryl/corrector.py</code> — so this chapter can be used as the reference when reimplementing any part of it (for example the C++ port of <a href="#ch21" class="xref"></a>). Why the features are what they are, and how the architecture was chosen, is the story of Part II, in particular <a href="#ch09" class="xref"></a> and <a href="#ch10" class="xref"></a>.</p>
+
+<h2>Overview: one electron, one FeatureBatch row</h2>
+
+<p>For every electron candidate of every event, <code>compute_features</code> builds one row of a <code>FeatureBatch</code>: up to 96 <strong>cell tokens</strong> (the individual ECAL cells of the electron's own clusters, 23 features each), up to 8 <strong>cluster tokens</strong> (neighbouring reconstructed clusters, 12 features each) and one <strong>global token</strong> (80 scalar quantities). Together with two validity masks, the status word and the reference momenta, this is the complete input:</p>
+
+<pre class="code"><code>cells   (N, 96, 23) float32   cell tokens, zero-padded; mask   (N, 96) bool
+clus    (N, 8, 12)  float32   cluster tokens, zero-padded; kmask (N, 8)  bool
+glob    (N, 80)     float32   the global token
+status  (N,)        int32     status bits (Section "Status bits")
+p_reco  (N, 4)      float64   PX, PY, PZ, PE of the default reconstruction [MeV]
+p_trk, pt_trk (N,)  float64   track momentum and transverse momentum [MeV]</code></pre>
+
+<p>The network turns these three token types into a Gaussian mixture over the correction target u = log(p<sub>true</sub>/p<sub>reco</sub>) of the default reconstruction. The read-out extracts the median and the 16 % / 84 % quantiles of the mixture; the three seeds are averaged in log space; a width-binned calibration table subtracts a small residual offset; exponentiation gives the multiplicative scale factor. The corrected four-momentum is the default four-momentum times this factor — the direction is never touched. The remainder of the chapter follows this chain step by step.</p>
+
+<h2>Cell features (23 per token)</h2>
+
+<p>The electron's own digits (<code>CaloDigit_*</code>) are assigned to the electron's clusters via <code>CaloCluster_DigitOffset/DigitCount</code>, de-duplicated by cell id (each cell keeps one entry), and sorted by decreasing energy; at most 96 survive. The CellID encodes column (bits 0–5), row (bits 6–11) and area (bits 12–13: 0 = Outer, 1 = Middle, 2 = Inner); the cell centre is (index − 31.5) × cell size with sizes 122.1 / 61.24 / 40.9 mm, at z = 12 650 / 12 650 / 12 658 mm. Two anchor points at the ECAL face are used repeatedly: the track <em>exit</em> point (x<sub>e</sub>, y<sub>e</sub>) from the ECAL match, and the track <em>entry</em> point (x<sub>b</sub>, y<sub>b</sub>), a straight-line extrapolation of the track's first state to z = 12 650 mm — the point where a photon radiated just before the magnet would land. The segment between them is the "photon road".</p>
+
+<table class="data" id="tab-cells"><caption>The 23 cell features (<code>featurespec.CELL_NAMES</code>, in order). Distances are given in the units used by the network input, after the scaling applied in <code>features.py</code>.</caption>
+<thead><tr><th>#</th><th>Name</th><th>Definition</th><th>Unit / scaling</th><th>Source branches</th></tr></thead>
+<tbody>
+<tr><td>0</td><td><code>e</code></td><td>Cell energy</td><td>GeV (MeV/1000)</td><td><code>CaloDigit_E</code></td></tr>
+<tr><td>1</td><td><code>et</code></td><td>Transverse energy E·ρ/√(ρ²+z²), ρ = √(x²+y²)</td><td>GeV</td><td><code>CaloDigit_E</code> + cell geometry</td></tr>
+<tr><td>2</td><td><code>x</code></td><td>Cell-centre x = (col − 31.5) × size</td><td>m (mm/1000)</td><td><code>CaloDigit_CellID</code> decode</td></tr>
+<tr><td>3</td><td><code>y</code></td><td>Cell-centre y = (row − 31.5) × size</td><td>m</td><td><code>CaloDigit_CellID</code> decode</td></tr>
+<tr><td>4</td><td><code>z</code></td><td>Cell-plane z of the cell's area</td><td>m</td><td>geometry constants</td></tr>
+<tr><td>5</td><td><code>col</code></td><td>Column index (CellID bits 0–5)</td><td>integer</td><td><code>CaloDigit_CellID</code></td></tr>
+<tr><td>6</td><td><code>row</code></td><td>Row index (CellID bits 6–11)</td><td>integer</td><td><code>CaloDigit_CellID</code></td></tr>
+<tr><td>7</td><td><code>eta</code></td><td>Cell pseudorapidity asinh(z/ρ)</td><td>—</td><td>cell geometry</td></tr>
+<tr><td>8</td><td><code>phi</code></td><td>Cell azimuth atan2(y, x)</td><td>rad</td><td>cell geometry</td></tr>
+<tr><td>9</td><td><code>dx</code></td><td>x − x of the main cluster</td><td>100 mm ((x−x<sub>main</sub>)/100)</td><td><code>EcalMatch_MainClusterX</code></td></tr>
+<tr><td>10</td><td><code>dy</code></td><td>y − y of the main cluster</td><td>100 mm</td><td><code>EcalMatch_MainClusterY</code></td></tr>
+<tr><td>11</td><td><code>adc</code></td><td>ADC count of the digit</td><td>10³ counts (ADC/1000)</td><td><code>CaloDigit_ADC</code></td></tr>
+<tr><td>12</td><td><code>saturated</code></td><td>ADC ≥ 3839 flag (the saturation value)</td><td>0/1</td><td><code>CaloDigit_ADC</code></td></tr>
+<tr><td>13</td><td><code>is_brem</code></td><td>Digit belongs to a non-main cluster of the electron (the bremsstrahlung cluster)</td><td>0/1</td><td><code>CaloCluster_DigitOffset/DigitCount</code>, <code>EcalMatch_MainClusterIndex</code></td></tr>
+<tr><td>14</td><td><code>fraction</code></td><td>Fraction of the digit energy assigned to this cluster</td><td>as stored</td><td><code>CaloDigit_Fraction</code></td></tr>
+<tr><td>15</td><td><code>dxe_cell</code></td><td>(x − x<sub>e</sub>) / cell size, clipped to ±10</td><td>cell units</td><td><code>EcalMatch_TrackX</code></td></tr>
+<tr><td>16</td><td><code>dye_cell</code></td><td>(y − y<sub>e</sub>) / cell size, clipped to ±10</td><td>cell units</td><td><code>EcalMatch_TrackY</code></td></tr>
+<tr><td>17</td><td><code>dxb_cell</code></td><td>(x − x<sub>b</sub>) / cell size, clipped to ±10</td><td>cell units</td><td>first-state extrapolation</td></tr>
+<tr><td>18</td><td><code>dyb_cell</code></td><td>(y − y<sub>b</sub>) / cell size, clipped to ±10</td><td>cell units</td><td>first-state extrapolation</td></tr>
+<tr><td>19</td><td><code>e_over_ptrk</code></td><td>Cell energy / track momentum</td><td>—</td><td><code>Track_P</code></td></tr>
+<tr><td>20</td><td><code>et_over_pttrk</code></td><td>Cell E<sub>T</sub> / track p<sub>T</sub></td><td>—</td><td><code>Track_PT</code></td></tr>
+<tr><td>21</td><td><code>cell_size</code></td><td>Cell size of the cell's area</td><td>m</td><td>area from CellID</td></tr>
+<tr><td>22</td><td><code>d_road_cell</code></td><td>Distance of the cell to the photon-road segment (x<sub>b</sub>,y<sub>b</sub>)→(x<sub>e</sub>,y<sub>e</sub>), in cell sizes, clipped to [0, 10]</td><td>cell units</td><td>geometry + ECAL match</td></tr>
+</tbody>
+</table>
+
+<p>Three details matter for reproducibility. First, electrons for which <em>no</em> cell lies within ΔR = 0.2 of the electron direction are treated as missing input (the research extraction dropped them), not as empty token sets. Second, the saturation flag (feature 12) is how the network knows that a cell's recorded energy is a lower bound — 99.1 % of the test electrons have at least one saturated cell (<a href="#ch11" class="xref"></a>). Third, <code>is_brem</code> tells the network which cells the standard reconstruction already attributed to a bremsstrahlung photon; much of the correction consists of finding radiated energy that this attribution missed.</p>
+
+<h2>Cluster features (12 per token)</h2>
+
+<p>From all reconstructed ECAL clusters of the event (<code>RecoEcalCluster_*</code>), the ones within 600 mm of the photon road and not belonging to the electron itself (excluded by seed CellID) are kept, sorted by increasing distance to the road, at most 8. These are the candidates for radiated photons that the default reconstruction did not add to the electron.</p>
+
+<table class="data" id="tab-clus"><caption>The 12 cluster features (<code>featurespec.CLUS_NAMES</code>, in order).</caption>
+<thead><tr><th>#</th><th>Name</th><th>Definition</th><th>Unit / scaling</th><th>Source branches</th></tr></thead>
+<tbody>
+<tr><td>0</td><td><code>log1pE</code></td><td>log(1 + E[GeV]) of the cluster</td><td>—</td><td><code>RecoEcalCluster_E</code></td></tr>
+<tr><td>1</td><td><code>ET</code></td><td>Cluster transverse energy</td><td>GeV</td><td><code>RecoEcalCluster_ET</code></td></tr>
+<tr><td>2</td><td><code>E_over_ptrk</code></td><td>Cluster E / track momentum, clipped at 10</td><td>—</td><td><code>RecoEcalCluster_E</code>, <code>Track_P</code></td></tr>
+<tr><td>3</td><td><code>dxB</code></td><td>(X − x<sub>b</sub>) / 100</td><td>100 mm</td><td><code>RecoEcalCluster_X</code></td></tr>
+<tr><td>4</td><td><code>dyB</code></td><td>(Y − y<sub>b</sub>) / 100</td><td>100 mm</td><td><code>RecoEcalCluster_Y</code></td></tr>
+<tr><td>5</td><td><code>dxE</code></td><td>(X − x<sub>e</sub>) / 100</td><td>100 mm</td><td><code>RecoEcalCluster_X</code></td></tr>
+<tr><td>6</td><td><code>dyE</code></td><td>(Y − y<sub>e</sub>) / 100</td><td>100 mm</td><td><code>RecoEcalCluster_Y</code></td></tr>
+<tr><td>7</td><td><code>d_road</code></td><td>Distance to the photon-road segment / 100</td><td>100 mm</td><td>cluster position + road</td></tr>
+<tr><td>8</td><td><code>size</code></td><td>Cluster size as stored (number of cells)</td><td>count</td><td><code>RecoEcalCluster_Size</code></td></tr>
+<tr><td>9</td><td><code>charged_assoc</code></td><td>Number of associated charged particles</td><td>count</td><td><code>RecoEcalCluster_ChargedAssocCount</code></td></tr>
+<tr><td>10</td><td><code>is_neutral</code></td><td>ChargedAssocCount == 0 (photon candidate)</td><td>0/1</td><td><code>RecoEcalCluster_ChargedAssocCount</code></td></tr>
+<tr><td>11</td><td><code>seed_cell_size</code></td><td>Cell size of the seed cell's area</td><td>m</td><td><code>RecoEcalCluster_Seed</code> decode</td></tr>
+</tbody>
+</table>
+
+<h2>Global features (80)</h2>
+
+<p>The 80 global quantities (<code>featurespec.GLOB_NAMES</code>) condense everything that is not a cell or a neighbour cluster: the electron kinematics, calorimeter summaries, the track and its fit quality, the ECAL match geometry, energy ratios against the track momentum, and per-measurement track-fit statistics. They are presented in logical groups; the numbers in the first column are the positions in the 80-vector.</p>
+
+<h3>Kinematics (8)</h3>
+<table class="data" id="tab-glob-a"><caption>Global features 0–7: default-reconstruction kinematics (prefix <code>&lt;P&gt;_</code>, e.g. <code>ep_</code>).</caption>
+<thead><tr><th>#</th><th>Name</th><th>Definition</th><th>Unit / scaling</th><th>Source</th></tr></thead>
+<tbody>
+<tr><td>0–5</td><td><code>P PT PX PY PZ PE</code></td><td>Momentum components and energy of the default reconstruction</td><td>GeV (MeV/1000)</td><td><code>&lt;P&gt;_P … &lt;P&gt;_PE</code></td></tr>
+<tr><td>6–7</td><td><code>ETA PHI</code></td><td>Pseudorapidity and azimuth</td><td>—, rad</td><td><code>&lt;P&gt;_ETA</code>, <code>&lt;P&gt;_PHI</code></td></tr>
+</tbody>
+</table>
+
+<h3>Calorimeter summary (16)</h3>
+<table class="data" id="tab-glob-b"><caption>Global features 8–23: calorimeter summary quantities.</caption>
+<thead><tr><th>#</th><th>Name</th><th>Definition</th><th>Unit / scaling</th><th>Source</th></tr></thead>
+<tbody>
+<tr><td>8</td><td><code>E1</code></td><td>Energy of the seed cell of the main cluster</td><td>GeV</td><td>own digits + <code>CaloCluster_Seed</code></td></tr>
+<tr><td>9</td><td><code>E4</code></td><td>Best 2×2 sum around the seed (same area only)</td><td>GeV</td><td>own digits</td></tr>
+<tr><td>10</td><td><code>E9</code></td><td>3×3 sum around the seed (same area only)</td><td>GeV</td><td>own digits</td></tr>
+<tr><td>11–12</td><td><code>HypoX HypoY</code></td><td>Position of the main cluster at the ECAL</td><td>m</td><td><code>EcalMatch_MainClusterX/Y</code></td></tr>
+<tr><td>13</td><td><code>ClusterE</code></td><td>Energy of the main cluster</td><td>GeV</td><td><code>EcalMatch_MainClusterE</code></td></tr>
+<tr><td>14</td><td><code>HypoE</code></td><td>Sum of the energies of the electron's own clusters</td><td>GeV</td><td><code>CaloCluster_E</code></td></tr>
+<tr><td>15</td><td><code>HypoEt</code></td><td>E<sub>T</sub> of the main cluster</td><td>GeV</td><td><code>CaloCluster_ET</code></td></tr>
+<tr><td>16</td><td><code>CaloChargedEcal</code></td><td>ECAL energy of the charged calorimeter hypothesis, clipped ≥ 0</td><td>GeV</td><td><code>CaloEcalE</code></td></tr>
+<tr><td>17</td><td><code>CaloEoverP</code></td><td>E/p of the calorimeter hypothesis</td><td>as stored</td><td><code>CaloEoverP</code></td></tr>
+<tr><td>18</td><td><code>PrsE</code></td><td>Preshower energy, clipped ≥ 0</td><td>GeV</td><td><code>CaloPrsE</code></td></tr>
+<tr><td>19</td><td><code>SpdE</code></td><td>SPD energy, clipped ≥ 0</td><td>GeV</td><td><code>CaloSpdE</code></td></tr>
+<tr><td>20</td><td><code>BremMatch</code></td><td>Brem-match energy (sentinel values &lt; −900 → 0)</td><td>GeV</td><td><code>CaloBremMatch</code></td></tr>
+<tr><td>21</td><td><code>nCluster</code></td><td>Number of the electron's own clusters</td><td>count</td><td><code>nCaloCluster</code></td></tr>
+<tr><td>22</td><td><code>nCells</code></td><td>Number of cell tokens used (unique digits, ≤ 96)</td><td>count</td><td>derived</td></tr>
+<tr><td>23</td><td><code>nSat</code></td><td>Saturated cells among the tokens</td><td>count</td><td>derived</td></tr>
+</tbody>
+</table>
+
+<h3>Track kinematics and fit quality (13)</h3>
+<table class="data" id="tab-glob-c"><caption>Global features 24–36: track momentum and fit-quality quantities.</caption>
+<thead><tr><th>#</th><th>Name</th><th>Definition</th><th>Unit / scaling</th><th>Source</th></tr></thead>
+<tbody>
+<tr><td>24</td><td><code>TrackPT</code></td><td>Track transverse momentum</td><td>GeV</td><td><code>Track_PT</code></td></tr>
+<tr><td>25–28</td><td><code>TrkP TrkPX TrkPY TrkPZ</code></td><td>Track momentum components</td><td>GeV</td><td><code>Track_P/PX/PY/PZ</code></td></tr>
+<tr><td>29</td><td><code>charge</code></td><td>Charge sign (+1 for <code>ep</code>, −1 for <code>em</code>)</td><td>±1</td><td>branch prefix</td></tr>
+<tr><td>30</td><td><code>TrkChi2Dof</code></td><td>Track fit χ²/ndf, clipped at 10</td><td>—</td><td><code>Track_Chi2PerDoF</code></td></tr>
+<tr><td>31</td><td><code>TrkNDoF</code></td><td>Track fit number of degrees of freedom</td><td>count</td><td><code>Track_NDoF</code></td></tr>
+<tr><td>32</td><td><code>TrkGhostProb</code></td><td>Ghost probability</td><td>0–1</td><td><code>Track_GhostProbability</code></td></tr>
+<tr><td>33</td><td><code>TrkVeloChi2Dof</code></td><td>VELO segment fit χ²/ndf, clipped at 10</td><td>—</td><td><code>Track_FitVeloChi2/NDoF</code></td></tr>
+<tr><td>34</td><td><code>TrkTChi2Dof</code></td><td>T-station segment fit χ²/ndf, clipped at 10</td><td>—</td><td><code>Track_FitTChi2/NDoF</code></td></tr>
+<tr><td>35</td><td><code>TrkMatchChi2</code></td><td>log(1 + matching χ²), negative → 0</td><td>—</td><td><code>Track_FitMatchChi2</code></td></tr>
+<tr><td>36</td><td><code>TrkNLHCbID</code></td><td>Number of LHCbID hits on the track</td><td>count</td><td><code>Track_nLHCbID</code></td></tr>
+</tbody>
+</table>
+
+<h3>Track states and ECAL impact points (8)</h3>
+<table class="data" id="tab-glob-d"><caption>Global features 37–44: slopes and the two ECAL impact points.</caption>
+<thead><tr><th>#</th><th>Name</th><th>Definition</th><th>Unit / scaling</th><th>Source</th></tr></thead>
+<tbody>
+<tr><td>37–38</td><td><code>tx0 ty0</code></td><td>Slopes dx/dz, dy/dz of the track's first state</td><td>—</td><td><code>Track_FirstState_TX/TY</code></td></tr>
+<tr><td>39–40</td><td><code>x_e y_e</code></td><td>Track exit point at the ECAL (the ECAL-match position)</td><td>m</td><td><code>EcalMatch_TrackX/Y</code></td></tr>
+<tr><td>41–42</td><td><code>x_b y_b</code></td><td>Straight-line extrapolation of the first state to z = 12 650 mm (entry point of the photon road)</td><td>m</td><td><code>Track_FirstState_X/Y/Z/TX/TY</code></td></tr>
+<tr><td>43</td><td><code>dx_bend</code></td><td>(x<sub>e</sub> − x<sub>b</sub>) / 100 — the magnet bend between the two impact points</td><td>100 mm</td><td>derived</td></tr>
+<tr><td>44</td><td><code>abs_dx_bend_cells</code></td><td>|x<sub>e</sub> − x<sub>b</sub>| / seed cell size, clipped at 10</td><td>cell units</td><td>derived</td></tr>
+</tbody>
+</table>
+
+<h3>ECAL and brem matching (3)</h3>
+<table class="data" id="tab-glob-e"><caption>Global features 45–47: matching quality and brem flags.</caption>
+<thead><tr><th>#</th><th>Name</th><th>Definition</th><th>Unit / scaling</th><th>Source</th></tr></thead>
+<tbody>
+<tr><td>45</td><td><code>EcalMatchDeltaR</code></td><td>Track–cluster match distance, clipped at 300 mm, / 100</td><td>100 mm</td><td><code>EcalMatch_DeltaR</code></td></tr>
+<tr><td>46</td><td><code>CaloBremChi2</code></td><td>log(1 + brem-match χ²), negative → 0</td><td>—</td><td><code>CaloBremChi2</code></td></tr>
+<tr><td>47</td><td><code>InAccBrem</code></td><td>Brem in acceptance flag, negative → 0</td><td>0/1</td><td><code>InAccBrem</code></td></tr>
+</tbody>
+</table>
+
+<h3>Energy ratios against the track momentum (7)</h3>
+<table class="data" id="tab-glob-f"><caption>Global features 48–54: calorimeter-over-track ratios, each clipped to [0, 10].</caption>
+<thead><tr><th>#</th><th>Name</th><th>Definition</th></tr></thead>
+<tbody>
+<tr><td>48</td><td><code>Preco_over_Ptrk</code></td><td>Default-reconstruction momentum / track momentum</td></tr>
+<tr><td>49</td><td><code>MainCluE_over_Ptrk</code></td><td>Main-cluster energy / track momentum</td></tr>
+<tr><td>50</td><td><code>SumCluE_over_Ptrk</code></td><td>Sum of the electron's clusters / track momentum</td></tr>
+<tr><td>51</td><td><code>SumCellE_over_Ptrk</code></td><td>Sum of the cell-token energies / track momentum</td></tr>
+<tr><td>52</td><td><code>E1_over_Ptrk</code></td><td>Seed-cell energy / track momentum</td></tr>
+<tr><td>53</td><td><code>E9_over_Ptrk</code></td><td>3×3 energy / track momentum</td></tr>
+<tr><td>54</td><td><code>UnsatE_over_Ptrk</code></td><td>Energy of the <em>unsaturated</em> cells / track momentum</td></tr>
+</tbody>
+</table>
+
+<h3>Track measurement statistics (14)</h3>
+<table class="data" id="tab-glob-g"><caption>Global features 56–69: statistics of the per-measurement fit pulls (residual / residual error), grouped by detector (VELO = 1, TT = 2, T stations ≥ 3; T split by z &lt; 8200, 8200–8900, ≥ 8900 mm). All values clipped to ±50. Source: <code>Track_Meas_Detector/Z/Residual/ResidualErr</code>.</caption>
+<thead><tr><th>#</th><th>Name</th><th>Definition</th></tr></thead>
+<tbody>
+<tr><td>56–57</td><td><code>pull_mean_velo pull_rms_velo</code></td><td>Mean and RMS of the VELO pulls</td></tr>
+<tr><td>58–59</td><td><code>pull_mean_tt_q pull_rms_tt</code></td><td>Mean × charge and RMS of the TT pulls</td></tr>
+<tr><td>60–62</td><td><code>pull_mean_t1_q … t3_q</code></td><td>Mean × charge of the pulls in the three T-station z slices</td></tr>
+<tr><td>63</td><td><code>pull_rms_t</code></td><td>RMS of the T-station pulls</td></tr>
+<tr><td>64–66</td><td><code>n_velo n_tt n_t</code></td><td>Number of measurements per detector group</td></tr>
+<tr><td>67</td><td><code>pull_t3_minus_t1_q</code></td><td>(mean pull in the last slice − first slice) × charge</td></tr>
+<tr><td>68</td><td><code>pull_max_abs</code></td><td>Largest |pull| anywhere on the track</td></tr>
+<tr><td>69</td><td><code>chi2_tt_over_t</code></td><td>RMS²(TT) / RMS²(T) of the pulls</td></tr>
+</tbody>
+</table>
+
+<h3>Slope changes along the track (6)</h3>
+<table class="data" id="tab-glob-h"><caption>Global features 70–75: slope differences between stored track states (location codes as stored by the TupleTool: 3 → 7 for VELO-side to TT, 5 → 8 within/after the T stations), multiplied by the track momentum in GeV — the x-slope differences additionally by the charge sign. Source: <code>Track_StoredState_Location/TX/TY</code>.</caption>
+<thead><tr><th>#</th><th>Name</th><th>Definition</th></tr></thead>
+<tbody>
+<tr><td>70</td><td><code>dtx_velo_tt_pq</code></td><td>(t<sub>x</sub>(7) − t<sub>x</sub>(3)) × p<sub>trk</sub> × q — fringe-field kick before the TT</td></tr>
+<tr><td>71</td><td><code>dty_velo_tt_p</code></td><td>(t<sub>y</sub>(7) − t<sub>y</sub>(3)) × p<sub>trk</sub></td></tr>
+<tr><td>72</td><td><code>dtx_t_pq</code></td><td>(t<sub>x</sub>(8) − t<sub>x</sub>(5)) × p<sub>trk</sub> × q — kick across the T stations</td></tr>
+<tr><td>73</td><td><code>dty_t_p</code></td><td>(t<sub>y</sub>(8) − t<sub>y</sub>(5)) × p<sub>trk</sub></td></tr>
+<tr><td>74–75</td><td><code>tx_velo ty_velo</code></td><td>Slopes at the VELO-side stored state (location 3; falls back to the first state)</td></tr>
+</tbody>
+</table>
+
+<h3>Seed geometry and neighbour summary (5)</h3>
+<table class="data" id="tab-glob-k"><caption>Global features 55 and 76–79: seed geometry and event-level neighbour sums.</caption>
+<thead><tr><th>#</th><th>Name</th><th>Definition</th><th>Unit / scaling</th></tr></thead>
+<tbody>
+<tr><td>55</td><td><code>seed_cell_size</code></td><td>Cell size of the seed cell's area</td><td>m</td></tr>
+<tr><td>76</td><td><code>n_nei</code></td><td>Reconstructed clusters within 600 mm of the road (excluding own)</td><td>count</td></tr>
+<tr><td>77</td><td><code>n_nei_neutral</code></td><td>… of which neutral (no charged association)</td><td>count</td></tr>
+<tr><td>78</td><td><code>E_nei_neutral_near_B_over_ptrk</code></td><td>Energy of neutral neighbour clusters within 300 mm of (x<sub>b</sub>, y<sub>b</sub>) / p<sub>trk</sub>, clipped at 10</td><td>—</td></tr>
+<tr><td>79</td><td><code>E_nei_all_over_ptrk</code></td><td>Energy of all neighbour clusters / p<sub>trk</sub>, clipped at 10</td><td>—</td></tr>
+</tbody>
+</table>
+
+<p>Two of the 80 globals — <code>PrsE</code> and <code>SpdE</code> — come from the Preshower and SPD detectors, which do not exist in Run 3. A Run 3 model therefore needs a new feature specification (major version) and retraining; see <a href="#ch21" class="xref"></a> and <a href="#ch22" class="xref"></a>.</p>
+
+<h2>Status bits</h2>
+
+<p>No input row is ever dropped; problems are reported in a per-electron bit field, OR-ed (<a href="#tab-status" class="xref"></a>). A missing-input electron receives no prediction: Scale = 1 and NaN for the uncertainty-derived outputs. An out-of-domain electron <em>is</em> corrected, but the flag warns that the network is extrapolating. The truncated bit propagates the ntuple's own truncation flags, so the analyst can decide how much to trust the input arrays.</p>
+
+<table class="data" id="tab-status"><caption>Status bits (<code>featurespec.STATUS_*</code>, int32, OR-ed).</caption>
+<thead><tr><th>Value</th><th>Name</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>0</td><td><code>STATUS_OK</code></td><td>Normal prediction.</td></tr>
+<tr><td>1</td><td><code>STATUS_MISSING_INPUT</code></td><td>No calorimeter association, no main cluster, invalid main-cluster index, no digits, or no cell within ΔR = 0.2 — no prediction: Scale = 1, log scale = 0, Sigma/Q16/Q84/BremFrac = NaN.</td></tr>
+<tr><td>2</td><td><code>STATUS_OUT_OF_DOMAIN</code></td><td>Corrected, but outside the training selection p<sub>T</sub> &gt; 20 GeV, 2 &lt; η &lt; 4.5, E/p &gt; 0.1 (extrapolation).</td></tr>
+<tr><td>4</td><td><code>STATUS_TRUNCATED</code></td><td><code>CaloDigitTruncated</code>, <code>CaloClusterTruncated</code> or <code>Track_MeasTruncated</code> was true in the ntuple.</td></tr>
+</tbody>
+</table>
+
+<h2>The network</h2>
+
+<p>The network (<code>beryl/model.py</code>, class <code>PFMDN</code>) is a small pre-norm Transformer encoder with a mixture-density head, 96 174 parameters per seed. Its hyper-parameters are d<sub>model</sub> = 64, 4 attention heads, 3 layers, FFN width 64, global embedding width 32, head width 48, dropout 0.1, K = 4 mixture components.</p>
+
+<h3>Normalisation</h3>
+
+<p>Every input feature is standardised with the mean μ and standard deviation σ of the <em>training set</em>, stored in the bundle's <code>stats.npz</code> (23 + 12 + 80 pairs), and clipped to ±8 standard deviations:</p>
+
+<div class="eq" id="eq-norm" data-tex="z = \mathrm{clip}\left( \frac{x - \mu}{\sigma},\, -8,\, 8 \right)"></div>
+
+<p>The clip protects the network from pathological inputs (for example the sentinel values of unmatched calorimeter quantities) without changing any in-distribution value. Zero-padded tokens are multiplied by their validity mask after normalisation, so padding stays exactly zero.</p>
+
+<h3>Token embeddings</h3>
+
+<p>Each token type has its own input projection into the d<sub>model</sub> = 64 embedding space, plus a learned per-type embedding vector <span class="m" data-tex="e_{\mathrm{cell}}, e_{\mathrm{clus}}, e_{\mathrm{glob}} \in \mathcal{R}^{64}"></span> that lets the encoder tell the three token kinds apart (the model uses no positional encoding — the cell positions are themselves features):</p>
+
+<div class="eq" id="eq-embed" data-tex="t^{(c)}_i = W_c\, z^{(c)}_i + b_c + e_{\mathrm{cell}}, \qquad t^{(k)}_j = W_k\, z^{(k)}_j + b_k + e_{\mathrm{clus}}"></div>
+
+<p>The 80-vector of globals first goes through a small MLP (Linear 80 → 32, LayerNorm, ReLU, Dropout) producing the vector g, and is then projected to a single global token:</p>
+
+<div class="eq" id="eq-glob" data-tex="g = \mathrm{Dropout}\left( \mathrm{ReLU}\left( \mathrm{LN}\left( W_g\, z^{(g)} + b_g \right) \right) \right), \qquad t^{(g)} = W_t\, g + b_t + e_{\mathrm{glob}}"></div>
+
+<p>The input sequence is the concatenation [t<sup>(g)</sup>; t<sup>(c)</sup><sub>1…96</sub>; t<sup>(k)</sup><sub>1…8</sub>] — at most 105 tokens.</p>
+
+<h3>Encoder and pooling</h3>
+
+<p>Three pre-norm Transformer layers (norm_first: the layer norm sits inside the residual branch, which trains stably without warm-up tricks) with 4-headed self-attention and a GELU feed-forward network:</p>
+
+<div class="eq" id="eq-layer" data-tex="h' = h + \mathrm{MHA}\left( \mathrm{LN}(h) \right), \qquad h'' = h' + \mathrm{FFN}\left( \mathrm{LN}(h') \right)"></div>
+
+<p>Padded tokens are excluded from attention by a key padding mask. After a final LayerNorm, the token sequence is reduced by a masked mean over all valid tokens (the global token is always valid):</p>
+
+<div class="eq" id="eq-pool" data-tex="h_{\mathrm{pool}} = \frac{\sum_i m_i\, h_i}{\sum_i m_i}"></div>
+
+<h3>Mixture head</h3>
+
+<p>The head consumes the concatenation [h<sub>0</sub> (the global token after the encoder), h<sub>pool</sub>, g] — 64 + 64 + 32 = 160 numbers — through Linear 160 → 48, ReLU, Dropout, Linear 48 → 3K = 12, and interprets the 12 outputs as the parameters of a K = 4 Gaussian mixture:</p>
+
+<div class="eq" id="eq-head" data-tex="\log \pi_k = \mathrm{log\_softmax}(o_k), \qquad \mu_k = o_{K+k}, \qquad \sigma_k = \mathrm{softplus}(o_{2K+k}) + 0.004"></div>
+
+<p>The +0.004 floor keeps the component widths away from zero (in units of log momentum ratio, i.e. about 0.4 %). The checkpoint also contains a per-cell head (Linear 66 → 48 → 2) that is used only by the training loss — the per-cell log-cosh supervision of <a href="#ch09" class="xref"></a>; it plays no role in the forward pass at inference.</p>
+
+<h2>Mixture read-out</h2>
+
+<p>The network's answer for one electron is the density</p>
+
+<div class="eq" id="eq-mix" data-tex="p(u) = \sum_{k=1}^{K} \pi_k\, \mathcal{N}\left( u;\, \mu_k,\, \sigma_k \right), \qquad u = \log \frac{p_{\mathrm{true}}}{p_{\mathrm{reco}}}"></div>
+
+<p>and everything reported is a quantile of this density. The cumulative distribution function of the mixture is</p>
+
+<div class="eq" id="eq-cdf" data-tex="F(u) = \sum_{k=1}^{K} \pi_k \cdot \frac{1}{2} \left( 1 + \mathrm{erf}\left( \frac{u - \mu_k}{\sigma_k \sqrt{2}} \right) \right)"></div>
+
+<p>evaluated with a vectorised error function implemented in <code>beryl/mixture.py</code> itself (no scipy): <code>erf</code> is a piecewise Chebyshev interpolant of <code>math.erf</code>, degree 24 on segments of width 0.5 up to |x| = 6, accurate to better than 10<sup>−14</sup>. Quantiles are found on a fixed grid of 1 761 points spanning u ∈ [−1.0, 3.4] (step 0.0025): the quantile q<sub>p</sub> is the linear interpolation between the two grid points whose CDF values bracket p. Because F is monotone, the bracket is found by bisection — 12 CDF evaluations per electron instead of 1 761, bit-equivalent to the research implementation's full grid scan (<code>train_pf_mdn.points</code>) and about a hundred times faster. The default read-out computes three quantiles per electron per seed:</p>
+
+<div class="eq" id="eq-quant" data-tex="m_s = q_{0.5}^{(s)}, \qquad w_s = \frac{1}{2} \left( q_{0.84}^{(s)} - q_{0.16}^{(s)} \right)"></div>
+
+<p>the median m<sub>s</sub> (the point estimate of the log scale) and the half 16–84 % interval w<sub>s</sub> (the per-electron uncertainty, in log space). The grid range [−1.0, 3.4] corresponds to scale factors between 0.37 and 30 — far beyond anything the training data contain, so no in-distribution quantile is ever clipped by the grid.</p>
+
+<h2>Ensemble and calibration</h2>
+
+<p>BERYL-v1.0.0 contains three seeds (42, 7, 123) of the same network, trained on the same data with different random initialisations. The ensemble combines them in log space (the manifest rule <code>"mean_of_log_scale"</code>), and the calibration then subtracts a width-dependent offset (<a href="#eq-ens" class="xref"></a>, <a href="#eq-cal" class="xref"></a>):</p>
+
+<div class="eq" id="eq-ens" data-tex="\log s_{\mathrm{raw}} = \frac{1}{3} \sum_{s=1}^{3} m_s, \qquad \mathrm{width} = \frac{1}{3} \sum_{s=1}^{3} w_s"></div>
+
+<div class="eq" id="eq-cal" data-tex="\log s = \log s_{\mathrm{raw}} - c\left[ b(\mathrm{width}) \right], \qquad b = \mathrm{digitize}\left( \mathrm{width},\, \mathrm{edges} \right)"></div>
+
+<p>The calibration table (<a href="#tab-calib" class="xref"></a>, the actual content of <code>calibration.json</code>) was built on the validation set: the 43 362 validation electrons were split into 10 quantile bins of the predicted width, and c[b] is the median residual (predicted log scale − true log scale) of each bin. The correction removes the small residual regression-to-the-mean bias that survives the training: poorly constrained electrons (large width) are pulled harder toward the mean than well-constrained ones, so the raw prediction overshoots slightly more at large width — visible in the table as the generally rising corrections.</p>
+
+<table class="data" id="tab-calib"><caption>The shipped calibration table (<code>calibration.json</code>, key = mean width of the three seeds, from the validation predictions of the three seeds). The log-space correction c is subtracted from the raw ensemble log scale; the equivalent multiplicative factor is exp(c). Bin b covers widths between edges b−1 and b.</caption>
+<thead><tr><th>Bin</th><th>Width range</th><th>Correction c (log space)</th><th>Factor exp(c)</th></tr></thead>
+<tbody>
+<tr><td>0</td><td>≤ 0.0208</td><td>0.00347</td><td>1.0035</td></tr>
+<tr><td>1</td><td>0.0208 – 0.0267</td><td>0.00439</td><td>1.0044</td></tr>
+<tr><td>2</td><td>0.0267 – 0.0342</td><td>0.00435</td><td>1.0044</td></tr>
+<tr><td>3</td><td>0.0342 – 0.0426</td><td>0.00523</td><td>1.0052</td></tr>
+<tr><td>4</td><td>0.0426 – 0.0506</td><td>0.00612</td><td>1.0061</td></tr>
+<tr><td>5</td><td>0.0506 – 0.0592</td><td>0.00604</td><td>1.0061</td></tr>
+<tr><td>6</td><td>0.0592 – 0.0698</td><td>0.00473</td><td>1.0047</td></tr>
+<tr><td>7</td><td>0.0698 – 0.0851</td><td>0.00392</td><td>1.0039</td></tr>
+<tr><td>8</td><td>0.0851 – 0.1166</td><td>0.00575</td><td>1.0058</td></tr>
+<tr><td>9</td><td>&gt; 0.1166</td><td>0.00888</td><td>1.0089</td></tr>
+</tbody>
+</table>
+
+<p>The effect of each stage on the test-split σ68 is: single seed P5 0.0458 → ensemble P5-E 0.0447 → ensemble + calibration P5-EC 0.0445; the median of the corrected-over-true ratio is 1.0002 (manifest <code>metrics_test</code>). The corrections are small — sub-percent in momentum — but they remove a measurable bias at essentially zero cost.</p>
+
+<h2>Output definitions</h2>
+
+<p>From the calibrated log scale the outputs of <a href="#tab-outputs" class="xref"></a> are derived. The quantile branches Q16/Q84 are the 16 % and 84 % quantiles of the <em>scale factor</em> (not of the log scale), with the calibration shift applied in log space, so that Q16 ≤ Scale ≤ Q84 holds by construction:</p>
+
+<div class="eq" id="eq-scale" data-tex="\mathrm{Scale} = \exp\left( \log s \right), \qquad Q_{16} = \exp\left( \bar{q}_{0.16} - \Delta \right), \quad Q_{84} = \exp\left( \bar{q}_{0.84} - \Delta \right), \quad \Delta = \log s_{\mathrm{raw}} - \log s"></div>
+
+<div class="eq" id="eq-brem" data-tex="\mathrm{BremFrac} = 1 - \frac{p_{\mathrm{trk}}}{\left| \vec{p}_{\mathrm{reco}} \right| \cdot \mathrm{Scale}}"></div>
+
+<div class="eq" id="eq-pcorr" data-tex="\left( P_X, P_Y, P_Z, P_E \right)_{\mathrm{BERYL}} = \mathrm{Scale} \times \left( P_X, P_Y, P_Z, P_E \right)_{\mathrm{reco}}"></div>
+
+<table class="data" id="tab-outputs"><caption>Output quantities of <code>Corrector.predict()</code> / <code>correct()</code> and the corresponding branches (per particle prefix <code>&lt;P&gt;</code>).</caption>
+<thead><tr><th>Quantity</th><th>Dict key / branch suffix</th><th>Definition</th></tr></thead>
+<tbody>
+<tr><td>Scale factor</td><td><code>scale</code> / <code>_BERYL_Scale</code></td><td>exp(calibrated ensemble median of log(p<sub>true</sub>/p<sub>reco</sub>))</td></tr>
+<tr><td>Log scale</td><td><code>log_scale</code> / —</td><td>The calibrated log scale itself (API only)</td></tr>
+<tr><td>Uncertainty</td><td><code>sigma</code> / <code>_BERYL_Sigma</code></td><td>Half of the 16–84 % interval of the predicted mixture in log space, averaged over seeds</td></tr>
+<tr><td>Asymmetric quantiles</td><td><code>q16</code>, <code>q84</code> / <code>_BERYL_Q16/Q84</code></td><td>Scale factors at the 16 % and 84 % quantiles, calibration shift applied</td></tr>
+<tr><td>Estimated brem fraction</td><td><code>brem_frac</code> / <code>_BERYL_BremFrac</code></td><td>1 − p<sub>trk</sub> / (|p<sub>reco</sub>|·Scale): the momentum fraction radiated before the magnet, as estimated by the correction itself</td></tr>
+<tr><td>Corrected four-momentum</td><td><code>PX PY PZ PE</code> / <code>_BERYL_PX…</code></td><td>Default four-momentum × Scale [MeV]; direction unchanged</td></tr>
+<tr><td>Convenience</td><td><code>PT P</code> / <code>_BERYL_PT/P</code></td><td>Transverse and total corrected momentum [MeV]</td></tr>
+<tr><td>Status</td><td><code>status</code> / <code>_BERYL_Status</code></td><td>The status bits of <a href="#tab-status" class="xref"></a></td></tr>
+</tbody>
+</table>
+
+<p>BremFrac deserves one remark: it is entirely reconstructible (no truth), and because the track momentum is measured after the magnet, 1 − p<sub>trk</sub>/p̂ is precisely the fraction of the electron momentum that was radiated <em>before</em> the magnet and has been put back by the correction. Its correlation with the true radiated fraction is 0.91 (<a href="#ch12" class="xref"></a>), which makes it a usable analysis-side selection variable (<a href="#ch17" class="xref"></a>).</p>
+
+<h2>Numerical details and performance</h2>
+
+<p>The chain is engineered so that its numerics are boring — everything that can be fixed, is fixed:</p>
+
+<ul>
+<li>Feature values are computed in float64 from the ntuple arrays and stored as <strong>float32</strong> (the network's input type); the reference kinematics (<code>p_reco</code>, <code>p_trk</code>) stay <strong>float64</strong> end to end, so the corrected four-momentum loses nothing to rounding.</li>
+<li>The network forward pass runs in float32; the read-out (mixture CDF, bisection, quantile interpolation, ensemble average, calibration) runs entirely in <strong>float64</strong> numpy.</li>
+<li>The bisection uses <code>ceil(log2(1762)) + 1 = 12</code> iterations per quantile; the interpolation divides by at least 10<sup>−12</sup> of CDF difference.</li>
+<li>Inference is batched: the <code>Corrector</code> evaluates at most <strong>4 096</strong> electrons per network call; file I/O processes <strong>5 000</strong> entries per chunk (both configurable).</li>
+<li>The shipped ONNX graph has a dynamic batch axis and runs on the CPU execution provider.</li>
+</ul>
+
+<p>On a laptop CPU with the ONNX backend, a 1 400-entry Z → ee file (two electron candidates per entry) takes about 3 s end to end — feature extraction dominates, the network itself is negligible at 3 × 96 k parameters. The full end-to-end validation ran <code>beryl-correct</code> over the 22 test-split files: 29 171 entries, 58 342 electron candidates, status counts ok 48 679 / missing input 6 887 / out-of-domain 2 776 / truncated 0, and agreement with the research recipe to |Δ log scale| ≤ 2.66×10<sup>−7</sup> (median 1.9×10<sup>−8</sup>) and |Δ width| ≤ 1.4×10<sup>−7</sup> — far below the float32 precision of the features themselves. The resulting test-split metrics are σ68 = 0.0445 with a median ratio of 1.0002 (<a href="#ch20" class="xref"></a>).</p>
+
+</section>

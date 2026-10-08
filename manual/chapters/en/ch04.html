@@ -1,0 +1,166 @@
+<section class="chapter" id="ch04" data-title="Evaluation methodology">
+<h1>Evaluation methodology</h1>
+
+<p>Every number in this manual is computed with the metrics defined here, on the test sample of
+<a href="#ch03" class="xref"></a> (46,901 electrons, 18,600 pairs). The codes used in this chapter:</p>
+<table class="data" id="tab-defs">
+<caption>Codes used in this chapter.</caption>
+<thead><tr><th>Code</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>RECO</td><td>Default LHCb electron reconstruction (track + BremAdder)</td></tr>
+<tr><td>CT</td><td>Calorimeter-only Cell Transformer, large</td></tr>
+<tr><td>T6 / T8 / T9</td><td>CT + track, large networks, identical inputs and training; single-value regression (T6), gated two-head (T8), mixture-density output (T9) — the strict output-readout control trio</td></tr>
+<tr><td>P4 / P5</td><td>Particle-flow inputs + mixture-density output, track anchor with pinned no-brem component (P4), reco anchor (P5)</td></tr>
+<tr><td>P5-EC</td><td>P5 three-seed ensemble + post-calibration = BERYL v1.0.0</td></tr>
+<tr><td>MU</td><td>Z&rarr;&mu;&mu; muons, default reconstruction; resolution reference</td></tr>
+</tbody>
+</table>
+
+<h2>The response R</h2>
+<p>The fundamental per-electron quantity is the <em>response</em>, the ratio of the corrected to the true
+transverse momentum:</p>
+<div class="eq" id="eq-resp" data-tex="R = \frac{p_{T,corr}}{p_{T,true}}"></div>
+<p>Transverse momentum is used because it is the quantity the magnet measures most directly and the one that
+enters the Z-mass reconstruction; the networks also predict corrections in terms of p<sub>T</sub>. A perfect
+algorithm has R&nbsp;=&nbsp;1 for every electron. In practice we summarise the distribution of R over the test
+sample by its median (the bias or scale) and its width (the resolution), plus the derived quantities below.
+Because the prediction is made in log space, R&nbsp;=&nbsp;exp(prediction&nbsp;−&nbsp;y) with
+y&nbsp;=&nbsp;log(p<sub>T,true</sub>/p<sub>T,reco</sub>), which is exactly how the evaluation code computes it.</p>
+
+<h2>σ68, the ±2 % fraction, and the no-brem subset</h2>
+<p>Bremsstrahlung gives the response distribution a long low-side tail (and, after correction, occasional
+large outliers). The RMS of such a distribution is dominated by the tail and says little about the bulk. The
+manual therefore uses the robust width estimator σ68 everywhere:</p>
+<div class="eq" id="eq-s68" data-tex="\sigma_{68} = \frac{1}{2} \left( Q_{0.84}(R) - Q_{0.16}(R) \right)"></div>
+<p>where Q<sub>p</sub> is the p-th quantile. For a Gaussian, σ68 equals the standard deviation; for a
+heavy-tailed distribution it measures the width of the central 68&nbsp;% and ignores the tails. This choice
+matters in practice: algorithms are ranked by σ68, and a few per mille of catastrophic electrons would reorder
+an RMS-based ranking. The quoted statistical error of σ68 on our 46,901-electron test sample is about 0.0003
+(bootstrap, see below).</p>
+<p>Two companion summaries complete the picture. The <strong>±2&nbsp;% fraction</strong> is the fraction of
+electrons with |R&nbsp;−&nbsp;1|&nbsp;&lt;&nbsp;0.02 — an intuitive “how often is the answer good enough for a
+precision measurement” number, complementary to σ68 because it counts the core rather than measuring the
+width. The <strong>no-brem subset</strong> is the 31.3&nbsp;% of electrons (14,689 in the test sample) whose
+track momentum is within 3&nbsp;% of the truth, |p<sub>T,trk</sub>/p<sub>T,true</sub>&nbsp;−&nbsp;1|&nbsp;&lt;&nbsp;0.03.
+On this subset the response of any good algorithm should collapse to the track resolution itself
+(σ68&nbsp;=&nbsp;0.0133 for RECO): it tests whether an algorithm knows when to leave the track alone.</p>
+
+<h2>The di-electron mass m<sub>ee</sub></h2>
+<p>The physics-level figure of merit is the Z line shape. The two electrons of one event (same file and
+event index; 18,600 pairs in the test sample) are combined into four-vectors, each electron treated as
+massless and built from its corrected p<sub>T</sub> and its (uncorrected) &eta;, &phi;:
+m<sub>ee</sub>&sup2;&nbsp;&asymp;&nbsp;2&nbsp;p<sub>T,1</sub>&nbsp;p<sub>T,2</sub>&nbsp;(cosh(&eta;<sub>1</sub>−&eta;<sub>2</sub>)&nbsp;−&nbsp;cos(&phi;<sub>1</sub>−&phi;<sub>2</sub>)).
+Two parametric summaries of the m<sub>ee</sub> distribution are used:</p>
+<ul>
+<li><strong>DSCB fit.</strong> A double-sided Crystal Ball — a Gaussian core of mean &mu; and width &sigma;
+with independent power-law tails on both sides — is fitted to the m<sub>ee</sub> histogram (1&nbsp;GeV bins).
+The Gaussian core,</li>
+</ul>
+<div class="eq" id="eq-dscb" data-tex="f(m) = N \cdot \exp\left( -\frac{(m-\mu)^2}{2\sigma^2} \right)"></div>
+<p style="margin-top:0">holds within &alpha;<sub>L,R</sub>&nbsp;&sigma; of the mean, beyond which the density
+continues as power laws with exponents n<sub>L,R</sub>; the fit is implemented in log space for numerical
+stability. The reported “m<sub>ee</sub> DSCB &mu;” and “DSCB &sigma;” measure the peak position and core
+resolution, robustly, even when the tails are substantial. For orientation: the MC-truth m<sub>ee</sub> has
+DSCB &sigma;&nbsp;=&nbsp;1.21&nbsp;GeV, RECO 5.45&nbsp;GeV, the best electron algorithms &asymp;3.3–3.5&nbsp;GeV,
+MU 2.37&nbsp;GeV.</p>
+<ul>
+<li><strong>Breit–Wigner ⊗ Gauss.</strong> As a physics cross-check, the m<sub>ee</sub> histogram is also
+fitted with a relativistic Breit–Wigner of fixed width &Gamma;<sub>Z</sub>&nbsp;=&nbsp;2.4952&nbsp;GeV (the PDG
+value) convolved with a Gaussian of free width &sigma;, using a binned-average model in the window
+[80,&nbsp;102]&nbsp;GeV with 0.5&nbsp;GeV bins. Fixing &Gamma;<sub>Z</sub> means the fitted Gaussian
+&sigma; is purely the experimental resolution on the mass, including final-state-radiation smearing of the
+line shape. If the histogram peak falls outside the fit window the fit is flagged as meaningless instead of
+returning a misleading number (this happens for the unscaled default reconstruction, whose peak sits at
+84&nbsp;GeV only in part inside the window’s reach).</li>
+</ul>
+
+<h2>Warning: there are two different m<sub>ee</sub> σ68 quantities</h2>
+<div class="warn"><p>Two quantities named “m<sub>ee</sub> σ68” circulate in this study and must not be
+confused. (i)&nbsp;The <strong>σ68 of the m<sub>ee</sub> distribution itself</strong> — the width of the
+reconstructed mass peak, reported in metric tables (e.g. 10.53&nbsp;GeV for RECO, 4.80&nbsp;GeV for P4).
+(ii)&nbsp;The <strong>σ68 of m<sub>ee</sub>&nbsp;−&nbsp;m<sub>ee,true</sub></strong>, the per-event difference
+between the reconstructed and the true mass, shown in the right-hand panels of the comparison figures
+(e.g. 3.64&nbsp;GeV for P4). The second is systematically smaller, because the per-event mass error benefits
+from the fact that both electrons’ errors partly cancel in the difference, while the first additionally
+contains the event-to-event spread of the true mass. Both are legitimate; the manual always states which one
+is meant. As a concrete anchor: for P4 the two values are 4.80&nbsp;GeV (distribution width) versus
+3.64&nbsp;GeV (reco&nbsp;−&nbsp;truth difference).</p></div>
+
+<h2>De-biased σ68: separating bias from resolution</h2>
+<p>An algorithm can have a large overall σ68 for two very different reasons: because its per-electron answer
+is noisy, or because its answer is <em>conditionally biased</em> — systematically high for non-radiating
+electrons and systematically low for radiating ones (regression to the mean). The two failure modes call for
+different remedies, so the manual separates them. The test sample is split into the six standard bins of the
+true radiated fraction f<sub>b</sub> of <a href="#ch03" class="xref"></a> (&lt;0.5&nbsp;%, 0.5–3&nbsp;%,
+3–10&nbsp;%, 10–20&nbsp;%, 20–40&nbsp;%, &gt;40&nbsp;%), the response in each bin is divided by that bin’s
+median, and the de-biased width is the σ68 of the re-centred response:</p>
+<div class="eq" id="eq-debias" data-tex="R^{deb}_i = \frac{R_i}{\mathrm{median}_{b(i)}(R_j)},   \sigma_{68}^{deb} = \sigma_{68}(R^{deb})"></div>
+<p>The difference σ68&nbsp;−&nbsp;σ68<sup>deb</sup> is the bias contribution. The decomposition is one of the
+central analysis tools of Part&nbsp;II: RECO has σ68&nbsp;=&nbsp;0.1375 but σ68<sup>deb</sup>&nbsp;=&nbsp;0.0417
+— almost all of its width is conditional bias (median falling to 0.595 in the &gt;40&nbsp;% bin,
+<a href="#fig-bias_vs_brem" class="xref"></a>); T6 and T9 have nearly identical intrinsic resolution
+(0.0477 vs 0.0474) and differ almost only in bias (contributions 0.0044 vs 0.0011), which is the precise sense
+in which the mixture-density output “wins by being unbiased”; P5 (0.0458&nbsp;&rarr;&nbsp;0.0443) and P5-EC
+(0.0445&nbsp;&rarr;&nbsp;0.0430) are close to their intrinsic limit. Note that the de-biasing uses the truth
+(f<sub>b</sub>), so it is a diagnostic, not an operational quantity.</p>
+<figure id="fig-bias_vs_brem"><img src="figures/en/bias_vs_brem.png" alt="Median response per bin of the true radiated fraction"><figcaption>Median response per bin of the true radiated fraction — the bias curves behind the de-biased σ68 of <a href="#eq-debias" class="xref"></a>. The default reconstruction falls to 0.595 in the &gt;40 % bin while P5-EC stays at 0.971; in the &lt;0.5 % bin the default reco gives 0.9958, P5-EC 1.0142, P5 1.0182. The residual few-per-cent rise of the learned models at low radiation is the “wide-peak pulls the median up” effect discussed in <a href="#ch10" class="xref"></a>.</figcaption></figure>
+
+<h2>PIT and coverage: are the predicted densities honest?</h2>
+<p>The mixture-density algorithms (T9, P4, P5 and derivatives) do not only predict a correction but a full
+per-electron density. Whether these densities can be trusted is tested with the probability integral transform
+(PIT): each true value is mapped to its quantile under its own predicted mixture,</p>
+<div class="eq" id="eq-pit" data-tex="u_i = F_i(y_i) = \sum_{k=1}^{K} \pi_{k,i} \cdot G_{k,i}(y_i)"></div>
+<p>where &pi;<sub>k,i</sub> are the mixture weights and G<sub>k,i</sub> the Gaussian cumulative distribution
+functions of the components of electron i, evaluated at the true log-correction y<sub>i</sub>. If the
+densities are calibrated, u is uniform on [0,&nbsp;1]; a U shape signals under-dispersed (too narrow)
+predictions, a hump over-dispersed ones. <a href="#fig-pit_P5" class="xref"></a> shows the PIT histograms of
+P5 and T9: close to flat, with an rms deviation from flatness of 0.190 and 0.198 respectively. Equivalently
+one can ask how often the truth lands inside the central predicted interval of a given nominal size — the
+<em>coverage</em>, <a href="#fig-coverage" class="xref"></a>: the nominal 68&nbsp;% interval actually covers
+71.1&nbsp;% (P5), 70.5&nbsp;% (T9), 70.1&nbsp;% (P4), and the nominal 95&nbsp;% interval covers 95.4&nbsp;%
+(P5 and T9) and 95.6&nbsp;% (P4). The slight overcoverage means the predicted uncertainties are, if anything,
+conservative. A practical consequence: ranking electrons by their predicted width and keeping the narrowest
+half improves σ68 to 0.0250 (P5-EC), so the width is a usable per-electron quality score
+(<a href="#ch12" class="xref"></a> exploits this).</p>
+<figure id="fig-pit_P5"><img src="figures/en/pit_P5.png" alt="PIT histograms of P5 and T9"><figcaption>PIT histogram (cumulative probability of the truth inside each predicted mixture, 20 bins) for P5 and T9; a calibrated density is flat at 1. Actual coverage of the central 68 % interval: P5 71.1 %, T9 70.5 %; rms deviation from flat: P5 0.190, T9 0.198. Coverage above nominal means the predicted intervals are slightly conservative.</figcaption></figure>
+<figure id="fig-coverage"><img src="figures/en/coverage.png" alt="Nominal versus actual coverage of the central predicted intervals"><figcaption>Nominal (10–95 %) versus actual coverage of the central predicted intervals. Actual coverage of the 68 % interval: P5 71.1 %, T9 70.5 %, P4 70.1 %; of the nominal 95 % interval: P5 95.4 %, T9 95.4 %, P4 95.6 %. P4 is anchored on the track momentum, so its PIT is computed for log(p<sub>true</sub>/p<sub>trk</sub>).</figcaption></figure>
+
+<h2>Statistical errors: paired bootstrap and seed spread</h2>
+<p>Differences between algorithms on the same test sample are highly correlated — the same electrons are
+evaluated by both — so a naive unpaired error overstates the uncertainty of a difference. All significance
+statements in this manual therefore use a <strong>paired bootstrap</strong>: the test electrons are resampled
+with replacement n&nbsp;=&nbsp;400 times (fixed seed), the metric difference is recomputed on each resample,
+and the spread of the differences is the error. Typical values: the statistical error of a single σ68 is
+&asymp;0.0003; T9&nbsp;−&nbsp;T6&nbsp;=&nbsp;−0.00363&nbsp;&plusmn;&nbsp;0.00032 (11.5&nbsp;&sigma;),
+T9&nbsp;−&nbsp;T8&nbsp;=&nbsp;−0.00486&nbsp;&plusmn;&nbsp;0.00030 (16.3&nbsp;&sigma;),
+P5&nbsp;−&nbsp;T9&nbsp;=&nbsp;−0.00273&nbsp;&plusmn;&nbsp;0.00030 (9.1&nbsp;&sigma;), and
+P5-EC&nbsp;−&nbsp;P5&nbsp;=&nbsp;−0.00130&nbsp;&plusmn;&nbsp;0.00019 (6.7&nbsp;&sigma;).</p>
+<p>Equally important is the <strong>seed spread</strong>: training the identical configuration with three
+different random seeds (42, 7, 123) gives σ68&nbsp;=&nbsp;0.04576 / 0.04679 / 0.04734 for P5, a seed-to-seed
+standard deviation of 0.0008 — larger than the bootstrap error. The manual adopts the rule that differences
+below &asymp;0.001 in σ68 are not meaningful for a single training, which is why the final algorithm is a
+three-seed ensemble and why conclusions in Part&nbsp;II never rest on sub-0.001 differences.</p>
+
+<h2>How to read the standard 7-variable comparison figure</h2>
+<p>Every results chapter of Part&nbsp;II contains the same standard comparison: one figure per variable of
+the set p<sub>T</sub>, p<sub>x</sub>, p<sub>y</sub>, p<sub>z</sub>, p, E, m<sub>ee</sub> —
+<a href="#fig-cmp_best_mee" class="xref"></a> shows an example. Each figure has two panels.
+<strong>Left:</strong> the distribution of the variable itself — MC truth as a grey filled histogram, the
+default reconstruction and the studied algorithms as step lines, and the Z&rarr;&mu;&mu; muon
+reconstruction as a black dashed line. <strong>Right:</strong> the residual reco&nbsp;−&nbsp;truth of the same
+variable for each algorithm, with the median and σ68 of each curve in the legend; narrower and centred at zero
+is better. For m<sub>ee</sub> the muon curve is m<sub>&mu;&mu;</sub> and its residual is
+m<sub>&mu;&mu;</sub>&nbsp;−&nbsp;m<sub>&mu;&mu;,true</sub>; the right panel shows the second of the two
+m<sub>ee</sub> σ68 quantities discussed above.</p>
+<p>Reading conventions: all curves are <strong>area-normalised</strong> — the muon curve, which comes from a
+different sample, is scaled to the electron entry count — so that shapes can be compared directly without
+normalisation artefacts; entries outside the drawn range are excluded and their fraction is noted when
+relevant. The muon line is a resolution reference, not an electron result: it shows where the track-only
+measurement sits for particles that do not radiate. Of the seven variables, p and E are nearly identical for
+electrons (the electron mass is negligible at these energies) and are both kept only for continuity with the
+reference slide deck; p<sub>x</sub> and p<sub>y</sub> expose charge-asymmetric and direction effects that
+p<sub>T</sub> alone would hide; p<sub>z</sub> carries the largest absolute errors because most of the momentum
+is longitudinal. The decisive single-number summary behind each figure — the response σ68 — is always quoted
+alongside in a table.</p>
+<figure id="fig-cmp_best_mee"><img src="figures/en/cmp_best_mee.png" alt="Standard comparison figure for m_ee of the best algorithms"><figcaption>Example of the standard 7-variable comparison (variable m<sub>ee</sub>, set “best”): the track-aware mixture-density model T9, the particle-flow mixture-density model P5 and BERYL v1.0.0 (P5-EC). Left: m<sub>ee</sub> distributions with MC truth in grey; right: residual m<sub>ee</sub> − m<sub>ee,true</sub> with σ68 [GeV] of the curves: RECO 10.10, CT 4.74, T9 3.90, P5 3.59, P5-EC 3.47, muons 1.10. The muon curve (black dashed) is m<sub>μμ</sub> of Z→μμ events, scaled to the electron entry count — a resolution reference, not an electron result.</figcaption></figure>
+</section>

@@ -1,0 +1,248 @@
+<section class="chapter" id="ch17" data-title="User guide and analysis tutorial">
+<h1>User guide and analysis tutorial</h1>
+
+<table class="data" id="tab-defs"><caption>Algorithm codes used in this chapter.</caption>
+<thead><tr><th>Code</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>P5-EC</td><td>The recipe delivered by BERYL v1.0.0: three-seed ensemble of the particle-flow mixture-density model plus width-binned post-calibration. Test σ68 0.0445.</td></tr>
+<tr><td>P5</td><td>The same model, single seed 42 (no ensemble, no calibration). Test σ68 0.0458; used by the brem-fraction selection study quoted below.</td></tr>
+<tr><td>RECO</td><td>The default LHCb electron reconstruction of the ntuple. Test σ68 0.1375.</td></tr>
+<tr><td>MU</td><td>The Z → μμ resolution reference: default-reconstruction muons from Z decays, σ68 0.0144, m<sub>μμ</sub> DSCB σ 2.37 GeV.</td></tr>
+</tbody>
+</table>
+
+<p>This chapter is the working guide to BERYL: every option of <code>beryl-correct</code> and when to use it, how to read the output in ROOT C++, PyROOT, RDataFrame and uproot, the Python API for custom workflows, and the standard analysis recipes — invariant mass, per-electron uncertainties, low-brem selections, status-bit hygiene, batch processing and reproducibility. Installation and the minimal example are in <a href="#ch16" class="xref"></a>; the terse reference is <a href="#ch18" class="xref"></a>.</p>
+
+<h2><code>beryl-correct</code> in depth</h2>
+
+<pre class="code"><code>beryl-correct INPUT.root OUTPUT.root [--tree zee/DecayTree] [--particles ep em]
+              [--mode friend|merge] [--model PATH] [--backend auto|onnx|torch] [--chunk 5000]</code></pre>
+
+<p>The two positional arguments are the input ntuple and the output file. The options:</p>
+
+<table class="data" id="tab-options"><caption>Options of <code>beryl-correct</code> and when to change them.</caption>
+<thead><tr><th>Option</th><th>Default</th><th>When to change it</th></tr></thead>
+<tbody>
+<tr><td><code>--tree</code></td><td><code>zee/DecayTree</code></td><td>Your tree lives under a different path (the part before the last <code>/</code> is the in-file directory, recreated in the friend file). The friend mechanism needs the tree to have the same name and entry order, which the command guarantees.</td></tr>
+<tr><td><code>--particles</code></td><td><code>ep em</code></td><td>Branch prefixes of the electron candidates, without the trailing underscore. Pass a single prefix (<code>--particles ep</code>) to correct only one leg — halves the work. The charge sign is taken from the prefix (<code>ep</code> → +1, anything else → −1), so non-standard prefixes for negatively charged candidates work.</td></tr>
+<tr><td><code>--mode</code></td><td><code>friend</code></td><td><code>friend</code> writes only the new branches to a new file (fast, input untouched, uproot only). <code>merge</code> writes one file with all original plus all new branches via PyROOT (single file, but rewrites everything and needs ROOT ≥ 6.26). See the next section.</td></tr>
+<tr><td><code>--model</code></td><td><code>$BERYL_MODEL_PATH</code> or the shipped bundle</td><td>Point to a specific bundle directory to pin or upgrade the model, e.g. a CVMFS data package in production. The manifest of the bundle is validated at load.</td></tr>
+<tr><td><code>--backend</code></td><td><code>auto</code></td><td><code>auto</code> = ONNX Runtime if importable, else torch. Force <code>onnx</code> for production determinism or <code>torch</code> for cross-checks; the two agree to &lt; 10<sup>−5</sup> in the log scale.</td></tr>
+<tr><td><code>--chunk</code></td><td><code>5000</code></td><td>Entries read and processed per chunk. Raise it (e.g. 50 000) for fewer, larger reads on fast disks; lower it on memory-constrained nodes. Physics output is chunk-independent.</td></tr>
+</tbody>
+</table>
+
+<p>On completion the command prints a JSON summary — entries processed, per-particle status-bit counts, output path, elapsed seconds and the version string — worth capturing into your job logs, because it is the first thing to quote when asking for help:</p>
+
+<pre class="code"><code>{
+  "n_entries": &lt;entries processed&gt;,
+  "status_counts": {"ep": {"ok": …, "missing_input": …, "out_of_domain": …, "truncated": …},
+                    "em": {"ok": …, "missing_input": …, "out_of_domain": …, "truncated": …}},
+  "output": "output_beryl.root",
+  "elapsed_s": &lt;seconds&gt;,
+  "version": "BERYL-1.0.0 spec 1.0 d332edbe7dd0",
+  "mode": "friend"
+}</code></pre>
+
+<p>(The status counts to expect on the full test sample are tabulated in <a href="#ch16" class="xref"></a>.)</p>
+
+<h2>Friend trees and merge mode</h2>
+
+<p>ROOT cannot add branches to an existing tree without rewriting the file, so "adding branches to my ntuple" is always one of two operations (<a href="#tab-modes" class="xref"></a>).</p>
+
+<table class="data" id="tab-modes"><caption>The two output modes of <code>beryl-correct</code>.</caption>
+<thead><tr><th>Mode</th><th>Mechanism</th><th>Advantages</th><th>Drawbacks</th></tr></thead>
+<tbody>
+<tr><td><code>friend</code> (default)</td><td>New file with a tree of the same name, same entry count and order, containing only the new branches; written with uproot. Joined to the original by <code>TTree::AddFriend</code> at analysis time.</td><td>Input untouched; fast; no PyROOT needed; friend files are small (12 branches per particle + version string).</td><td>Two files to keep paired.</td></tr>
+<tr><td><code>merge</code></td><td>Friend tree written to a temporary file, then a PyROOT subprocess (<code>beryl._merge_root</code>) does <code>AddFriend</code> + RDataFrame <code>Snapshot</code> of all original plus all new columns into one file.</td><td>Single file; nothing downstream changes.</td><td>All branches are rewritten — on the full Z → ee sample one file is of the order of 56 GB, so the merge step is slow and doubles storage; needs ROOT ≥ 6.26.</td></tr>
+</tbody>
+</table>
+
+<div class="warn"><p>Merge mode rewrites <em>every</em> branch of the input, not just the new ones. For the full sample this is a 56 GB-scale copy per file — run it on scratch space with a batch system, not interactively on your login node. The merge runs in a subprocess on purpose: ROOT never shares a process with torch/onnxruntime, avoiding library-symbol clashes.</p></div>
+
+<p>Friend matching is <em>positional</em>: row i of the friend tree belongs to row i of the main tree. <code>beryl-correct</code> guarantees this by never dropping or reordering rows (missing inputs get Scale = 1, not a deleted row). Never skim, sort or merge either file before friending them.</p>
+
+<h2>Reading the output</h2>
+
+<h3>ROOT C++</h3>
+<pre class="code"><code>// root -l
+TFile f("input.root");
+auto t = (TTree*) f.Get("zee/DecayTree");
+t-&gt;AddFriend("zee/DecayTree", "output_beryl.root");   // tree name, friend file
+
+t-&gt;Draw("ep_BERYL_PT - ep_PT");                        // the correction itself [MeV]
+t-&gt;Draw("ep_BERYL_Scale", "ep_BERYL_Status == 0");     // scale factors, good rows only
+// invariant mass from the corrected four-vectors [GeV]:
+t-&gt;Draw("sqrt(pow(ep_BERYL_PE+em_BERYL_PE,2)-pow(ep_BERYL_PX+em_BERYL_PX,2)"
+        "-pow(ep_BERYL_PY+em_BERYL_PY,2)-pow(ep_BERYL_PZ+em_BERYL_PZ,2))/1000 &gt;&gt; h(80,60,120)");</code></pre>
+
+<h3>PyROOT</h3>
+<pre class="code"><code>import ROOT
+f = ROOT.TFile.Open("input.root")
+t = f.Get("zee/DecayTree")
+t.AddFriend("zee/DecayTree", "output_beryl.root")
+h = ROOT.TH1D("h", ";m_{ee} [GeV];entries", 80, 60, 120)
+t.Draw("sqrt((ep_BERYL_PE+em_BERYL_PE)**2-(ep_BERYL_PX+em_BERYL_PX)**2"
+       "-(ep_BERYL_PY+em_BERYL_PY)**2-(ep_BERYL_PZ+em_BERYL_PZ)**2)/1000&gt;&gt;h",
+       "ep_BERYL_Status==0 &amp;&amp; em_BERYL_Status==0")
+h.Draw()</code></pre>
+
+<h3>RDataFrame</h3>
+<pre class="code"><code>import ROOT
+f = ROOT.TFile.Open("input.root")
+t = f.Get("zee/DecayTree")
+t.AddFriend("zee/DecayTree", "output_beryl.root")     # friends are visible to RDataFrame
+df = ROOT.RDataFrame(t)
+d2 = (df.Filter("ep_BERYL_Status == 0 &amp;&amp; em_BERYL_Status == 0")
+        .Define("px", "ep_BERYL_PX + em_BERYL_PX").Define("py", "ep_BERYL_PY + em_BERYL_PY")
+        .Define("pz", "ep_BERYL_PZ + em_BERYL_PZ").Define("e",  "ep_BERYL_PE + em_BERYL_PE")
+        .Define("mee", "sqrt(e*e - px*px - py*py - pz*pz) / 1000."))
+h = d2.Histo1D(("h", ";m_{ee} [GeV];entries", 80, 60, 120), "mee")
+print("entries:", h.GetEntries())</code></pre>
+
+<h3>uproot (no ROOT at all)</h3>
+<pre class="code"><code>import uproot, numpy as np
+base = uproot.open("input.root")["zee/DecayTree"]
+ber  = uproot.open("output_beryl.root")["zee/DecayTree"]
+assert base.num_entries == ber.num_entries            # positional friendship
+a = base.arrays(["ep_PT", "em_PT"], library="np")
+b = ber.arrays(["ep_BERYL_PT", "em_BERYL_PT", "ep_BERYL_Status", "BERYL_Version"], library="np")
+print(b["BERYL_Version"][0])                          # 'BERYL-1.0.0 spec 1.0 d332edbe7dd0'
+ok = b["ep_BERYL_Status"] == 0
+print("mean pT shift: %.1f MeV" % np.mean(b["ep_BERYL_PT"][ok] - a["ep_PT"][ok]))</code></pre>
+
+<p>The four snippets all rely on the same two guarantees: same entry count, same entry order. In uproot the "friendship" is simply reading the two trees side by side.</p>
+
+<h2>The Python API</h2>
+
+<p>For anything beyond correcting whole files — custom selections, re-weighting studies, feeding the features somewhere else — use the package directly. The entry point is the <code>Corrector</code>; features come from <code>compute_features</code> on uproot chunks:</p>
+
+<pre class="code"><code>import uproot
+from beryl.corrector import Corrector
+from beryl.features import compute_features, REQUIRED_PARTICLE_BRANCHES, REQUIRED_EVENT_BRANCHES
+
+corr = Corrector.from_bundle()          # $BERYL_MODEL_PATH or the shipped bundle; backend auto
+tree = uproot.open("input.root")["zee/DecayTree"]
+branches = list(REQUIRED_EVENT_BRANCHES) + [f"ep_{b}" for b in REQUIRED_PARTICLE_BRANCHES]
+for ev in tree.iterate(branches, step_size=5000, library="np"):
+    fb = compute_features(ev, "ep")     # FeatureBatch: cells, mask, clus, kmask, glob, status,
+                                        # p_reco, p_trk, pt_trk
+    out = corr.correct(fb)              # dict of numpy arrays, one entry per chunk row
+    # ... your analysis code here ...</code></pre>
+
+<p><code>correct()</code> returns a dict with keys <code>PX PY PZ PE PT P</code> (corrected four-momentum and convenience quantities, MeV, float64) plus <code>scale</code>, <code>log_scale</code>, <code>sigma</code>, <code>q16</code>, <code>q84</code>, <code>brem_frac</code>, <code>status</code>. <code>predict()</code> returns the same minus the four-momentum. Rows with the missing-input bit have <code>scale = 1</code> and NaN in <code>sigma/q16/q84/brem_frac</code> — they are safe to keep in vectorised code.</p>
+
+<p>If you already have feature arrays from somewhere else (e.g. the research npz files), construct the <code>FeatureBatch</code> by hand — it is a plain dataclass:</p>
+
+<pre class="code"><code>import numpy as np
+from beryl.features import FeatureBatch
+d = np.load("data_v4/test.npz")
+n = len(d["target"])
+fb = FeatureBatch(cells=d["cell_feats"], mask=d["cell_mask"], clus=d["clus_feats"],
+                  kmask=d["clus_mask"], glob=d["glob_feats"], status=np.zeros(n, np.int32),
+                  p_reco=np.ones((n, 4)), p_trk=np.ones(n), pt_trk=np.ones(n))
+ls = corr.predict(fb)["log_scale"]      # this is exactly what beryl-validate does</code></pre>
+
+<p>Note the convention in that snippet: when only the log scale is wanted, the reference momenta can be filled with ones — <code>scale</code> and the four-momentum outputs would be meaningless, but <code>log_scale</code> and <code>sigma</code> are exactly the research quantities. <code>beryl.validate.validate_bundle</code> wraps precisely this loop.</p>
+
+<h2>Computing m<sub>ee</sub> with corrected electrons</h2>
+
+<p>The corrected four-vectors are complete (energy included), so the invariant mass needs no special treatment. The vectorised numpy recipe, suitable for uproot chunks or whole arrays:</p>
+
+<pre class="code"><code>import numpy as np
+
+def mee(b, ok_mask=None):
+    px = b["ep_BERYL_PX"] + b["em_BERYL_PX"]; py = b["ep_BERYL_PY"] + b["em_BERYL_PY"]
+    pz = b["ep_BERYL_PZ"] + b["em_BERYL_PZ"]; e  = b["ep_BERYL_PE"] + b["em_BERYL_PE"]
+    m2 = e**2 - px**2 - py**2 - pz**2
+    m = np.sqrt(np.maximum(m2, 0.0)) / 1000.0        # GeV
+    return m if ok_mask is None else m[ok_mask]
+
+m = mee(b, (b["ep_BERYL_Status"] == 0) &amp; (b["em_BERYL_Status"] == 0))</code></pre>
+
+<p>On the test split (18 600 pairs) this distribution has σ68 = 4.58 GeV and a DSCB width of 3.33 GeV at a peak of 90.34 GeV, versus 10.53 GeV (σ68) for the default reconstruction and 3.55 GeV for the Z → μμ reference (MU) — the full numbers are in <a href="#ch20" class="xref"></a>. The maximum against rounding: four-momenta are float64 end to end, so m<sub>ee</sub> is limited by the correction, not by arithmetic.</p>
+
+<h2>Using Sigma: per-electron uncertainty and quality categories</h2>
+
+<p><code>Sigma</code> is the predicted half 16–84 % width of the mixture in log space — a per-electron resolution estimate that is known to track the true error (<a href="#ch10" class="xref"></a>). Its simplest analysis use is to rank electrons and keep the best-measured fraction. <a href="#tab-keepbest" class="xref"></a> shows the test-set σ68 when only the best-measured fraction of electrons (by Sigma) is kept.</p>
+
+<table class="data" id="tab-keepbest"><caption>Test-set σ68 of the response when keeping only the electrons with the smallest predicted width (Sigma). P5 is the single-seed model; P5-EC is the BERYL recipe. (Research study on the 46 901 test electrons.)</caption>
+<thead><tr><th>Fraction kept (best by Sigma)</th><th>σ68 P5</th><th>σ68 P5-EC</th></tr></thead>
+<tbody>
+<tr><td>50 %</td><td>0.0258</td><td>0.0250</td></tr>
+<tr><td>60 %</td><td>0.0289</td><td>0.0280</td></tr>
+<tr><td>70 %</td><td>0.0321</td><td>0.0312</td></tr>
+<tr><td>80 %</td><td>0.0356</td><td>0.0345</td></tr>
+<tr><td>90 %</td><td>0.0398</td><td>0.0387</td></tr>
+<tr><td>100 %</td><td>0.0458</td><td>0.0445</td></tr>
+</tbody>
+</table>
+
+<p>Two ways to exploit this. As <em>categories</em>: split the sample at the median of Sigma — the better half alone achieves σ68 ≈ 0.025, and fitting the two halves separately (or reporting both) gives a measurably narrower core without discarding statistics. As <em>weights or vetoes</em>: in a measurement dominated by the electron resolution, an event-level cut on the pair's Sigmas acts like the keep-best curve; in one dominated by backgrounds, Sigma is a clean, truth-free input to a multivariate discriminant.</p>
+
+<p>For systematic studies, Q16/Q84 are the per-electron ±1σ variations of the scale factor, asymmetric by construction. Propagating them means recomputing the observable with the momentum scaled by Q16/Scale and Q84/Scale — a two-line variation in vectorised code:</p>
+
+<pre class="code"><code>p_up   = b["ep_BERYL_P"] * (b["ep_BERYL_Q84"] / b["ep_BERYL_Scale"])   # +1 sigma momentum
+p_down = b["ep_BERYL_P"] * (b["ep_BERYL_Q16"] / b["ep_BERYL_Scale"])   # -1 sigma momentum
+# recompute m_ee (or any observable) with p_up / p_down in place of ep_BERYL_P</code></pre>
+
+<p>This replaces the flat per-electron momentum error that analyses otherwise apply: the variation is large exactly on the events where the correction is uncertain, and negligible on well-measured electrons.</p>
+
+<h2>Using BremFrac: low-brem categories</h2>
+
+<p><code>BremFrac</code> = 1 − p<sub>trk</sub>/p̂ is the correction's own estimate of the radiated fraction — fully reconstructible, correlated with the true radiated fraction at 0.91. Cutting on it selects the electrons the algorithm can correct best. <a href="#tab-bremcut" class="xref"></a> shows the selection study (made with the single-seed P5 recipe on the test split; the BERYL recipe behaves the same or slightly better).</p>
+
+<table class="data" id="tab-bremcut"><caption>Response and m<sub>ee</sub> quality under cuts on the estimated brem fraction f̂ = BremFrac (single-seed P5 study, test split, 46 901 electrons / 18 600 pairs). "Truly no-brem" is the fraction of the kept electrons with |p<sub>trk</sub>/p<sub>true</sub> − 1| &lt; 3 %; "still above cut" is the fraction whose true radiated fraction still exceeds the cut. Pair numbers require both electrons to pass. The muon reference (MU) has σ68 0.0144 and DSCB σ 2.37 GeV.</caption>
+<thead><tr><th>Sample</th><th>Electrons kept</th><th>Truly no-brem</th><th>Still above cut</th><th>Pairs kept</th><th>Median response</th><th>σ68</th><th>within ±2 %</th><th>m<sub>ee</sub> peak [GeV]</th><th>m<sub>ee</sub> DSCB σ [GeV]</th></tr></thead>
+<tbody>
+<tr><td>all</td><td>100 % (46 901)</td><td>31 %</td><td>—</td><td>100 % (18 600)</td><td>1.0060</td><td>0.0458</td><td>40.3 %</td><td>90.96</td><td>3.46</td></tr>
+<tr><td>f̂ ≤ 50 %</td><td>93.5 % (43 864)</td><td>33 %</td><td>1.2 %</td><td>87.4 % (16 252)</td><td>1.0061</td><td>0.0420</td><td>42.2 %</td><td>91.02</td><td>3.36</td></tr>
+<tr><td>f̂ ≤ 10 %</td><td>52.0 % (24 389)</td><td>56 %</td><td>7.0 %</td><td>25.2 % (4 696)</td><td>1.0049</td><td>0.0277</td><td>54.8 %</td><td>91.13</td><td>2.62</td></tr>
+</tbody>
+</table>
+
+<p>The reading: the f̂ ≤ 50 % cut costs almost nothing (93.5 % of electrons kept) but only removes the hardest tail — the electrons with the most radiation, which P5 also finds hardest to correct. The real gain is the f̂ ≤ 10 % category: σ68 = 0.0277 and a mass width of 2.62 GeV, approaching the muon reference — at the price of half the electrons and a quarter of the pairs. In an analysis this becomes a category definition ("both electrons with <code>BremFrac</code> ≤ 0.1"), a control sample, or an input to a discriminant. Because BremFrac is NaN for missing-input rows, always mask on the status first.</p>
+
+<h2>Status-bit handling patterns</h2>
+
+<p>Three patterns cover essentially all analyses. The bits are OR-ed, so test them with bitwise operations, never equality against 1/2/4:</p>
+
+<pre class="code"><code>st = b["ep_BERYL_Status"]
+has_prediction = (st &amp; 1) == 0      # missing-input rows: Scale=1, Sigma/... = NaN
+in_domain      = (st &amp; 2) == 0      # out-of-domain rows are corrected but extrapolated
+untruncated    = (st &amp; 4) == 0      # input arrays were complete
+best           = has_prediction &amp; in_domain</code></pre>
+
+<p><strong>Drop or keep missing-input rows?</strong> They carry the default momentum (Scale = 1) — for an inclusive Z → ee sample the common choice is to drop them from resolution studies (they are not truth-matched electrons in the first place) but keep them in yield counts, treating them as "uncorrected". <strong>Out-of-domain rows</strong> are corrected on extrapolation: keep them for yields, but report the resolution separately or flag the events, especially below p<sub>T</sub> = 20 GeV. <strong>Truncated rows</strong> (none in the Z → ee test files) indicate incomplete input arrays — treat like missing input if they appear.</p>
+
+<h2>Processing many files</h2>
+
+<p>The full sample is a few hundred files; <code>beryl-correct</code> is single-file by design so that parallelism comes for free from the shell or the batch system. A sequential loop for small samples:</p>
+
+<pre class="code"><code>mkdir -p out
+for f in zeeroot/*.root; do
+  beryl-correct "$f" "out/$(basename "${f%.root}")_beryl.root" &gt; "out/$(basename "${f%.root}").log" 2&gt;&amp;1
+done</code></pre>
+
+<p>Parallel on one multicore machine (8 jobs at a time — CPU-bound with the ONNX backend, so match the core count):</p>
+
+<pre class="code"><code>ls zeeroot/*.root | xargs -P 8 -I{} sh -c \
+  'f="{}"; beryl-correct "$f" "out/$(basename "${f%.root}")_beryl.root" &gt; "out/$(basename "${f%.root}").log" 2&gt;&amp;1'</code></pre>
+
+<p>On a batch system, submit one job per file; the job script needs nothing beyond the package and the model path:</p>
+
+<pre class="code"><code>#!/bin/bash
+# job.sh INPUT OUTPUT — one file per job
+source /cvmfs/sft.cern.ch/lcg/views/setupViews.sh  # or your own venv
+export BERYL_MODEL_PATH=/cvmfs/.../BerylModels/BERYL-v1.0.0   # production bundle on CVMFS
+beryl-correct "$1" "$2" --backend onnx --mode friend</code></pre>
+
+<p>Estimated throughput for planning: about 3 s per 1 400-entry file on one laptop core with the ONNX backend — the whole 29 171-entry test split is minutes on a single machine and trivially parallel. Merge mode, if you truly need it, is the exception: budget for a full rewrite of every input file (<a href="#tab-modes" class="xref"></a>).</p>
+
+<h2>Reproducibility</h2>
+
+<p>Every output file carries its provenance inside itself. The string branch <code>BERYL_Version</code> (one entry per event, e.g. <code>BERYL-1.0.0 spec 1.0 d332edbe7dd0</code>) records the bundle version, the feature-spec version and the first 12 characters of the spec hash — the exact feature definition that produced the numbers. When you write up a result, quote this string; when you compare two ntuples, compare this string first. The JSON summary printed by <code>beryl-correct</code> repeats it, so job logs carry it too.</p>
+
+<p>On the bundle side, the same information exists in three redundant places: the manifest (<code>version</code>, <code>spec_version</code>, <code>spec_hash</code>), the bundle's <code>SHA256SUMS</code> (verify with <code>beryl.bundle.verify_checksums</code>), and the <code>provenance.json</code> record of the training inputs. In production, pinning is done by the path: point <code>BERYL_MODEL_PATH</code> at the versioned CVMFS directory and every job of the analysis uses bit-identical weights (<a href="#ch14" class="xref"></a>).</p>
+
+</section>

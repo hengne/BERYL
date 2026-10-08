@@ -1,0 +1,81 @@
+<section class="chapter" id="appB" data-title="附录 B：全部运行结果表">
+<h1>附录 B：全部运行的完整结果表</h1>
+
+<p>本附录汇总研究阶段全部运行的测试集指标。所有数字都在同一个测试集（46,901 个电子、18,600 对，22 个测试文件）上重新计算。各列含义：<strong>σ68</strong> = 响应 R = p<sub>T,修正</sub>/p<sub>T,真</sub> 的 16–84 % 分位半宽；<strong>±2 % 内</strong> = |R − 1| &lt; 0.02 的份额；<strong>m<sub>ee</sub> μ / σ</strong> = 双电子不变质量的双边 Crystal Ball 拟合峰位/宽度（1 GeV 分箱）；<strong>参数量</strong> = 网络参数个数。σ68 的统计误差约 0.0003；单个 P5 运行的种子散布约 0.0008——表中 0.001 以内的差异不构成排名结论（显著性见 <a href="#ch10" class="xref"></a> 的配对 bootstrap）。运行目录指 <code>runs_v2/</code> 下的目录；派生条目（集成、校准）没有自己的运行目录。</p>
+
+<h2>B.1 主线算法</h2>
+
+<table class="data" id="tab-appB-main"><caption>全部主线代号的结果（测试集，46,901 个电子）</caption>
+<thead><tr><th>代号</th><th>运行目录</th><th>σ68</th><th>±2 % 内</th><th>m<sub>ee</sub> μ [GeV]</th><th>m<sub>ee</sub> σ [GeV]</th><th>参数量</th></tr></thead>
+<tbody>
+<tr><td>RECO（默认重建）</td><td>—</td><td>0.1375</td><td>25.2 %</td><td>83.96</td><td>5.45</td><td>—</td></tr>
+<tr><td>CT-S（只用 CT，小）</td><td><code>cellT_seed42</code></td><td>0.0689</td><td>24.7 %</td><td>90.61</td><td>5.02</td><td>29,889</td></tr>
+<tr><td>CT（只用 CT，大）</td><td><code>cellT_big_seed42</code></td><td>0.0633</td><td>29.0 %</td><td>89.47</td><td>4.75</td><td>80,833</td></tr>
+<tr><td>T1</td><td><code>trk_T1_feat</code></td><td>0.0576</td><td>30.0 %</td><td>90.54</td><td>4.32</td><td>31,217</td></tr>
+<tr><td>T2</td><td><code>trk_T2b_anchor</code></td><td>0.0600</td><td>29.6 %</td><td>90.23</td><td>4.30</td><td>31,217</td></tr>
+<tr><td>T3</td><td><code>trk_T3_gate</code></td><td>0.0604</td><td>32.3 %</td><td>90.73</td><td>4.04</td><td>31,283</td></tr>
+<tr><td>T4</td><td><code>trk_T4_mdn</code></td><td>0.0602</td><td>33.6 %</td><td>90.76</td><td>3.87</td><td>31,580</td></tr>
+<tr><td>T5</td><td><code>trk_T5_gate_reco</code></td><td>0.0570</td><td>34.8 %</td><td>90.48</td><td>3.97</td><td>31,283</td></tr>
+<tr><td>T6</td><td><code>trk_T6_feat_big</code></td><td>0.0521</td><td>32.6 %</td><td>90.92</td><td>3.75</td><td>82,273</td></tr>
+<tr><td>T7</td><td><code>trk_T7_mdn_reco</code></td><td>0.0575</td><td>34.1 %</td><td>90.75</td><td>3.96</td><td>31,580</td></tr>
+<tr><td>T8</td><td><code>trk_T8_gate_big</code></td><td>0.0534</td><td>37.6 %</td><td>90.97</td><td>3.80</td><td>82,339</td></tr>
+<tr><td>T9</td><td><code>trk_T9_mdn_big</code></td><td>0.0485</td><td>39.5 %</td><td>91.00</td><td>3.44</td><td>82,636</td></tr>
+<tr><td>T10</td><td><code>trk_T10_hits_seg</code></td><td>0.0481</td><td>38.9 %</td><td>91.03</td><td>3.32</td><td>86,604</td></tr>
+<tr><td>T11</td><td><code>trk_T11_seg_only</code></td><td>0.0486</td><td>39.0 %</td><td>90.65</td><td>3.39</td><td>83,596</td></tr>
+<tr><td>T12</td><td><code>trk_T12_hits_only</code></td><td>0.0490</td><td>39.0 %</td><td>91.00</td><td>3.44</td><td>85,772</td></tr>
+<tr><td>P1</td><td><code>pf_small</code></td><td>0.0566</td><td>35.6 %</td><td>90.16</td><td>3.94</td><td>34,356</td></tr>
+<tr><td>P2</td><td><code>pf_small_nodense</code></td><td>0.0580</td><td>34.3 %</td><td>90.05</td><td>4.14</td><td>34,356</td></tr>
+<tr><td>P3</td><td><code>pf_big</code></td><td>0.0501</td><td>38.0 %</td><td>91.02</td><td>3.48</td><td>85,924</td></tr>
+<tr><td>P1c（对照，非可用算法）</td><td><code>pf_small_unsat</code></td><td>0.0261</td><td>58.5 %</td><td>90.89</td><td>2.40</td><td>34,356</td></tr>
+<tr><td>S1</td><td><code>pf2_full</code></td><td>0.0528</td><td>36.5 %</td><td>89.77</td><td>3.65</td><td>158,629</td></tr>
+<tr><td>S2</td><td><code>pf2_noB</code></td><td>0.0595</td><td>33.3 %</td><td>89.84</td><td>4.11</td><td>89,476</td></tr>
+<tr><td>S3</td><td><code>pf2_drcut</code></td><td>0.0734</td><td>26.6 %</td><td>89.34</td><td>5.09</td><td>158,629</td></tr>
+<tr><td>S4</td><td><code>pf2_noclus</code></td><td>0.0584</td><td>34.2 %</td><td>90.24</td><td>3.84</td><td>158,629</td></tr>
+<tr><td>P4</td><td><code>pf_mdn_trk</code></td><td>0.0467</td><td>38.9 %</td><td>90.31</td><td>3.48</td><td>96,078</td></tr>
+<tr><td>P5</td><td><code>pf_mdn_reco</code></td><td>0.0458</td><td>40.3 %</td><td>90.96</td><td>3.46</td><td>96,174</td></tr>
+<tr><td>P5-s7</td><td><code>pf_mdn_reco_s7</code></td><td>0.0468</td><td>39.7 %</td><td>90.55</td><td>3.45</td><td>96,238</td></tr>
+<tr><td>P5-s123</td><td><code>pf_mdn_reco_s123</code></td><td>0.0473</td><td>40.0 %</td><td>90.79</td><td>3.34</td><td>96,238</td></tr>
+<tr><td>P5-E（集成）</td><td>—（三目录合用）</td><td>0.0447</td><td>40.8 %</td><td>90.78</td><td>3.33</td><td>288,650</td></tr>
+<tr><td>P5-C（校准）</td><td>—（表来自 val_pred）</td><td>0.0450</td><td>41.3 %</td><td>90.32</td><td>3.45</td><td>96,174</td></tr>
+<tr><td><strong>P5-EC = BERYL v1.0.0</strong></td><td>—（集成 + 校准）</td><td><strong>0.0445</strong></td><td><strong>41.6 %</strong></td><td><strong>90.34</strong></td><td><strong>3.33</strong></td><td>288,650</td></tr>
+<tr><td>P6</td><td><code>pf_mdn_hitseg</code></td><td>0.0456</td><td>41.0 %</td><td>90.76</td><td>3.41</td><td>98,030</td></tr>
+<tr><td>P7a</td><td><code>pf_mdn_win</code></td><td>0.0523</td><td>37.7 %</td><td>90.11</td><td>3.68</td><td>97,198</td></tr>
+<tr><td>P7b</td><td><code>pf_mdn_desat</code></td><td>0.0498</td><td>38.0 %</td><td>90.62</td><td>3.58</td><td>97,454</td></tr>
+<tr><td>Z1</td><td><code>trk_T9_mdn_big_zfit</code></td><td>0.0428</td><td>42.6 %</td><td>90.80</td><td>1.04</td><td>82,636</td></tr>
+<tr><td>MU（Z→μμ 参考）</td><td>—</td><td>0.0144</td><td>76.8 %</td><td>90.76</td><td>2.37</td><td>—</td></tr>
+</tbody></table>
+
+<p>说明：P5-s7/s123 的 checkpoint 带一行未使用的全零 type embedding（64 个参数），打包进 BERYL 模型包时裁掉，三个种子都是 96,174 参数（见 <a href="#appC" class="xref"></a>）；P5-E/P5-EC 的参数量为三个 checkpoint 之和。Z1 是 Z 质量约束的配对拟合，只对已知 Z→ee 有效，且 m<sub>ee</sub> 被约束（σ = 1.04 GeV），不能当作独立检验。P1c 把饱和 cell 换成真值能量，只用于衡量饱和的代价。S2–S4 只训练了 30 轮，与 50 轮运行的比较要注意训练阶段不同。理想上限（径迹 + 真值磁铁前光子能量）σ68 = 0.0151 不在表中（不是训练运行）。</p>
+
+<h2>B.2 平行研究的运行（仅附录收录）</h2>
+
+<p>以下运行来自平行研究：质量约束训练（<code>mass_*</code>）、χ² 形状约束训练（<code>chi2_*</code>）、基线消融（<code>cellT11 / mlp / global</code>、CT 的另两个种子）、以及命名冲突的相关运行。χ² 约束训练的 λ 编码在名字里（l00005 = 5×10<sup>−5</sup>，l0005 = 5×10<sup>−4</sup>，l002 = 2×10<sup>−3</sup>，l01 = 10<sup>−1</sup>）；约束过强时分辨率反而变差（l01 的 σ68 = 0.156），说明峰值形状约束与逐电子分辨率之间存在张力。</p>
+
+<table class="data" id="tab-appB-other"><caption>平行研究运行的结果（测试集）</caption>
+<thead><tr><th>运行</th><th>σ68</th><th>±2 % 内</th><th>m<sub>ee</sub> μ [GeV]</th><th>m<sub>ee</sub> σ [GeV]</th><th>参数量</th></tr></thead>
+<tbody>
+<tr><td><code>mass_A1</code></td><td>0.0699</td><td>24.3 %</td><td>90.02</td><td>5.20</td><td>29,889</td></tr>
+<tr><td><code>mass_A4</code></td><td>0.0727</td><td>22.9 %</td><td>89.88</td><td>5.27</td><td>29,889</td></tr>
+<tr><td><code>mass_AB</code></td><td>0.0720</td><td>23.7 %</td><td>90.12</td><td>4.98</td><td>29,889</td></tr>
+<tr><td><code>mass_B02</code></td><td>0.0715</td><td>24.1 %</td><td>90.13</td><td>4.87</td><td>29,889</td></tr>
+<tr><td><code>mass_B1</code></td><td>0.0903</td><td>19.9 %</td><td>90.27</td><td>4.56</td><td>29,889</td></tr>
+<tr><td><code>mass_ctrl</code></td><td>0.0690</td><td>25.2 %</td><td>90.07</td><td>5.13</td><td>29,889</td></tr>
+<tr><td><code>chi2_cell_l002</code></td><td>0.1272</td><td>17.0 %</td><td>89.76</td><td>4.67</td><td>80,833</td></tr>
+<tr><td><code>chi2_trk_l00005</code></td><td>0.0589</td><td>29.6 %</td><td>91.01</td><td>4.18</td><td>82,273</td></tr>
+<tr><td><code>chi2_trk_l0005</code></td><td>0.0757</td><td>25.3 %</td><td>90.27</td><td>4.77</td><td>82,273</td></tr>
+<tr><td><code>chi2_trk_l002</code></td><td>0.1076</td><td>17.8 %</td><td>90.00</td><td>4.61</td><td>82,273</td></tr>
+<tr><td><code>chi2_trk_l01</code></td><td>0.1560</td><td>13.6 %</td><td>91.23</td><td>2.47</td><td>82,273</td></tr>
+<tr><td><code>cellT_seed7</code></td><td>0.0713</td><td>23.9 %</td><td>89.89</td><td>5.33</td><td>29,889</td></tr>
+<tr><td><code>cellT_seed123</code></td><td>0.0709</td><td>24.1 %</td><td>89.92</td><td>5.16</td><td>29,889</td></tr>
+<tr><td><code>cellT11_seed42</code></td><td>0.0739</td><td>22.6 %</td><td>89.95</td><td>5.48</td><td>29,473</td></tr>
+<tr><td><code>mlp_seed42</code>（只用全局量的 MLP）</td><td>0.0793</td><td>21.6 %</td><td>89.54</td><td>5.88</td><td>7,873</td></tr>
+<tr><td><code>global_seed42</code>（更小的全局量基线）</td><td>0.0891</td><td>16.8 %</td><td>89.03</td><td>6.87</td><td>1,985</td></tr>
+<tr><td><code>trk_T10_mdn_cellonly_big</code>（注意：与本手册 T10 同名不同物）</td><td>0.0611</td><td>31.9 %</td><td>90.63</td><td>4.27</td><td>81,196</td></tr>
+<tr><td><code>trk_T10_mdn_cellonly_big_zfit</code></td><td>0.0527</td><td>35.5 %</td><td>90.63</td><td>0.96</td><td>81,196</td></tr>
+<tr><td><code>trk_T7_mdn_reco_zfit</code></td><td>0.0499</td><td>37.7 %</td><td>90.65</td><td>1.00</td><td>31,580</td></tr>
+<tr><td><code>trk_T2_anchor</code>（T2 的早期版本）</td><td>0.0667</td><td>26.7 %</td><td>89.93</td><td>4.68</td><td>31,217</td></tr>
+</tbody></table>
+
+<div class="warn">命名冲突提醒：<code>trk_T10_mdn_cellonly_big</code>（只用 cell 的混合密度，σ68 = 0.0611）与本手册代号 T10（<code>trk_T10_hits_seg</code>，T9 + 径迹击中 token + 分段拟合量，σ68 = 0.0481）不是同一个运行。引用时一律用运行目录名。带 <code>_zfit</code> 后缀的运行是 Z 质量约束配对拟合，其 m<sub>ee</sub> σ 被约束（约 1 GeV），不能与未约束运行直接比较。</div>
+
+</section>

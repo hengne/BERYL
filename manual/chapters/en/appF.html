@@ -1,0 +1,69 @@
+<section class="chapter" id="appF" data-title="Appendix F: glossary, abbreviations, history">
+<h1>Appendix F: Glossary, abbreviations and document history</h1>
+
+<h2>F.1 Physics and detector terms</h2>
+
+<table class="data" id="tab-appF-gloss"><caption>Glossary</caption>
+<thead><tr><th>Term</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>bremsstrahlung</td><td>Radiation of photons by an electron decelerated in the Coulomb field of nuclei. In LHCb most of it happens in the VELO material before the magnet; only pre-magnet radiation biases the track momentum relative to the true electron momentum</td></tr>
+<tr><td>radiation length (X₀)</td><td>Mean thickness of material after which a high-energy electron has lost all but 1/e of its energy to bremsstrahlung; material budgets are quoted in units of X₀</td></tr>
+<tr><td>Molière radius</td><td>Characteristic transverse scale of an electromagnetic shower (radius of the cylinder holding about 90 % of the shower energy); sets how many ECAL cells a shower spans</td></tr>
+<tr><td>shashlik calorimeter</td><td>Sampling-calorimeter technology of alternating lead/scintillator layers read out by wavelength-shifting fibres; the LHCb ECAL is of this type, with three areas of different cell size (Inner/Middle/Outer)</td></tr>
+<tr><td>saturation</td><td>The 12-bit ECAL ADC clips at 3839 counts (about 10 GeV transverse energy); the excess energy is lost. 99 % of the Z electrons have at least one saturated cell — the leading limitation of the resolution</td></tr>
+<tr><td>cluster</td><td>An energy blob of neighbouring calorimeter cells corresponding to the deposit of one photon (or part of it); the electron's "main cluster" is its highest-energy own cluster</td></tr>
+<tr><td>photon road (corridor)</td><td>The segment on the ECAL face from the B point (estimated impact of pre-magnet radiation) to the E point (track exit); bremsstrahlung photons are expected near it, and the neighbouring clusters are searched along it</td></tr>
+<tr><td>BremAdder</td><td>The standard LHCb tool of the default reconstruction that adds the energy of bremsstrahlung-photon clusters back to the electron four-momentum</td></tr>
+<tr><td>response (R)</td><td>Ratio of the corrected p<sub>T</sub> to the true p<sub>T</sub>; the main resolution variable of this manual</td></tr>
+<tr><td>σ68</td><td>Half of the 16–84 % inter-quantile range of a distribution; equal to the standard deviation for a Gaussian but far more robust against tails</td></tr>
+<tr><td>DSCB</td><td>Double-sided Crystal Ball function (Gaussian core + power-law tails on both sides), used to fit the position and width of the m<sub>ll</sub> peak</td></tr>
+<tr><td>BW ⊗ Gauss</td><td>Convolution of a relativistic Breit–Wigner (Γ<sub>Z</sub> fixed to 2.4952 GeV) with a Gaussian resolution; an alternative fit model for the m<sub>ll</sub> resolution</td></tr>
+<tr><td>PIT</td><td>Probability integral transform: the cumulative probability of the truth in the predicted distribution; uniform for a calibrated distribution, used to test the per-electron uncertainties</td></tr>
+<tr><td>coverage</td><td>The actual fraction of events whose truth falls inside the predicted central X % interval; the BERYL 68 % interval covers about 70 %</td></tr>
+<tr><td>no-brem electrons (spike)</td><td>Electrons whose track momentum is within ±3 % of the truth (31.3 %); their track resolution σ68 = 0.013 is muon-like</td></tr>
+<tr><td>mixture-density network (MDN)</td><td>A network outputting the weights, centres and widths of K Gaussians instead of a single number; K = 4 here, with the median read-out</td></tr>
+<tr><td>particle flow (PF)</td><td>As used in this study: p = p<sub>trk</sub> + E<sub>γ</sub>, hard-wiring the structure "track + recovered photon energy" into the network — not full-event particle-flow reconstruction in the general sense</td></tr>
+<tr><td>VELO / TT / IT / OT (T stations)</td><td>The LHCb tracking detectors: the vertex locator (before the magnet), the Tracker Turicensis (before the magnet), the inner/outer trackers (after the magnet, together the T stations)</td></tr>
+<tr><td>SPD / PS (Prs)</td><td>Scintillating Pad Detector and Preshower: two scintillator layers in front of the ECAL for charge/photon separation and early shower measurement; removed in Run 3 (two of the 80 globals come from them)</td></tr>
+<tr><td>ECAL / HCAL</td><td>Electromagnetic / hadronic calorimeter</td></tr>
+<tr><td>Kalman-node residuals</td><td>The residuals (and their errors) of the track Kalman fit at each measurement point; pull = residual/error — the origin of the 14 track-residual statistics of this manual</td></tr>
+</tbody></table>
+
+<h2>F.2 Abbreviations</h2>
+
+<table class="data" id="tab-appF-abbr"><caption>Abbreviations</caption>
+<thead><tr><th>Abbreviation</th><th>Full form</th></tr></thead>
+<tbody>
+<tr><td>BERYL</td><td>Bremsstrahlung-aware Electron Regression Yielding Likelihoods (package and algorithm name)</td></tr>
+<tr><td>ADC</td><td>analog-to-digital converter (counts)</td></tr>
+<tr><td>AUC</td><td>area under the ROC curve</td></tr>
+<tr><td>CLI</td><td>command-line interface</td></tr>
+<tr><td>CT</td><td>Cell Transformer (the cell-token-only baseline algorithm code)</td></tr>
+<tr><td>CVMFS</td><td>CERN Virtual Machine File System</td></tr>
+<tr><td>DSCB</td><td>double-sided Crystal Ball</td></tr>
+<tr><td>DST / µDST</td><td>data summary tape / micro-DST (LHCb data tiers)</td></tr>
+<tr><td>FSR</td><td>final-state radiation</td></tr>
+<tr><td>LCG</td><td>LHC Computing Grid (also its software stack)</td></tr>
+<tr><td>MAE</td><td>mean absolute error</td></tr>
+<tr><td>MC</td><td>Monte Carlo (simulation)</td></tr>
+<tr><td>MDN</td><td>mixture-density network</td></tr>
+<tr><td>MLP</td><td>multi-layer perceptron</td></tr>
+<tr><td>MPS</td><td>Metal Performance Shaders (the PyTorch backend on Apple GPUs)</td></tr>
+<tr><td>NLL</td><td>negative log-likelihood</td></tr>
+<tr><td>npz</td><td>numpy's compressed array file format</td></tr>
+<tr><td>ONNX</td><td>Open Neural Network Exchange (model exchange format; onnxruntime is its inference engine)</td></tr>
+<tr><td>PF</td><td>particle flow</td></tr>
+<tr><td>PIT</td><td>probability integral transform</td></tr>
+<tr><td>RMS</td><td>root mean square</td></tr>
+<tr><td>ThOr</td><td>LHCb's trigger/offline-unified functor framework (alternative form of tier B)</td></tr>
+</tbody></table>
+
+<h2>F.3 Document history</h2>
+
+<table class="data" id="tab-appF-hist"><caption>Document history</caption>
+<thead><tr><th>Version</th><th>Date</th><th>Content</th></tr></thead>
+<tbody>
+<tr><td>v1.0</td><td>October 2026</td><td>First edition. Corresponds to software BERYL 1.0.0 and model bundle BERYL-v1.0.0 (feature spec 1.0, spec hash d332edbe7dd0…): trained on Run 2 Z→ee, σ68 = 0.0445</td></tr>
+</tbody></table>
+
+</section>

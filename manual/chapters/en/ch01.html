@@ -1,0 +1,162 @@
+<section class="chapter" id="ch01" data-title="Introduction">
+<h1>Introduction and how to read this manual</h1>
+
+<p>This chapter uses every algorithm code of the manual. They are all defined in the master table
+<a href="#tab-master" class="xref"></a> of this chapter; later chapters repeat a short definitions table of the codes they use.</p>
+
+<h2>Purpose of this manual</h2>
+<p>BERYL (Bremsstrahlung-aware Electron Regression Yielding Likelihoods) is a trained correction for the
+momentum of electrons in the LHCb experiment. Electrons radiate bremsstrahlung photons in the detector material
+in front of the dipole magnet; the tracking system then measures only the momentum left after the radiation, and the
+electromagnetic calorimeter (ECAL) that could recover the radiated energy saturates in its brightest cells. The
+default reconstruction therefore underestimates the electron momentum on average by about 7.5&nbsp;% with a wide,
+asymmetric resolution. BERYL replaces this estimate with a per-electron probability density for the correction
+factor, produced by a Transformer network that reads the ECAL cells, the track, and event-level quantities.</p>
+<p>This manual documents the whole chain: the physics of the problem (<a href="#ch02" class="xref"></a>),
+the data and preprocessing (<a href="#ch03" class="xref"></a>), the evaluation methodology
+(<a href="#ch04" class="xref"></a>), the research path that led from a slide-deck reproduction to the final
+algorithm (Part&nbsp;II, <a href="#ch05" class="xref"></a>–<a href="#ch13" class="xref"></a>), and the BERYL
+software package itself — its architecture, usage, training, validation and integration (Part&nbsp;III,
+<a href="#ch14" class="xref"></a>–<a href="#ch22" class="xref"></a>). It is written as a tutorial: every algorithm
+is defined before it is used, every number can be traced to a training run or an evaluation script, and the
+appendices collect the complete feature lists, results tables, hyper-parameters and reproduction commands.</p>
+<p>The manual serves two goals at once. For a physicist who wants to <em>use</em> BERYL, it explains what the
+correction does, what its outputs mean, and how to run it on an ntuple. For a physicist who wants to
+<em>understand, reproduce or improve</em> it, it records why each design decision was taken, including the
+experiments that failed and why.</p>
+
+<h2>Who should read which chapter</h2>
+<p>The manual is organised so that different readers can stop at different depths. Part&nbsp;I
+(<a href="#ch01" class="xref"></a>–<a href="#ch04" class="xref"></a>) is the shared foundation and should be read
+by everyone. After that, the suggested paths are:</p>
+<table class="data" id="tab-readers">
+<caption>Reading guide: which chapters matter for which reader.</caption>
+<thead><tr><th>You are&hellip;</th><th>Read</th><th>You can skip on first reading</th></tr></thead>
+<tbody>
+<tr><td>An analyst who only wants to correct electrons in an ntuple</td><td><a href="#ch01" class="xref"></a>–<a href="#ch04" class="xref"></a>, then <a href="#ch16" class="xref"></a> (quick start), <a href="#ch17" class="xref"></a> (user guide), <a href="#ch18" class="xref"></a> (reference), <a href="#ch22" class="xref"></a> (limitations, FAQ)</td><td>Part&nbsp;II, <a href="#ch14" class="xref"></a>–<a href="#ch15" class="xref"></a>, <a href="#ch19" class="xref"></a>–<a href="#ch21" class="xref"></a></td></tr>
+<tr><td>A physicist evaluating whether BERYL can be trusted</td><td>Part&nbsp;I, <a href="#ch09" class="xref"></a>–<a href="#ch11" class="xref"></a> (best algorithm, closure, saturation), <a href="#ch13" class="xref"></a> (conclusions), <a href="#ch20" class="xref"></a> (validation), <a href="#ch22" class="xref"></a></td><td><a href="#ch05" class="xref"></a>–<a href="#ch08" class="xref"></a>, <a href="#ch12" class="xref"></a>, Part&nbsp;III software details</td></tr>
+<tr><td>A developer integrating BERYL into the LHCb software</td><td>Part&nbsp;I, <a href="#ch14" class="xref"></a>–<a href="#ch15" class="xref"></a> (architecture, algorithm), <a href="#ch18" class="xref"></a>, <a href="#ch20" class="xref"></a>–<a href="#ch21" class="xref"></a></td><td>Part&nbsp;II research history</td></tr>
+<tr><td>A researcher continuing the algorithm work</td><td>Everything in Parts&nbsp;I–II, plus <a href="#ch19" class="xref"></a> (training) and the appendices</td><td><a href="#ch16" class="xref"></a>–<a href="#ch17" class="xref"></a></td></tr>
+</tbody>
+</table>
+
+<h2>The results on one page</h2>
+<p>All results in this manual are measured on one and the same test sample: 46,901 electrons (18,600 Z&rarr;ee
+candidate pairs) from 22 Monte-Carlo ntuple files that were never seen during training or model selection
+(<a href="#ch03" class="xref"></a>). The headline quantity is the <em>response</em>
+<span class="m" data-tex="R = p_{T,corr} / p_{T,true}"></span>, the ratio of corrected to true transverse momentum,
+summarised by its robust width &sigma;68 (half of the 16–84&nbsp;% inter-quantile range,
+<a href="#ch04" class="xref"></a>). <a href="#tab-summary" class="xref"></a> shows the key line of development:
+the default reconstruction (RECO), the calorimeter-only Cell Transformer (CT) that reproduces the original
+slide deck, the track-aware mixture-density model T9, the particle-flow mixture-density model P5, the final
+three-seed calibrated ensemble P5-EC that is BERYL&nbsp;v1.0.0, and Z&rarr;&mu;&mu; muons (MU) as the
+resolution reference.</p>
+<table class="data" id="tab-summary">
+<caption>Headline results on the common test set (46,901 electrons, 18,600 pairs). Response median, &sigma;68 and fraction within &plusmn;2&nbsp;% of unity; m<sub>ee</sub> (m<sub>&mu;&mu;</sub> for MU) peak position and DSCB width from a double-sided Crystal-Ball fit. MU uses the default muon reconstruction and is a resolution reference, not an electron result.</caption>
+<thead><tr><th>Algorithm</th><th>What it is</th><th>median R</th><th>&sigma;68</th><th>within &plusmn;2&nbsp;%</th><th>m peak [GeV]</th><th>m DSCB &sigma; [GeV]</th></tr></thead>
+<tbody>
+<tr><td>RECO</td><td>Default reconstruction (track + BremAdder)</td><td>0.925</td><td>0.1375</td><td>25.2&nbsp;%</td><td>83.96</td><td>5.45</td></tr>
+<tr><td>CT</td><td>Calorimeter-only Cell Transformer (large)</td><td>1.001</td><td>0.0633</td><td>29.0&nbsp;%</td><td>89.47</td><td>4.75</td></tr>
+<tr><td>T9</td><td>CT + track, mixture-density output (large)</td><td>1.007</td><td>0.0485</td><td>39.5&nbsp;%</td><td>91.00</td><td>3.44</td></tr>
+<tr><td>P5</td><td>Particle-flow inputs + mixture-density output</td><td>1.006</td><td>0.0458</td><td>40.3&nbsp;%</td><td>90.96</td><td>3.46</td></tr>
+<tr><td>P5-EC</td><td>P5 three-seed ensemble + post-calibration = BERYL v1.0.0</td><td>1.000</td><td>0.0445</td><td>41.6&nbsp;%</td><td>90.34</td><td>3.33</td></tr>
+<tr><td>MU</td><td>Z&rarr;&mu;&mu; muons, default reconstruction (reference)</td><td>1.000</td><td>0.0144</td><td>76.8&nbsp;%</td><td>90.76</td><td>2.37</td></tr>
+</tbody>
+</table>
+<p>Three observations already tell the whole story of Part&nbsp;II. First, the correction recovers almost all of
+the average loss (median 0.925 &rarr; 1.000) and shrinks the resolution by a factor of three. Second, the remaining
+gap to the muon reference (&sigma;68&nbsp;=&nbsp;0.0144) is a factor of 3.1, and <a href="#ch11" class="xref"></a>
+shows that this gap is set by ECAL cell saturation, not by the algorithm: replacing saturated-cell energies with
+their true values would bring &sigma;68 to 0.026. Third, BERYL reports not only a corrected momentum but also a
+calibrated per-electron uncertainty, which the muon reference cannot provide for electrons.</p>
+
+<h2>What BERYL adds to an ntuple, in one paragraph</h2>
+<p>BERYL runs as a post-processing step over an existing analysis ntuple that contains the standard electron
+branches (track, calorimeter and cluster quantities). For every electron candidate it reads the inputs, applies
+the frozen BERYL-v1.0.0 model bundle, and writes a small set of new branches into a friend tree (or merges them
+into the ntuple): a momentum <em>scale factor</em> (the median of the predicted density), a per-electron
+<em>uncertainty</em> on that factor (half of the 68&nbsp;% central interval), two quantile branches defining the
+central interval itself, an estimate of the <em>radiated fraction</em>, and a status word that flags electrons
+outside the training domain. The electron momentum is corrected by multiplying by the scale factor; direction and
+all other objects in the event are untouched. The whole workflow is three commands on the command line
+(<a href="#ch16" class="xref"></a>), needs no GPU, and processes a typical ntuple in minutes.</p>
+
+<h2>Conventions used throughout the manual</h2>
+<ul>
+<li><strong>Units.</strong> Energies, momenta and masses are in GeV; positions in mm unless stated otherwise;
+angles in radians. Transverse quantities carry a subscript T (p<sub>T</sub>, E<sub>T</sub>).</li>
+<li><strong>Logarithms.</strong> <span class="m" data-tex="\log"></span> always means the natural logarithm.
+The correction is always learned in log space: the networks predict
+ŷ&nbsp;=&nbsp;log(p<sub>T,corr</sub>/p<sub>T,reco</sub>) and the corrected momentum is
+p<sub>T,corr</sub>&nbsp;=&nbsp;p<sub>T,reco</sub>&nbsp;&middot;&nbsp;exp(ŷ).</li>
+<li><strong>&sigma;68.</strong> The robust resolution estimator: half of the 16–84&nbsp;% inter-quantile range of a
+distribution. For a Gaussian it equals the standard deviation; unlike the RMS it is insensitive to the long tails
+that bremsstrahlung produces. Its statistical error on our test sample is about 0.0003.</li>
+<li><strong>Truth.</strong> “True” or “MC truth” quantities are generator-level values from the Monte-Carlo
+simulation; they are used for training targets and evaluation only, never as algorithm inputs (the one exception,
+the saturation control P1c, is explicitly a diagnostic and not a usable algorithm).</li>
+<li><strong>Algorithm codes.</strong> Every model variant has a short code (CT, T9, P5, &hellip;). Codes are
+defined on first use in every chapter and collected in <a href="#tab-master" class="xref"></a>. A code always
+refers to a specific trained model plus read-out rule, not to an architecture family.</li>
+<li><strong>Run directories.</strong> Each trained model lives in a directory <code>runs_v2/&lt;run&gt;/</code>
+containing the frozen weights (<code>best.pt</code>), the training history, and the predictions on the validation
+and test samples. Derived algorithms (ensembles, calibrations) are built from these predictions.</li>
+<li><strong>Small and large networks.</strong> “Small” means the &asymp;31k-parameter configuration (48-dimensional,
+3 attention heads, 2 layers); “large” the &asymp;82k-parameter one (64-dimensional, 4 heads, 3 layers).</li>
+</ul>
+
+<h2>The master definitions table</h2>
+<p><a href="#tab-master" class="xref"></a> defines every algorithm code used anywhere in this manual: what the
+algorithm is, what it reads, what it outputs and how the final momentum is read out, the run directory with the
+frozen model (where applicable), and the test-sample &sigma;68. The research story behind each line is told in
+Part&nbsp;II; the full per-algorithm metrics are in Appendix&nbsp;B. All &sigma;68 values are measured on the same
+46,901 test electrons and carry a statistical error of about 0.0003; the seed-to-seed spread of P5 is 0.0008.</p>
+<table class="data" id="tab-master">
+<caption>Master definitions table of every algorithm code. “CT inputs” = up to 64 ECAL cell tokens (&le;64&times;15 features for CT-S/CT, &le;64&times;22 for the T series) plus 25 (CT) or 56 (T series) global features; “PF inputs” = up to 96 cell tokens of 23 features, 8 neighbour-cluster tokens of 12, and 80 global features, trained with dense per-cell truth supervision. The read-out of mixture-density models is the per-electron median of the mixture unless noted; the corrected momentum is p<sub>reco</sub>&middot;exp(prediction) for reco-anchored models. σ68 = test response width (statistical error &asymp;0.0003).</caption>
+<thead><tr><th>Code</th><th>What it is</th><th>Inputs</th><th>Output / read-out</th><th>Run directory</th><th>test &sigma;68</th></tr></thead>
+<tbody>
+<tr><td>RECO</td><td>Default LHCb electron reconstruction (track momentum + BremAdder photon recovery)</td><td>track, ECAL clusters</td><td>p<sub>T</sub> directly (no training)</td><td>—</td><td>0.1375</td></tr>
+<tr><td>CT-S</td><td>Calorimeter-only Cell Transformer, small (slide-deck reproduction)</td><td>CT inputs (64&times;15, 25 globals)</td><td>single log-correction ŷ, log-cosh loss</td><td>cellT_seed42</td><td>0.0689</td></tr>
+<tr><td>CT</td><td>Calorimeter-only Cell Transformer, large</td><td>CT inputs (64&times;15, 25 globals)</td><td>single log-correction ŷ, log-cosh loss</td><td>cellT_big_seed42</td><td>0.0633</td></tr>
+<tr><td>T1</td><td>CT + track features, single-value regression, small</td><td>CT inputs + track (64&times;22, 56 globals)</td><td>single value, log-cosh</td><td>trk_T1_feat</td><td>0.0576</td></tr>
+<tr><td>T2</td><td>CT + track, single-value regression anchored on the track momentum, small</td><td>as T1</td><td>single value on log(p<sub>true</sub>/p<sub>trk</sub>)</td><td>trk_T2b_anchor</td><td>0.0600</td></tr>
+<tr><td>T3</td><td>CT + track, gated two-head model (track anchor), small</td><td>as T1</td><td>P(no brem) + all/brem experts, gate at 0.5</td><td>trk_T3_gate</td><td>0.0604</td></tr>
+<tr><td>T4</td><td>CT + track, mixture-density output (track anchor), small</td><td>as T1</td><td>K=4 Gaussians, NLL, median</td><td>trk_T4_mdn</td><td>0.0602</td></tr>
+<tr><td>T5</td><td>CT + track, gated two-head model (reco anchor), small</td><td>as T1</td><td>P(no brem) + all/brem experts</td><td>trk_T5_gate_reco</td><td>0.0570</td></tr>
+<tr><td>T6</td><td>CT + track, single-value regression, large</td><td>as T1</td><td>single value, log-cosh</td><td>trk_T6_feat_big</td><td>0.0521</td></tr>
+<tr><td>T7</td><td>CT + track, mixture-density output, small</td><td>as T1</td><td>K=4 Gaussians, NLL, median</td><td>trk_T7_mdn_reco</td><td>0.0575</td></tr>
+<tr><td>T8</td><td>CT + track, gated two-head model, large</td><td>as T1</td><td>gated electrons take the track momentum</td><td>trk_T8_gate_big</td><td>0.0534</td></tr>
+<tr><td>T9</td><td>CT + track, mixture-density output, large</td><td>as T1</td><td>K=4 Gaussians, NLL, median</td><td>trk_T9_mdn_big</td><td>0.0485</td></tr>
+<tr><td>T10</td><td>T9 + track-hit tokens + track-segment refit quantities (a parallel study)</td><td>T1 inputs + 56&times;14 hits + 26 segment quantities</td><td>as T9</td><td>trk_T10_hits_seg</td><td>0.0481</td></tr>
+<tr><td>T11</td><td>T9 + segment refit quantities only (ablation)</td><td>T1 inputs + segments</td><td>as T9</td><td>trk_T11_seg_only</td><td>0.0486</td></tr>
+<tr><td>T12</td><td>T9 + track-hit tokens only (ablation)</td><td>T1 inputs + hits</td><td>as T9</td><td>trk_T12_hits_only</td><td>0.0490</td></tr>
+<tr><td>P1</td><td>Particle flow (track + per-cell photon energy), small</td><td>PF inputs (small network)</td><td>p = p<sub>trk</sub> + p<sub>ref</sub>(&Sigma; t<sub>up</sub> + &delta;), &lambda;=5 dense supervision</td><td>pf_small</td><td>0.0566</td></tr>
+<tr><td>P2</td><td>P1 without the dense per-cell truth supervision (ablation)</td><td>as P1</td><td>as P1, &lambda;=0</td><td>pf_small_nodense</td><td>0.0580</td></tr>
+<tr><td>P3</td><td>Particle flow, large</td><td>PF inputs</td><td>as P1</td><td>pf_big</td><td>0.0501</td></tr>
+<tr><td>P1c</td><td>Control: P1 with MC-truth energies in saturated cells (not a usable algorithm; measures the cost of saturation)</td><td>as P1 + truth in saturated cells</td><td>as P1</td><td>pf_small_unsat</td><td>0.0261</td></tr>
+<tr><td>S1</td><td>Two-stage: P3-like stage A + two-layer stage-B Transformer global correction</td><td>PF inputs</td><td>p = p<sub>A</sub>&middot;exp(r<sub>B</sub>)</td><td>pf2_full</td><td>0.0528</td></tr>
+<tr><td>S2</td><td>S1 without stage B (30 epochs, ablation)</td><td>PF inputs</td><td>as P3</td><td>pf2_noB</td><td>0.0595</td></tr>
+<tr><td>S3</td><td>S1 with the &Delta;R&lt;0.2 cell cut kept (30 epochs, ablation)</td><td>PF inputs, cells cut at &Delta;R&lt;0.2</td><td>as S1</td><td>pf2_drcut</td><td>0.0734</td></tr>
+<tr><td>S4</td><td>S1 without neighbouring clusters (30 epochs, ablation)</td><td>PF inputs, no cluster tokens</td><td>as S1</td><td>pf2_noclus</td><td>0.0584</td></tr>
+<tr><td>P4</td><td>Particle-flow inputs + mixture-density output, track anchor, component 0 pinned to “no radiation”</td><td>PF inputs</td><td>K=4 Gaussians (&mu;<sub>0</sub>, &sigma;<sub>0</sub> pinned), read-out mean</td><td>pf_mdn_trk</td><td>0.0467</td></tr>
+<tr><td>P5</td><td>Particle-flow inputs + mixture-density output, reco anchor (seed 42)</td><td>PF inputs</td><td>K=4 Gaussians, NLL, median</td><td>pf_mdn_reco</td><td>0.0458</td></tr>
+<tr><td>P5-s7</td><td>P5, seed 7</td><td>as P5</td><td>as P5</td><td>pf_mdn_reco_s7</td><td>0.0468</td></tr>
+<tr><td>P5-s123</td><td>P5, seed 123</td><td>as P5</td><td>as P5</td><td>pf_mdn_reco_s123</td><td>0.0473</td></tr>
+<tr><td>P5-E</td><td>P5 three-seed ensemble (mean of the log predictions)</td><td>as P5</td><td>mean of the three seeds’ medians in log space</td><td>— (derived from the three P5 runs)</td><td>0.0447</td></tr>
+<tr><td>P5-C</td><td>P5 single seed + width-binned post-calibration from the validation sample</td><td>as P5</td><td>median minus a width-binned offset</td><td>— (derived)</td><td>0.0450</td></tr>
+<tr><td>P5-EC</td><td>P5 ensemble + post-calibration = BERYL v1.0.0</td><td>as P5</td><td>ensemble median, calibrated in 10 width bins</td><td>— (derived; frozen as the BERYL-v1.0.0 bundle)</td><td>0.0445</td></tr>
+<tr><td>P6</td><td>P5 + track-hit tokens + segment refit quantities (closure test)</td><td>PF inputs + hits + segments</td><td>as P5</td><td>pf_mdn_hitseg</td><td>0.0456</td></tr>
+<tr><td>P7a</td><td>P5 + tokens for all ECAL digits in a 7&times;7 neighbourhood (from the full-event digit file)</td><td>PF inputs + &le;96 window digits</td><td>as P5</td><td>pf_mdn_win</td><td>0.0523</td></tr>
+<tr><td>P7b</td><td>P7a + classical shower-profile desaturated energies as extra inputs</td><td>as P7a + 4 desaturation features</td><td>as P5</td><td>pf_mdn_desat</td><td>0.0498</td></tr>
+<tr><td>Z1</td><td>T9 + Z-mass-constrained fit of the electron pair (only for known Z&rarr;ee; m<sub>ee</sub> is constrained and cannot be used as a test)</td><td>T9 mixture densities of both electrons</td><td>pair fit pulling both momenta</td><td>trk_T9_mdn_big_zfit</td><td>0.0428</td></tr>
+<tr><td>MU</td><td>Z&rarr;&mu;&mu; muons, default reconstruction (resolution reference)</td><td>muon tracks</td><td>p<sub>T</sub> directly</td><td>—</td><td>0.0144</td></tr>
+</tbody>
+</table>
+<div class="note"><p>Naming pitfall: two different runs were once both called “T10”. In this manual T10 always means
+<code>trk_T10_hits_seg</code> (T9 + track-hit tokens + segment refit). An earlier calorimeter-only mixture model of
+a parallel study, <code>trk_T10_mdn_cellonly_big</code> (&sigma;68 0.0611), appears only in the appendix tables
+under its run name. Always quote run directories, not just codes, when in doubt.</p></div>
+<p>With the definitions fixed, <a href="#ch02" class="xref"></a> explains the physics that makes the electron
+momentum hard to measure, <a href="#ch03" class="xref"></a> builds the data sample every number in this manual is
+computed on, and <a href="#ch04" class="xref"></a> defines the metrics rigorously.</p>
+</section>

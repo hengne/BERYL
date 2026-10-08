@@ -1,0 +1,195 @@
+<section class="chapter" id="ch07" data-title="粒子流：P1–P3 与 P1c">
+<h1>粒子流：P1–P3 与饱和对照 P1c</h1>
+
+<p><a href="#ch06" class="xref"></a> 的 T 系列把修正当作从特征到对数尺度因子的黑箱
+映射来学。本章走相反的路：把问题的物理结构直接写进答案。粒子流（particle flow,
+PF）算法把电子动量重建为径迹（track）动量加上磁铁前辐射光子的能量，后者逐 cell
+估计。P1–P3 家族以逐步增大的容量与监督实现这一思想；随后的对照运行 P1c 回答那
+个决定性的疑问——剩余的误差里，多少是算法问题，多少是饱和（saturation）量能器
+根本没有记录的信息。这个问题的答案塑造了后续整个研究计划。</p>
+
+<table class="data" id="tab-ch07-defs"><caption>本章用到的算法代号。</caption>
+<thead><tr><th>代号</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td>RECO</td><td>默认重建（径迹 + BremAdder），不用机器学习</td></tr>
+<tr><td>T9</td><td>CT + 径迹、混合密度输出，大网络（<a href="#ch06" class="xref"></a>）——本章的对照点</td></tr>
+<tr><td>P1</td><td>粒子流（径迹 + 逐 cell 光子能量），小网络（34,356 参数）</td></tr>
+<tr><td>P2</td><td>P1 去掉逐 cell 真值监督（消融）</td></tr>
+<tr><td>P3</td><td>粒子流，大网络（85,924 参数）</td></tr>
+<tr><td>P1c</td><td>对照：P1 但饱和 cell 用 MC 真值能量——<em>不是可用算法</em>，只衡量饱和造成的损失</td></tr>
+<tr><td>S1</td><td>在 P3 式粒子流上加第二级修正的两级算法，<a href="#ch08" class="xref"></a> 中定义，出现在本章对比图中</td></tr>
+<tr><td>MU</td><td>Z→μμ 缪子默认重建，分辨率参考</td></tr>
+</tbody></table>
+
+<h2>动机：先用真值检验思路本身</h2>
+
+<p>动手之前，前提可以用 MC 真值精确检验：取径迹动量，加上所有磁铁前辐射光子的
+<em>真实</em>能量。结果的 σ68 = 0.0151，75% 的电子落在真值 ±2% 以内——对比裸
+径迹的 0.153 和 25%，并与缪子参考（0.0144）基本相同。这个理想上限确立了两件事。
+第一，"动量 = 径迹 + 磁铁前光子能量"的分解是完备的：不需要再建模别的东西，因为
+磁铁后辐射的光子与电子共线、本来就在电子自己的簇里，更重要的是它不使径迹动量
+产生偏差。第二，电子重建的整个分辨率问题归结为唯一一个子问题：在一个最亮 cell
+都饱和的量能器里测出辐射光子的能量。</p>
+
+<p>相对 T 系列，这个结构还有一个附带好处：答案是加性的、物理上可解释的。网络不再
+输出一个不透明的对数因子，而是为每个 cell 输出一个能量，动量就是它们的和——每个
+预测都可以逐 cell 地同真值沉积对照检查。</p>
+
+<h2>方法</h2>
+
+<h3>粒子流公式</h3>
+
+<p>最终动量为</p>
+<div class="eq" id="eq-ch07-pf" data-tex="p = p_{\mathrm{trk}} + p_{\mathrm{ref}} \left( \sum_{\mathrm{cells}} t_{\mathrm{up}} + \delta \right)"></div>
+<p>其中 p<sub>trk</sub> 是长径迹动量（辐射之后的动量，对无辐射电子精确到约
+1.3%），p<sub>ref</sub> = p<sub>reco</sub> 只是定单位的参考尺度，t<sub>up</sub>
+是网络对每个 cell 中磁铁前光子能量的估计，δ 是单个全局补偿项，用来补根本不出现
+在输入 cell 里的辐射能量（例如光子在磁铁前转换成电子对、产物被磁场扫走的情形）。
+若预测的"无磁铁前光子"概率超过验证集选定的阈值（0.55），光子项整个舍弃，取
+p = p<sub>trk</sub>·e<sup>0.0073</sup>，其中小刻度因子与 <a href="#ch06" class="xref"></a>
+相同。方向与本手册所有算法一样取径迹方向。</p>
+
+<h3>逐 cell 输出头与稠密真值监督</h3>
+
+<p>编码器沿用此前的 Cell Transformer（22 个 cell 特征 + 70 个全局特征——
+<a href="#ch06" class="xref"></a> 的 56 个再加 14 个径迹各段残差统计量，后者用于
+标记磁铁内的辐射）。新意在输出：每个 cell 的编码向量与全局向量拼接后过一个小
+MLP，经 softplus 激活产生两个非负数：</p>
+
+<ul>
+<li><strong>t<sub>up</sub></strong>——磁铁<em>前</em>辐射光子在这个 cell 里沉积
+的能量（正是径迹动量缺掉的那部分）；</li>
+<li><strong>t<sub>tot</sub></strong>——电子系统整体在这个 cell 里的真实总能量，
+即去饱和（de-saturated）后的能量。</li>
+</ul>
+
+<p>两个头都接受<em>稠密的</em>、逐 cell 的真值监督，标签来自 ntuple 的
+CaloMCTruth 链接——它记录了每个 MC 粒子在每个 cell 里的沉积能量，饱和 cell 也
+有：读数被截断，真值却完好。t<sub>tot</sub> 的标签是电子及其全部辐射子代在该
+cell 的真实沉积（w<sub>e</sub>）；t<sub>up</sub> 的标签是其中属于磁铁前光子的
+部分（w<sub>up</sub>），用光子方向判定：量 (t<sub>x,γ</sub> − t<sub>x,e</sub>)·
+p<sub>trk</sub>·q 对磁铁前放出的光子为零，对磁铁后放出的为 1.23 GeV；直接挂在 Z
+上的共线末态辐射光子不计入标签。正是这种监督把隐藏信息注入了训练：网络被明确
+告知每个饱和 cell 的读数丢了多少能量。</p>
+
+<h3>损失函数</h3>
+
+<p>训练损失有三项：</p>
+<div class="eq" id="eq-ch07-loss" data-tex="\mathcal{L} = 10 \cdot \log \cosh \left( \log F - y \right) + \mathcal{L}_{\mathrm{gate}} + \lambda \left[ \sum_{\mathrm{cells}} \log \cosh \left( t_{\mathrm{up}} - w_{\mathrm{up}} \right) + 0.5 \sum_{\mathrm{cells}} \log \cosh \left( t_{\mathrm{tot}} - w_{\mathrm{e}} \right) \right]"></div>
+<p>λ = 5：第一项是最终对数动量尺度 F = p/p<sub>reco</sub> 上的 log-cosh；第二项
+是无光子判定的交叉熵；第三项是逐 cell 稠密项（t<sub>tot</sub> 权重减半，因为它
+是帮助共享表示的辅助任务，本身不是目的）。训练沿用公共配方（AdamW、学习率
+3×10<sup>−4</sup>、batch 1024、50 个 epoch、按验证集动量项选最优 epoch）。
+P1/P2 用小编码器（34,356 参数），P3 用大编码器（85,924）。</p>
+
+<h2>结果：P1、P2 消融与 P3</h2>
+
+<table class="data" id="tab-ch07-results"><caption>粒子流家族的测试集结果，附 T9 与两个真值参考点。P1c 与理想上限用到 MC 真值，不是可用算法。</caption>
+<thead><tr><th>代号</th><th>参数</th><th>R 中位数</th><th>R σ68</th><th>±2% 内</th><th>无辐射 σ68</th><th>m<sub>ee</sub> DSCB μ [GeV]</th><th>m<sub>ee</sub> DSCB σ [GeV]</th></tr></thead>
+<tbody>
+<tr><td>RECO</td><td>—</td><td>0.925</td><td>0.1375</td><td>25.2%</td><td>0.0133</td><td>83.96</td><td>5.45</td></tr>
+<tr><td>P1</td><td>34,356</td><td>1.001</td><td>0.0566</td><td>35.6%</td><td>0.0319</td><td>90.16</td><td>3.94</td></tr>
+<tr><td>P2（无稠密监督）</td><td>34,356</td><td>1.001</td><td>0.0580</td><td>34.3%</td><td>0.0306</td><td>90.05</td><td>4.14</td></tr>
+<tr><td>P3</td><td>85,924</td><td>1.006</td><td>0.0501</td><td>38.0%</td><td>0.0309</td><td>91.02</td><td>3.48</td></tr>
+<tr><td>T9（参照，<a href="#ch06" class="xref"></a>）</td><td>82,636</td><td>1.007</td><td>0.0485</td><td>39.5%</td><td>0.0246</td><td>91.00</td><td>3.44</td></tr>
+<tr><td>P1c（对照，饱和 cell 用真值）</td><td>34,356</td><td>1.002</td><td>0.0261</td><td>58.5%</td><td>0.0158</td><td>90.89</td><td>2.40</td></tr>
+<tr><td>理想上限（径迹 + 真值光子能量）</td><td>—</td><td>1.000</td><td>0.0151</td><td>75%</td><td>0.011</td><td>91.06</td><td>1.65</td></tr>
+<tr><td>MU（参考）</td><td>—</td><td>1.000</td><td>0.0144</td><td>76.8%</td><td>—</td><td>90.76</td><td>2.37</td></tr>
+</tbody></table>
+
+<p>三组对比最关键。第一，稠密监督有效：P2 是同一个网络、只去掉逐 cell 真值项
+（λ = 0），σ68 只有 0.0580 对 P1 的 0.0566，质量宽度从 3.94 退化到 4.14 GeV。
+收益不算大，但完全免费——标签在推断时不需要——而且证实网络确实在用逐 cell 真值
+校准光子能量估计，而不只是拟合全局动量目标。第二，容量仍然有帮助：P3 比 P1 好
+11%（0.0501 对 0.0566），质量宽度 3.48 对 3.94 GeV，通过一条完全不同的路线——
+显式逐 cell 重建光子能量，而不是混合密度——达到与 T9（0.0485、3.44 GeV）基本
+持平的水平。第三，整个家族离理想上限仍差 3.3 倍，下一节说明原因。</p>
+
+<figure id="fig-train_curves_P3"><img src="figures/zh/train_curves_P3.png" alt="P3 训练曲线"><figcaption>P3（运行 pf_big）的训练：50 个 epoch，最优第 45 个（竖虚线），验证损失 0.4606，85,924 个参数，1.0 小时。右图是选最优 epoch 所依据的指标——动量项验证损失（val_p），其最小值与含判定项和逐 cell 项的总损失的最小值不一定在同一 epoch。</figcaption></figure>
+
+<h2>粒子流家族的标准对比图</h2>
+
+<p><a href="#fig-cmp_pf_pT" class="xref"></a> 到
+<a href="#fig-cmp_pf_mee" class="xref"></a> 给出标准七变量对比：T9、粒子流小网络
+P1、大网络 P3，以及（先睹为快）<a href="#ch08" class="xref"></a> 的两级算法 S1。
+P3 全面地优于 P1——p<sub>T</sub> 的 σ68 2.12 对 2.38 GeV、m<sub>ee</sub> 3.87 对
+4.32 GeV——在每个变量上都位于 T9 与 P1 之间。对比图还提前显露了
+<a href="#ch08" class="xref"></a> 将要定量的事实：在同样的信息上叠加更多结构
+（S1，p<sub>T</sub> 2.26 GeV）什么也改变不了。</p>
+
+<figure id="fig-cmp_pf_pT"><img src="figures/zh/cmp_pf_pT.png" alt="标准对比图 pf 的 pT"><figcaption>标准对比图"pf"，变量 p<sub>T</sub>：T9 与粒子流 P1（小网络）、P3（大网络）及两级算法 S1。残差 σ68 [GeV]：RECO 5.92、T9 2.05、P1 2.38、P3 2.12、S1 2.26、缪子 0.62。</figcaption></figure>
+
+<figure id="fig-cmp_pf_px"><img src="figures/zh/cmp_pf_px.png" alt="标准对比图 pf 的 px"><figcaption>"pf"组，变量 p<sub>x</sub>。残差 σ68 [GeV]：RECO 3.88、T9 1.30、P1 1.50、P3 1.36、S1 1.42、缪子 0.36。</figcaption></figure>
+
+<figure id="fig-cmp_pf_py"><img src="figures/zh/cmp_pf_py.png" alt="标准对比图 pf 的 py"><figcaption>"pf"组，变量 p<sub>y</sub>。残差 σ68 [GeV]：RECO 3.61、T9 1.15、P1 1.32、P3 1.20、S1 1.25、缪子 0.35。</figcaption></figure>
+
+<figure id="fig-cmp_pf_pz"><img src="figures/zh/cmp_pf_pz.png" alt="标准对比图 pf 的 pz"><figcaption>"pf"组，变量 p<sub>z</sub>。残差 σ68 [GeV]：RECO 63.13、T9 21.47、P1 24.24、P3 22.15、S1 23.61、缪子 8.22。</figcaption></figure>
+
+<figure id="fig-cmp_pf_p"><img src="figures/zh/cmp_pf_p.png" alt="标准对比图 pf 的 p"><figcaption>"pf"组，变量 p。残差 σ68 [GeV]：RECO 63.45、T9 21.62、P1 24.43、P3 22.30、S1 23.75、缪子 8.24。</figcaption></figure>
+
+<figure id="fig-cmp_pf_E"><img src="figures/zh/cmp_pf_E.png" alt="标准对比图 pf 的 E"><figcaption>"pf"组，变量 E。残差 σ68 [GeV]：RECO 63.45、T9 21.62、P1 24.43、P3 22.30、S1 23.75、缪子 8.24（与 p 相同）。</figcaption></figure>
+
+<figure id="fig-cmp_pf_mee"><img src="figures/zh/cmp_pf_mee.png" alt="标准对比图 pf 的 mee"><figcaption>"pf"组，变量 m<sub>ee</sub>。残差 σ68 [GeV]：RECO 10.10、T9 3.90、P1 4.32、P3 3.87、S1 4.09、缪子 1.10。</figcaption></figure>
+
+<h2>P1c 对照：饱和就是天花板</h2>
+
+<p>为什么粒子流停在 0.050–0.057，而它的理想化版本能到 0.0151？P1c 对照以外科
+手术般的精度回答了这个问题。它是<em>同一个</em> P1 网络、同样的输入、同样的
+训练，唯一区别是把饱和 cell 的能量类输入（e、e<sub>T</sub>、e/p<sub>trk</sub>、
+e<sub>T</sub>/p<sub>T,trk</sub>）换成 MC 真值沉积能量。因此 P1c 不是可用算法
+——真值信息在重建时拿不到——但它精确地量化了截断读数造成的损失。</p>
+
+<p>答案是：几乎全部损失。饱和 cell 换成真值能量后，σ68 从 0.0566 塌缩到 0.0261
+（−54%），m<sub>ee</sub> 的 DSCB σ 从 3.94 降到 2.40 GeV，±2% 内的电子比例从
+36% 跳到 59%（<a href="#tab-ch07-results" class="xref"></a>）。架构、训练和光子
+能量分解都得到了辩护——拿到真实的 cell 能量，这个 34,000 参数的小网络离理想
+上限只差 1.7 倍。瓶颈不是算法，而是根本没有离开探测器的信息。</p>
+
+<p>底层数字（<a href="#ch02" class="xref"></a>、<a href="#ch11" class="xref"></a>）
+把机制说得很具体：99.1% 的测试电子至少有一个饱和 cell；中位电子把 46% 的真值
+动量藏在饱和 cell 里；对磁铁前辐射超过 3% 的电子，<em>光子</em>能量落在饱和
+cell 里的份额中位数为 73%。辐射小时光子落点离电子不到 28 mm——就在同一个饱和
+cell 里；辐射大了光子虽然分开，却又把自己所在的 cell 打饱和。无论哪种情形，
+读数恰好截断了公式最需要的那份能量，网络只能靠未饱和邻居里的泄漏能量去推断，
+而泄漏份额逐簇射涨落。</p>
+
+<h2>对照组的标准对比图</h2>
+
+<p><a href="#fig-cmp_control_pT" class="xref"></a> 到
+<a href="#fig-cmp_control_mee" class="xref"></a> 给出 P1/P1c 这一对的标准七变量
+对比。P1c 的残差在每个变量上都比 P1 窄约一倍（p<sub>T</sub>：1.10 对 2.38 GeV；
+m<sub>ee</sub>：2.11 对 4.32 GeV），逼近缪子参考。这一组图就是饱和天花板的直观
+表述，也是 <a href="#ch11" class="xref"></a> 中每次去饱和尝试的评判基准。</p>
+
+<figure id="fig-cmp_control_pT"><img src="figures/zh/cmp_control_pT.png" alt="标准对比图 control 的 pT"><figcaption>标准对比图"control"，变量 p<sub>T</sub>：P1 与 P1c 对照（饱和 cell 用 MC 真值能量，不是可用算法）。残差 σ68 [GeV]：RECO 5.92、P1 2.38、P1c 1.10、缪子 0.62。</figcaption></figure>
+
+<figure id="fig-cmp_control_px"><img src="figures/zh/cmp_control_px.png" alt="标准对比图 control 的 px"><figcaption>"control"组，变量 p<sub>x</sub>。残差 σ68 [GeV]：RECO 3.88、P1 1.50、P1c 0.71、缪子 0.36。</figcaption></figure>
+
+<figure id="fig-cmp_control_py"><img src="figures/zh/cmp_control_py.png" alt="标准对比图 control 的 py"><figcaption>"control"组，变量 p<sub>y</sub>。残差 σ68 [GeV]：RECO 3.61、P1 1.32、P1c 0.64、缪子 0.35。</figcaption></figure>
+
+<figure id="fig-cmp_control_pz"><img src="figures/zh/cmp_control_pz.png" alt="标准对比图 control 的 pz"><figcaption>"control"组，变量 p<sub>z</sub>。残差 σ68 [GeV]：RECO 63.13、P1 24.24、P1c 11.57、缪子 8.22。</figcaption></figure>
+
+<figure id="fig-cmp_control_p"><img src="figures/zh/cmp_control_p.png" alt="标准对比图 control 的 p"><figcaption>"control"组，变量 p。残差 σ68 [GeV]：RECO 63.45、P1 24.43、P1c 11.65、缪子 8.24。</figcaption></figure>
+
+<figure id="fig-cmp_control_E"><img src="figures/zh/cmp_control_E.png" alt="标准对比图 control 的 E"><figcaption>"control"组，变量 E。残差 σ68 [GeV]：RECO 63.45、P1 24.43、P1c 11.65、缪子 8.24（与 p 相同）。</figcaption></figure>
+
+<figure id="fig-cmp_control_mee"><img src="figures/zh/cmp_control_mee.png" alt="标准对比图 control 的 mee"><figcaption>"control"组，变量 m<sub>ee</sub>。残差 σ68 [GeV]：RECO 10.10、P1 4.32、P1c 2.11、缪子 1.10。拿到真实 cell 能量后，电子质量分辨率与缪子参考只差一倍。</figcaption></figure>
+
+<h2>解读</h2>
+
+<p>粒子流这一章改变了研究要回答的问题。到 T9 为止，问题是"哪种输出形式能从特征
+里榨出最多信息"；P1c 之后，问题变成"要怎样才能找回饱和掉的能量"。理想上限证明
+了公式 p = p<sub>trk</sub> + ΣE<sub>γ</sub> 是完备的，P1c 证明了网络是够用的，
+而残余误差被定位在一个地方：被截断的 cell。本手册余下的算法计划——
+<a href="#ch08" class="xref"></a> 的两级修正、<a href="#ch09" class="xref"></a>
+的混合密度粒子流、<a href="#ch11" class="xref"></a> 的去饱和尝试——都应读作对
+这唯一瓶颈的不同进攻路线。</p>
+
+<div class="lessons"><h3>本章要点</h3><ul>
+<li>"p = p<sub>trk</sub> + 磁铁前光子能量"的分解是完备的：用真值光子能量时 σ68 = 0.0151，与缪子参考基本相同——全部问题就在于测光子能量。</li>
+<li>逐 cell 稠密真值监督有收益：去掉它（P2）σ68 从 0.0566 退化到 0.0580、质量宽度从 3.94 到 4.14 GeV，而推断时零成本。</li>
+<li>容量仍有帮助（P3：0.0501、质量宽度 3.48 GeV），使显式粒子流经由一条完全不同且可解释的路线追平混合密度的 T9。</li>
+<li>P1c 对照（饱和 cell 用真值：σ68 0.0261、质量 σ 2.40 GeV）证明极限不在架构而在饱和——电子真值动量的约 46%、光子能量的 73% 都在被截断的 cell 里。</li>
+<li>后续的每一点改进只能来自更好地利用未饱和的周围环境，或来自把对隐藏能量的不确定度表达出来——而不是在同样输入上堆更多网络。</li>
+</ul></div>
+</section>

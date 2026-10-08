@@ -1,0 +1,189 @@
+<section class="chapter" id="ch09" data-title="P4 and P5: particle-flow inputs, mixture-density output">
+<h1>P4 and P5: particle-flow inputs with a mixture-density output</h1>
+
+<p>The preceding chapters established two improvements that each worked on their own: T9 in <a href="#ch06" class="xref"></a> showed that a mixture-density output removes the systematic bias of single-value regression, and <a href="#ch07" class="xref"></a> and <a href="#ch08" class="xref"></a> showed that the particle-flow inputs — all 96 cells (no ΔR cut), neighbour-cluster tokens, 80 global features and dense per-cell photon-truth supervision — carry the most information. This chapter merges the two lines: S1's full inputs with T9's distributional output. The resulting runs P4 and P5 are the best single models of the whole study, and P5 later became the core of BERYL.</p>
+
+<table class="data" id="tab-ch09-codes"><caption>Algorithm codes used in this chapter (the full list is defined in <a href="#ch01" class="xref"></a>).</caption>
+<thead><tr><th>Code</th><th>Meaning</th><th>Test σ68</th></tr></thead>
+<tbody>
+<tr><td>RECO</td><td>Default reconstruction (LHCb standard electron: track momentum + BremAdder bremsstrahlung recovery)</td><td>0.1375</td></tr>
+<tr><td>CT</td><td>Calorimeter-only Cell Transformer, large network (~81k parameters)</td><td>0.0633</td></tr>
+<tr><td>T6</td><td>CT + track features, single-value regression, large (control of T9; appears only in example figures)</td><td>0.0521</td></tr>
+<tr><td>T8</td><td>CT + track features, gated two-head model, large</td><td>0.0534</td></tr>
+<tr><td>T9</td><td>CT + track features, mixture-density output, large (previously the best)</td><td>0.0485</td></tr>
+<tr><td>P3</td><td>Particle flow (track + per-cell photon-energy sum), large, single-value output</td><td>0.0501</td></tr>
+<tr><td>S1</td><td>Two-stage algorithm: P3-like stage A + two-layer stage-B Transformer global correction</td><td>0.0528</td></tr>
+<tr><td>P4</td><td>Particle-flow inputs + mixture-density output, track anchor, component 0 pinned to 'no radiation' (run pf_mdn_trk)</td><td>0.0467</td></tr>
+<tr><td>P5</td><td>Same network as P4, reco anchor, no pinned component (run pf_mdn_reco, seed 42)</td><td>0.0458</td></tr>
+<tr><td>P5-EC</td><td>P5 three-seed ensemble + post-calibration (= BERYL v1.0.0, fully defined in <a href="#ch10" class="xref"></a>; appears only in comparison figures)</td><td>0.0445</td></tr>
+<tr><td>MU</td><td>Z→μμ muons, default reconstruction (resolution reference, not an electron result)</td><td>0.0144</td></tr>
+</tbody></table>
+
+<h2>Motivation: combine the best inputs with the best output</h2>
+
+<p>Up to T9, every track-aware model used only 64 cells within ΔR &lt; 0.2 and 56 global features. But the ablations of <a href="#ch08" class="xref"></a> (S3, which re-applies the ΔR cut to S1's cells and degrades σ68 from 0.0528 to 0.0734) show that the cells removed by that cut — above all the peripheral deposits of radiated photons — carry the largest share of the information. Conversely, P3 and S1 use all the inputs but still emit a single number (S1's global correction r<sub>B</sub>) or a per-cell energy sum, so they inherit the single-value pathology: over-correcting electrons without radiation and under-correcting the strongly radiating ones (regression to the mean); S1's median response in the &gt;40% radiation bin is only 0.892.</p>
+
+<p>The natural next step is to merge the two lines, giving the two runs of this chapter:</p>
+<ul>
+<li><strong>P4</strong>: the particle-flow parametrisation — final momentum = track + photons — is written directly into the target: the network predicts the distribution of <span class="m" data-tex="u = \log(p_{\mathrm{true}}/p_{\mathrm{trk}})"></span>, which is zero without radiation and grows with the radiated energy. To give the 'no radiation' case an explicit representation that is not diluted by per-electron freedom, the centre and width of mixture component 0 are pinned as two global parameters (see below).</li>
+<li><strong>P5</strong>: the same network, inputs and training, with the target changed back to T9's <span class="m" data-tex="y = \log(p_{\mathrm{true}}/p_{\mathrm{reco}})"></span> and no pinned component. It was designed as P4's control — to quantify the value of defining the target as photon energy at all — but turned out to be the best run of the whole study.</li>
+</ul>
+
+<h2>Architecture (common to P4 and P5)</h2>
+
+<p>Both runs share the same encoder; only the output target and P4's pinned component differ. The input consists of three token types:</p>
+
+<table class="data" id="tab-ch09-tokens"><caption>The three input token types of P4/P5 (data_v4). The full per-feature lists are given in <a href="#appA" class="xref"></a>.</caption>
+<thead><tr><th>Token type</th><th>Count</th><th>Features per token</th><th>Content</th></tr></thead>
+<tbody>
+<tr><td>ECAL cells</td><td>≤ 96 (no ΔR cut)</td><td>23</td><td>energy, position, area, distances to the electron impact point E and the photon impact point B, energy over track momentum, …</td></tr>
+<tr><td>Neighbour clusters</td><td>≤ 8</td><td>12</td><td>other ECAL clusters of the event not belonging to this electron (21% of electrons reach the cap of 8)</td></tr>
+<tr><td>Globals</td><td>1 (summary token)</td><td>80</td><td>track momentum and fit quality, the two impact points, segment residuals, slope changes, neighbour-cluster summaries, …</td></tr>
+</tbody></table>
+
+<p>Each token type is projected linearly, a learnable type embedding is added, and the concatenated sequence enters a single 3-layer pre-norm Transformer with d<sub>model</sub> = 64, 4 attention heads and a feed-forward width of 64. After the encoder the network splits into two branches:</p>
+<ul>
+<li><strong>Per-cell heads</strong>: for every cell token, t<sub>up</sub> (the energy deposited by pre-magnet photons) and t<sub>tot</sub> (the de-saturated true total energy), trained with log-cosh supervision against the particle-flow truth (w<sub>e</sub>, w<sub>up</sub>) with weight λ = 5. This is exactly P3's dense supervision; it forces the cell representations to retain per-cell energy information that the mixture head can then exploit.</li>
+<li><strong>Mixture-density head</strong>: masked mean pooling over the cell tokens, concatenated with the summary token, produces the parameters of K = 4 Gaussian components: weights π<sub>k</sub> (softmax), centres μ<sub>k</sub> and widths σ<sub>k</sub> (softplus), twelve numbers in total. The predicted density is
+<div class="eq" id="eq-ch09-mix" data-tex="p(u) = \sum_{k=0}^{3} \pi_k \, \mathcal{N}\left(u; \mu_k, \sigma_k^2\right)"></div></li>
+</ul>
+
+<p>The training loss is the mixture negative log-likelihood plus the per-cell supervision:</p>
+<div class="eq" id="eq-ch09-loss" data-tex="L = -\log p\left(u_{\mathrm{true}}\right) + 5 \cdot \mathrm{mean}_{\mathrm{cells}}\ \mathrm{logcosh}\left(\hat{t} - t_{\mathrm{true}}\right)"></div>
+<p>The training configuration is the common one for all large runs: AdamW (lr 3×10<sup>−4</sup>, weight decay 10<sup>−4</sup>), batch size 1024, 50 epochs, 3% warmup plus cosine decay, gradient clipping 1.0, dropout 0.1, seed 42, best epoch selected by the validation loss (the mixture NLL, val_nll). P4 has 96,078 parameters, P5 has 96,174 (the difference is P4's pinned-component parametrisation and anchor handling); each trains for about 4.5 hours. <a href="#fig-train_curves_P4" class="xref"></a> and <a href="#fig-train_curves_P5" class="xref"></a> show the training curves: P4's best epoch is 35 (validation loss −1.5789), P5's is 44 (−1.5767); the late-epoch rise is small in both, with no strong overfitting divergence.</p>
+
+<figure id="fig-train_curves_P4"><img src="figures/en/train_curves_P4.png" alt="P4 training curves"><figcaption>Training and validation loss of P4 (run pf_mdn_trk) versus epoch: 50 epochs were trained and the best epoch is 35 (dotted line) with validation loss −1.5789; at the last epoch the train/validation loss is −1.4896 / −1.5589. The model has 96,078 parameters and trained for 4.5 h. The right panel shows val_nll, the metric on which the best epoch was selected. Loss definitions differ between trainers, so absolute values are not comparable across algorithms.</figcaption></figure>
+
+<figure id="fig-train_curves_P5"><img src="figures/en/train_curves_P5.png" alt="P5 training curves"><figcaption>Training and validation loss of P5 (run pf_mdn_reco): the best epoch is 44 (validation loss −1.5767); at the last epoch the train/validation loss is −1.4849 / −1.5610. 96,174 parameters, 4.5 h. The right panel shows val_nll.</figcaption></figure>
+
+<h2>P4: track anchor with a pinned 'no-radiation' component</h2>
+
+<p>P4's target <span class="m" data-tex="u = \log(p_{\mathrm{true}}/p_{\mathrm{trk}}) = \log\left(1 + E_{\gamma}/p_{\mathrm{trk}}\right)"></span> has a clean physical reading: it is the logarithmic form of 'radiated photon energy over track momentum'. For an electron without radiation u ≈ 0, and the distribution should be a narrow peak at zero whose width is the track momentum resolution itself. To make the network learn this prior explicitly, the centre μ₀ and width σ₀ of P4's Gaussian component 0 are not per-electron outputs but two <strong>global learnable parameters</strong>, shared by all electrons. After training:</p>
+<div class="eq" id="eq-ch09-pinned" data-tex="\mu_0 = +0.0070, \quad \sigma_0 = 0.0111"></div>
+<p>σ₀ = 0.0111 is exactly the logarithmic track-momentum resolution of no-brem electrons (measured σ68 = 0.0133 on that subset; 0.0144 for Z→μμ muons), and μ₀ = +0.0070 matches the small positive offset of the track momentum relative to the truth (the median u of no-brem electrons is +0.0072). In other words the network independently rediscovered the scale offset and the resolution of the track momentum — a strong internal consistency check that the model has not drifted.</p>
+
+<p>For this pinned component each electron learns only one number: the weight π₀, which is literally the probability that this electron did not radiate before the magnet — no separate classifier as in T8 is needed. <a href="#fig-p4_pi0" class="xref"></a> shows that it behaves as expected: the median π₀ is 0.320 for truly non-radiating electrons and 0.030 for radiating ones; used as a discriminant it gives AUC = 0.8854, and the full mixture mass inside the track window reaches 0.9088. The other three components (each with per-electron π, μ, σ) describe 'how much was radiated'. The final momentum is <span class="m" data-tex="p = p_{\mathrm{trk}} \cdot \exp(\hat{u})"></span> with the track direction.</p>
+
+<figure id="fig-p4_pi0"><img src="figures/en/p4_pi0.png" alt="P4 pinned component"><figcaption>The pinned 'no radiation' component of P4. Left: distribution of π₀, with median 0.320 for true no-brem electrons and 0.030 for radiating ones. Middle: ROC curve using π₀ as the discriminant, AUC = 0.8854 (0.9088 with the mixture mass inside the track window). Right: u = log(p<sub>true</sub>/p<sub>trk</sub>) of no-brem electrons with the pinned Gaussian, μ₀ = +0.0070, σ₀ = 0.0111 — a track momentum resolution of about 1.1%.</figcaption></figure>
+
+<h2>P5: the reco anchor</h2>
+
+<p>P5 differs from P4 only in the target: it predicts the mixture density of <span class="m" data-tex="y = \log(p_{\mathrm{true}}/p_{\mathrm{reco}})"></span>, has no pinned component, and returns <span class="m" data-tex="p = p_{\mathrm{reco}} \cdot \exp(\hat{y})"></span>. The reason to anchor on the default reconstruction is that the BremAdder already adds found photon clusters back for about 6.1% of the electrons, so the network only has to learn the residual correction: the target distribution is narrower and more concentrated at zero. The price is that the target is physically less clean — it mixes in the behaviour of the default reconstruction itself. Which anchor is better could only be answered experimentally.</p>
+
+<h2>Choosing the read-out: median, mode or mean</h2>
+
+<p>With a full distribution in hand, a single number per electron must still be chosen as the momentum read-out. The candidates are the median, the mode (highest component peak) and the mean, compared by mean absolute error (MAE) on the validation set. The result (<a href="#tab-ch09-readout" class="xref"></a>) shows a noteworthy asymmetry: <strong>P4 chose the mean, P5 chose the median</strong>. The mean integrates the mass of the right tail (the radiation components), which lifts the track-anchored P4; the median is more robust for multi-peaked densities. The headline numbers of the two runs therefore come from different read-outs — keep this in mind when comparing them.</p>
+
+<table class="data" id="tab-ch09-readout"><caption>Performance of the three read-outs of P4/P5 on the test set (bold: the read-out selected by validation MAE for each run). 'No-brem/brem' is defined by the track momentum lying within ±3% of the truth.</caption>
+<thead><tr><th>Read-out</th><th>Response σ68</th><th>within ±2%</th><th>no-brem σ68</th><th>no-brem median</th><th>brem σ68</th><th>overall median</th></tr></thead>
+<tbody>
+<tr><td>P4 median</td><td>0.0458</td><td>40.7%</td><td>0.0223</td><td>1.0110</td><td>0.0552</td><td>1.0009</td></tr>
+<tr><td>P4 mode</td><td>0.0486</td><td>40.5%</td><td>0.0184</td><td>1.0044</td><td>0.0620</td><td>0.9981</td></tr>
+<tr><td><strong>P4 mean (selected)</strong></td><td><strong>0.0467</strong></td><td>38.9%</td><td>0.0236</td><td>1.0152</td><td>0.0541</td><td>1.0012</td></tr>
+<tr><td><strong>P5 median (selected)</strong></td><td><strong>0.0458</strong></td><td>40.3%</td><td>0.0244</td><td>1.0135</td><td>0.0552</td><td>1.0060</td></tr>
+<tr><td>P5 mode</td><td>0.0501</td><td>39.5%</td><td>0.0213</td><td>1.0026</td><td>0.0629</td><td>0.9980</td></tr>
+<tr><td>P5 mean</td><td>0.0461</td><td>38.3%</td><td>0.0249</td><td>1.0184</td><td>0.0542</td><td>1.0064</td></tr>
+</tbody></table>
+
+<p>Two observations. First, the mode is clearly worst for both anchors (0.0486 / 0.0501): the highest peak of a multi-modal density is frequently not near the truth, so the mode is an unstable point estimate. Second, the mean pushes the no-brem median up (P4 mean 1.0152) because it spreads the tail of the radiation components over all electrons — one source of the residual +1.4% bias discussed in <a href="#ch10" class="xref"></a>.</p>
+
+<h2>Results</h2>
+
+<p><a href="#tab-ch09-metrics" class="xref"></a> summarises the main metrics and <a href="#fig-cmp_best_pT" class="xref"></a> to <a href="#fig-cmp_best_mee" class="xref"></a> show the standard seven-variable comparison set (p<sub>T</sub>, p<sub>x</sub>, p<sub>y</sub>, p<sub>z</sub>, p, E, m<sub>ee</sub>; how to read it is explained in <a href="#ch04" class="xref"></a>). The final combination P5-EC is drawn for reference; it is fully defined in <a href="#ch10" class="xref"></a>.</p>
+
+<table class="data" id="tab-ch09-metrics"><caption>Summary of the main metrics (test set: 46,901 electrons, 18,600 pairs; σ68 statistical error ≈ 0.0003). The m<sub>ee</sub> width is the DSCB-fit σ.</caption>
+<thead><tr><th>Algorithm</th><th>Params</th><th>Response median</th><th>Response σ68</th><th>within ±2%</th><th>no-brem σ68</th><th>brem σ68</th><th>m<sub>ee</sub> peak [GeV]</th><th>m<sub>ee</sub> DSCB σ [GeV]</th></tr></thead>
+<tbody>
+<tr><td>RECO</td><td>—</td><td>0.9247</td><td>0.1375</td><td>25.2%</td><td>0.0133</td><td>0.1416</td><td>83.96</td><td>5.45</td></tr>
+<tr><td>CT</td><td>80,833</td><td>1.0007</td><td>0.0633</td><td>29.0%</td><td>0.0305</td><td>0.0715</td><td>89.47</td><td>4.75</td></tr>
+<tr><td>T9</td><td>82,636</td><td>1.0068</td><td>0.0485</td><td>39.5%</td><td>0.0246</td><td>0.0602</td><td>91.00</td><td>3.44</td></tr>
+<tr><td>P3</td><td>85,924</td><td>1.0056</td><td>0.0501</td><td>38.0%</td><td>0.0309</td><td>0.0602</td><td>91.02</td><td>3.48</td></tr>
+<tr><td>S1</td><td>158,629</td><td>0.9971</td><td>0.0528</td><td>36.5%</td><td>0.0265</td><td>0.0609</td><td>89.77</td><td>3.65</td></tr>
+<tr><td>P4</td><td>96,078</td><td>1.0012</td><td>0.0467</td><td>38.9%</td><td>0.0236</td><td>0.0541</td><td>90.31</td><td>3.48</td></tr>
+<tr><td>P5</td><td>96,174</td><td>1.0060</td><td><strong>0.0458</strong></td><td>40.3%</td><td>0.0244</td><td>0.0552</td><td>90.96</td><td>3.46</td></tr>
+<tr><td>MU (reference)</td><td>—</td><td>1.0004</td><td>0.0144</td><td>76.8%</td><td>—</td><td>—</td><td>90.76</td><td>2.37</td></tr>
+</tbody></table>
+
+<p>Both new runs beat T9, the previous best, with P5 first and P4 second. P5's improvement over T9 is −0.0027 ± 0.0003 (400 paired bootstrap resamplings, 9.1σ) — highly significant; P4 and P5 differ by 0.0009 ± 0.0003 (3.5σ) in favour of the reco anchor. The DSCB σ of m<sub>ee</sub> is comparable for the three (3.44–3.48 GeV). It is worth stressing that P4/P5 add only inputs over T9 (all 96 cells, neighbour clusters, 80 globals, dense supervision) while the output form is identical — the whole 0.0027 gain comes from input information.</p>
+
+<figure id="fig-cmp_best_pT"><img src="figures/en/cmp_best_pT.png" alt="best comparison pT"><figcaption>Standard comparison 'best' for p<sub>T</sub>: T9, P5 and P5-EC. Left: distributions with MC truth (grey fill); right: residual reco − truth. σ68 of the curves [GeV]: RECO 5.92, CT 2.69, T9 2.05, P5 1.93, P5-EC 1.88, muons 0.62. The muon curve is scaled to the electron count and is a resolution reference only.</figcaption></figure>
+
+<figure id="fig-cmp_best_px"><img src="figures/en/cmp_best_px.png" alt="best comparison px"><figcaption>Standard comparison 'best' for p<sub>x</sub>. σ68 [GeV]: RECO 3.88, CT 1.71, T9 1.30, P5 1.23, P5-EC 1.19, muons 0.36. Layout as in <a href="#fig-cmp_best_pT" class="xref"></a>.</figcaption></figure>
+
+<figure id="fig-cmp_best_py"><img src="figures/en/cmp_best_py.png" alt="best comparison py"><figcaption>Standard comparison 'best' for p<sub>y</sub>. σ68 [GeV]: RECO 3.61, CT 1.48, T9 1.15, P5 1.08, P5-EC 1.06, muons 0.35.</figcaption></figure>
+
+<figure id="fig-cmp_best_pz"><img src="figures/en/cmp_best_pz.png" alt="best comparison pz"><figcaption>Standard comparison 'best' for p<sub>z</sub>. σ68 [GeV]: RECO 63.13, CT 27.52, T9 21.47, P5 20.34, P5-EC 19.63, muons 8.22.</figcaption></figure>
+
+<figure id="fig-cmp_best_p"><img src="figures/en/cmp_best_p.png" alt="best comparison p"><figcaption>Standard comparison 'best' for p. σ68 [GeV]: RECO 63.45, CT 27.76, T9 21.62, P5 20.51, P5-EC 19.75, muons 8.24.</figcaption></figure>
+
+<figure id="fig-cmp_best_E"><img src="figures/en/cmp_best_E.png" alt="best comparison E"><figcaption>Standard comparison 'best' for E (identical to p in the massless approximation). σ68 [GeV]: RECO 63.45, CT 27.76, T9 21.62, P5 20.51, P5-EC 19.75, muons 8.24.</figcaption></figure>
+
+<figure id="fig-cmp_best_mee"><img src="figures/en/cmp_best_mee.png" alt="best comparison mee"><figcaption>Standard comparison 'best' for m<sub>ee</sub> (electron pairs of one event; the muon curve is m<sub>μμ</sub> of Z→μμ events, with its residual to the truth on the right). σ68 [GeV]: RECO 10.10, CT 4.74, T9 3.90, P5 3.59, P5-EC 3.47, muons 1.10.</figcaption></figure>
+
+<h2>Decomposition by true radiated fraction: bias and intrinsic resolution</h2>
+
+<p>The overall σ68 mixes two things: the spread inside each radiation bin (intrinsic resolution) and the shift of each bin's median (bias). <a href="#fig-bias_vs_brem" class="xref"></a> and <a href="#fig-res_vs_brem" class="xref"></a> separate the two in six bins of the true radiated fraction (momentum radiated before the magnet, MC truth), <a href="#fig-resp_by_bin_0" class="xref"></a> to <a href="#fig-resp_by_bin_5" class="xref"></a> give the full response distribution per bin, and <a href="#tab-ch09-bybin" class="xref"></a> lists the numbers.</p>
+
+<table class="data" id="tab-ch09-bybin"><caption>Median response and within-bin σ68 by true radiated fraction (test set; 'de-biased' divides each electron's response by its bin median before computing the overall σ68 — it uses truth and is a diagnostic only).</caption>
+<thead><tr><th>Algorithm</th><th>&lt;0.5%<br>(10,389)</th><th>0.5–3%<br>(7,213)</th><th>3–10%<br>(9,289)</th><th>10–20%<br>(7,259)</th><th>20–40%<br>(7,760)</th><th>&gt;40%<br>(4,991)</th><th>de-biased σ68</th><th>overall σ68</th></tr></thead>
+<tbody>
+<tr><td>RECO median / σ68</td><td>0.996 / 0.018</td><td>0.983 / 0.016</td><td>0.938 / 0.027</td><td>0.854 / 0.037</td><td>0.729 / 0.066</td><td>0.595 / 0.141</td><td>0.0417</td><td>0.1375</td></tr>
+<tr><td>T9 median / σ68</td><td>1.018 / 0.044</td><td>1.008 / 0.027</td><td>0.998 / 0.039</td><td>1.000 / 0.056</td><td>0.994 / 0.064</td><td>0.981 / 0.115</td><td>0.0474</td><td>0.0485</td></tr>
+<tr><td>P3 median / σ68</td><td>1.015 / 0.046</td><td>1.007 / 0.033</td><td>1.007 / 0.041</td><td>1.000 / 0.053</td><td>0.987 / 0.064</td><td>0.962 / 0.109</td><td>0.0485</td><td>0.0501</td></tr>
+<tr><td>S1 median / σ68</td><td>1.018 / 0.040</td><td>1.008 / 0.028</td><td>0.994 / 0.037</td><td>0.981 / 0.050</td><td>0.958 / 0.057</td><td>0.892 / 0.111</td><td>0.0461</td><td>0.0528</td></tr>
+<tr><td>P4 median / σ68</td><td>1.020 / 0.038</td><td>1.008 / 0.025</td><td>0.994 / 0.034</td><td>0.985 / 0.048</td><td>0.974 / 0.055</td><td><strong>0.940</strong> / 0.102</td><td><strong>0.0431</strong></td><td>0.0467</td></tr>
+<tr><td>P5 median / σ68</td><td>1.018 / 0.041</td><td>1.008 / 0.026</td><td>0.998 / 0.038</td><td>0.998 / 0.051</td><td>0.991 / 0.057</td><td><strong>0.977</strong> / 0.098</td><td>0.0443</td><td><strong>0.0458</strong></td></tr>
+</tbody></table>
+
+<p>This decomposition answers why P5 beats P4. Their intrinsic resolutions are nearly identical (de-biased 0.0431 for P4, 0.0443 for P5, both better than T9's 0.0474); the difference is entirely bias: P4 systematically underestimates the &gt;40% radiation bin (median 0.940) where P5 holds 0.977. The reason is the anchor: P4 starts from the track momentum and the photon energy must be predicted from nothing, while the default reconstruction has already added part of the photons back for P5 — a higher starting point, so the tail is less easily underestimated. The bias contribution to the width is +0.0036 for P4 and only +0.0015 for P5. At the same time P4's pinned component delivers the best within-bin σ68 in the no-radiation bin (0.0384 versus P5's 0.0413) — the pinning works, but where it wins (no radiation) matters less than where it loses (the high-radiation tail).</p>
+
+<figure id="fig-bias_vs_brem"><img src="figures/en/bias_vs_brem.png" alt="bias versus brem"><figcaption>Median response of each algorithm per bin of the true radiated fraction. In the '&gt;40%' bin the default reco reaches only 0.595 while P5 holds 0.977 and P5-EC 0.971; in the '&lt;0.5%' bin the default reco gives 0.9958, P5 1.0182 and P5-EC 1.0142.</figcaption></figure>
+
+<figure id="fig-res_vs_brem"><img src="figures/en/res_vs_brem.png" alt="resolution versus brem"><figcaption>σ68 of the response inside each radiated-fraction bin (logarithmic y axis). In the no-radiation bin (&lt;0.5%) P5-EC reaches 0.0387 and P5 0.0413, versus 0.0183 for the default reco; in the largest-radiation bin (&gt;40%) every algorithm sits at 0.10–0.12 (P5-EC 0.097, default reco 0.141) — the wall set by saturation, see <a href="#ch11" class="xref"></a>.</figcaption></figure>
+
+<figure id="fig-resp_by_bin_0"><img src="figures/en/resp_by_bin_0.png" alt="response bin 0"><figcaption>Response distributions (range 0.7–1.3; electrons outside are not drawn) for the 10,389 electrons (22.2% of the sample) with true radiated fraction &lt; 0.5%. Default reco: median 0.996, σ68 0.018; P5: 1.018 / 0.041; P5-EC: 1.014 / 0.039; T9: 1.018 / 0.044. Note that the default reco is narrowest here — with nothing radiated the track is already accurate — but every learned algorithm pays for its global optimum with width in this bin.</figcaption></figure>
+
+<figure id="fig-resp_by_bin_1"><img src="figures/en/resp_by_bin_1.png" alt="response bin 1"><figcaption>Response distributions for the 7,213 electrons (15.4%) with true radiated fraction 0.5–3%. Default reco 0.983 / 0.016; P5 1.008 / 0.026; P5-EC 1.003 / 0.024; T9 1.008 / 0.027.</figcaption></figure>
+
+<figure id="fig-resp_by_bin_2"><img src="figures/en/resp_by_bin_2.png" alt="response bin 2"><figcaption>Response distributions for the 9,289 electrons (19.8%) with true radiated fraction 3–10%. Default reco 0.938 / 0.027; P5 0.998 / 0.038; P5-EC 0.991 / 0.036; T9 0.998 / 0.039.</figcaption></figure>
+
+<figure id="fig-resp_by_bin_3"><img src="figures/en/resp_by_bin_3.png" alt="response bin 3"><figcaption>Response distributions for the 7,259 electrons (15.5%) with true radiated fraction 10–20%. Default reco 0.854 / 0.037; P5 0.998 / 0.051; P5-EC 0.989 / 0.049; T9 1.000 / 0.056.</figcaption></figure>
+
+<figure id="fig-resp_by_bin_4"><img src="figures/en/resp_by_bin_4.png" alt="response bin 4"><figcaption>Response distributions for the 7,760 electrons (16.5%) with true radiated fraction 20–40%. Default reco 0.729 / 0.066 (36% of its electrons fall outside the drawn range); P5 0.991 / 0.057; P5-EC 0.981 / 0.055; T9 0.994 / 0.064.</figcaption></figure>
+
+<figure id="fig-resp_by_bin_5"><img src="figures/en/resp_by_bin_5.png" alt="response bin 5"><figcaption>Response distributions for the 4,991 electrons (10.6%) with true radiated fraction &gt; 40%. Default reco 0.595 / 0.141 (73% outside the range); P5 0.977 / 0.098; P5-EC 0.971 / 0.097; T9 0.981 / 0.115. P4's median in this bin is 0.940 — where it loses to P5.</figcaption></figure>
+
+<h2>What the mixture densities look like</h2>
+
+<p><a href="#fig-mdn_examples" class="xref"></a> shows the predicted P5 densities for nine test electrons. Non-radiating electrons (first row) get narrow distributions concentrated at zero; moderate radiation (second row) produces visibly non-Gaussian, multi-peaked shapes; large radiation (third row) gives broad, skewed densities, and in the most extreme example the truth sits near +0.3 in log, away from the main peak. This is exactly what a single-value regression cannot express: the network says 'I do not know how much this electron radiated, but I know the probability distribution'. The per-electron shape is an honest reflection of the information lost to saturation — <a href="#ch11" class="xref"></a> explains why this uncertainty cannot be made smaller.</p>
+
+<figure id="fig-mdn_examples"><img src="figures/en/mdn_examples.png" alt="MDN examples"><figcaption>P5 mixture densities for nine test electrons drawn with a fixed seed: first row without radiation (true radiated fraction 0.0%, 0.0%, 0.0%), second row moderate (8.3%, 12.4%, 14.9%), third row large (46%, 86%, 41%). Dashed lines are the four Gaussian components, the solid line their sum; the grey line is the truth, the dash-dotted line the P5 read-out (median) and the purple dotted line the single-value T6 prediction. Without radiation the density is narrow and compact; with large radiation it becomes broad and multi-peaked.</figcaption></figure>
+
+<p><a href="#fig-mdn_components" class="xref"></a> summarises the components over all 46,901 electrons. Numbering each electron's four components by increasing μ, the mean weights are 0.176, 0.380, 0.314, 0.130, the median centres 0.014, 0.078, 0.130, 0.194, and the median widths rise monotonically from 0.022 to 0.067. The network has spontaneously organised the components as 'smaller correction, narrower peak': component 0 essentially carries the narrow peak of non-radiating electrons and component 3 the broad tail of large corrections. The dominant component has a median weight of 0.50 — most electrons' densities consist of one leading component plus a tail.</p>
+
+<figure id="fig-mdn_components"><img src="figures/en/mdn_components.png" alt="MDN components"><figcaption>Mixture parameters of P5 over all 46,901 electrons: weights π (left), centres μ (middle) and the weight-weighted μ–σ plane (right); the four components of each electron are numbered by increasing μ. Mean weights 0.176 / 0.380 / 0.314 / 0.130, median μ 0.014 / 0.078 / 0.130 / 0.194, median σ 0.022–0.067. The dominant component has a median weight of 0.50.</figcaption></figure>
+
+<h2>Is the uncertainty trustworthy: PIT, coverage and keeping the best</h2>
+
+<p>The value of a distributional output depends on its calibration: a claimed 68% interval should really contain the truth 68% of the time. <a href="#fig-pit_P5" class="xref"></a> shows the PIT (probability integral transform — the cumulative probability of the truth inside the predicted density) histogram, which should be flat for a calibrated density. The rms deviation from flat is 0.190 for P5 and 0.198 for T9 (P4 is flatter, 0.069; note that P4 is track-anchored, so its PIT refers to log(p<sub>true</sub>/p<sub>trk</sub>)). <a href="#fig-coverage" class="xref"></a> confronts nominal with actual coverage: the nominal 68% central interval actually covers 71.1% for P5, 70.1% for P4 and 70.5% for T9; the nominal 95% interval covers 95.4–95.6%. Coverage slightly above nominal means the predicted intervals are somewhat too wide (conservative) — the harmless direction for downstream use.</p>
+
+<figure id="fig-pit_P5"><img src="figures/en/pit_P5.png" alt="PIT histogram"><figcaption>PIT histogram (cumulative probability of the truth in each predicted mixture, 20 bins) for P5 and T9; a calibrated density gives a flat histogram (=1). Actual coverage of the central 68% interval: P5 71.1%, T9 70.5%; rms deviation from flat: P5 0.190, T9 0.198. Coverage above nominal means the intervals are slightly conservative.</figcaption></figure>
+
+<figure id="fig-coverage"><img src="figures/en/coverage.png" alt="coverage"><figcaption>Nominal (10%–95%) versus actual coverage of the central predicted intervals. Actual coverage of the 68% interval (PIT in 0.16–0.84): P5 71.1%, T9 70.5%, P4 70.1%; of the nominal 95% interval: P5 95.4%, T9 95.4%, P4 95.6%.</figcaption></figure>
+
+<p>More practical is the correspondence between width and error. <a href="#fig-width_vs_error" class="xref"></a> bins the predicted width (half of the 16–84% interval) into 12 equal-population bins and compares with the actual 68th percentile of |log R|: for P5 the narrowest bin has predicted width 0.0161 and actual error 0.0135, the widest 0.157 versus 0.150 — the width spans an order of magnitude and the actual error tracks it throughout. The predicted width can therefore be used directly for selection: <a href="#fig-keep_best" class="xref"></a> shows that keeping only the best-predicted half of the electrons lowers σ68 from 0.0458 to 0.0258 (T9 the same way: 0.0485 → 0.0262, P4: 0.0265; P5-EC reaches 0.0250). This keep-fraction–resolution curve is the direct basis of the working-point choices in <a href="#ch12" class="xref"></a>.</p>
+
+<figure id="fig-width_vs_error"><img src="figures/en/width_vs_error.png" alt="width versus error"><figcaption>Predicted width (12 equal-population bins, bin median) versus the actual 68th percentile of |log R|. The dashed line is 'error equals predicted width'. For P5 the narrowest bin has 0.0161 versus 0.0135, the widest 0.157 versus 0.150; T9's narrowest bin has 0.0165 versus 0.0138.</figcaption></figure>
+
+<figure id="fig-keep_best"><img src="figures/en/keep_best.png" alt="keep best half"><figcaption>Response σ68 when electrons are kept in order of increasing predicted uncertainty. Keeping the narrowest half: T9 0.0262, P5 0.0258, P5-EC 0.0250; for all electrons 0.0485, 0.0458, 0.0445. The grey dotted line is the random-keep reference and the blue dashed line the overall σ68 of the default reco, 0.1375.</figcaption></figure>
+
+<div class="lessons"><h3>Lessons</h3><ul>
+<li>Merging S1's full inputs (96 cells, 8 neighbour clusters, 80 globals, dense supervision) with T9's mixture-density output gives P4 / P5, the best single models of the study: σ68 = 0.0467 / 0.0458; the −0.0027 ± 0.0003 (9.1σ) gain over T9 comes entirely from input information.</li>
+<li>The choice of target anchor is physics, not formality: the track anchor (P4) has the best intrinsic resolution (de-biased 0.0431) but systematically underestimates the high-radiation bin (median 0.940); the reco anchor (P5) starts from the photons already added back by the BremAdder, holds 0.977 in that bin and wins overall.</li>
+<li>P4's pinned 'no radiation' component learned μ₀ = +0.0070, σ₀ = 0.0111 — the scale offset and resolution of the track momentum, an important internal consistency check; its per-electron weight π₀ is a free no-brem probability (AUC 0.885, 0.909 with the window probability mass).</li>
+<li>Choose the read-out on the validation set: P4 took the mean, P5 the median; the mode is unstable for multi-modal densities and is worst for both anchors.</li>
+<li>The mixture gives slightly conservative, calibrated per-electron uncertainties (the 68% interval covers 70–71%); the predicted width tracks the actual error across an order of magnitude, and keeping the best-predicted half reaches σ68 ≈ 0.026.</li>
+<li>The muon reference (0.0144) is still a factor ~3.2 away; in the highest-radiation bin all algorithms sit at σ68 ≈ 0.10–0.115 — the bottleneck is not the model but saturation (<a href="#ch11" class="xref"></a>).</li>
+</ul></div>
+
+</section>

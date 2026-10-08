@@ -1,0 +1,41 @@
+SOURCE FILE: 参考对比图_真值默认CT径迹_小模型3万参数_2026-09-30_2252.html
+
+参考对比图
+
+文档性质　标准参考对比图：七个变量，四条线（MC 真值 / 默认重建 / Cell Transformer / Cell Transformer + 径迹）
+生成日期时间　2026-09-30 22:52 CST
+来源　Claude Code 会话「径迹动量融合研究」（Claude Fable 5.1），项目 20260929ElectronReco
+版本　v1
+适用范围　3 万参数模型对：cellT_seed42 与 trk_T5_gate_reco
+备注　改名自 参考对比图.html（2026-10-01 09:3x 按“唯一文件名 + 日期时间”规则改名，内容未变）
+
+参考对比图：MC 真值 / 默认重建 / Cell Transformer / Cell Transformer + 径迹
+
+MC 真值默认重建（未修正）
+Cell TransformerCell Transformer + 径迹
+
+Z→ee MC 测试集，46,901 个电子、18,600 对；四种情况用的是同一批电子。两个模型网络大小相同（Cell Transformer 29,889 参数，加径迹后 31,283 参数），区别只在是否使用径迹信息。
+每个变量一组图：左边是四种情况的分布叠加，右边是三种重建结果各自与 MC 真值的差。生成时间 2026-09-30 22:52。
+
+汇总：与 MC 真值之差的宽度 σ68 [GeV]
+
+ | 变量 | 默认重建 | Cell Transformer | Cell Transformer + 径迹 | 加径迹带来的变化 | 差的中位数：默认 | Cell Transformer | + 径迹
+ | pT | 5.92 | 2.88 | 2.40 | -17% | -3.10 | +0.56 | +0.14
+ | px | 3.88 | 1.89 | 1.54 | -19% | +0.00 | +0.01 | +0.01
+ | py | 3.61 | 1.64 | 1.34 | -18% | -0.00 | -0.00 | -0.01
+ | pz | 63.13 | 29.31 | 24.58 | -16% | -28.41 | +4.75 | +1.07
+ | p | 63.45 | 29.53 | 24.75 | -16% | -28.66 | +4.82 | +1.09
+ | E | 63.45 | 29.53 | 24.75 | -16% | -28.66 | +4.82 | +1.09
+ | mee | 10.10 | 5.08 | 4.35 | -14% | -11.04 | +0.72 | +0.18
+
+σ68 是中心 68% 区间的半宽，越小越好。中位数越接近 0 越无偏。
+
+1. pT
+[IMAGE: (embedded)]2. px
+[IMAGE: (embedded)]3. py
+[IMAGE: (embedded)]4. pz
+[IMAGE: (embedded)]5. p
+[IMAGE: (embedded)]6. E
+[IMAGE: (embedded)]7. mee
+[IMAGE: (embedded)]
+脚本 pipeline/reference_plots.py；图在 eval_v2/reference/base/。模型：cellT_seed42 与 trk_T5_gate_reco。

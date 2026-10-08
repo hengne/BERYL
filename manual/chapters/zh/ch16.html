@@ -1,0 +1,117 @@
+<section class="chapter" id="ch16" data-title="安装与快速上手">
+<h1>安装与快速上手</h1>
+
+<table class="data" id="tab-defs"><caption>本章使用的算法代号。</caption>
+<thead><tr><th>代号</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td>P5-EC</td><td>BERYL v1.0.0 交付的方案：粒子流混合密度模型的三种子集成加按宽度分箱的后校准。测试集 σ68 = 0.0445。</td></tr>
+<tr><td>P5</td><td>同一模型，单种子 42，无集成无校准。测试集 σ68 = 0.0458。</td></tr>
+<tr><td>RECO</td><td>ntuple 中的默认重建（LHCb 标准电子重建）；BERYL 修正的基线。测试集 σ68 = 0.1375。</td></tr>
+</tbody>
+</table>
+
+<p>本章把 BERYL 从一份代码检出带到一份修正后的 ntuple：需要装什么、怎么装、如何证明安装能复现公布的数字，以及最小可用的端到端运行。这里展示的内容在 <a href="#ch17" class="xref"></a>（选项与分析用法）和 <a href="#ch18" class="xref"></a>（参考手册）中完整展开。</p>
+
+<h2>运行要求</h2>
+
+<p>BERYL 是纯 Python 包，依赖刻意保持最小（<a href="#tab-req" class="xref"></a>）。安装时唯一要做出的选择是推理后端：ONNX Runtime（推荐，无 torch 依赖）或 torch。合并输出模式额外需要 PyROOT——它不由 pip 安装，而是随 ROOT 安装而来。</p>
+
+<table class="data" id="tab-req"><caption>BERYL v1.0.0 的依赖（来自 <code>pyproject.toml</code>）。</caption>
+<thead><tr><th>依赖</th><th>版本</th><th>用途</th></tr></thead>
+<tbody>
+<tr><td>Python</td><td>≥ 3.10</td><td>一切</td></tr>
+<tr><td>numpy</td><td>≥ 1.24</td><td>一切（硬依赖）</td></tr>
+<tr><td>uproot</td><td>≥ 5.0</td><td>ROOT 文件读写（硬依赖）</td></tr>
+<tr><td>awkward</td><td>≥ 2.0</td><td>不规则 ntuple 数组（硬依赖）</td></tr>
+<tr><td>onnxruntime</td><td>≥ 1.17</td><td>ONNX 推理后端——推荐（<code>[onnx]</code> 组件）</td></tr>
+<tr><td>torch</td><td>≥ 2.1</td><td>torch 推理后端与训练（<code>[torch]</code> / <code>[train]</code> 组件）</td></tr>
+<tr><td>onnx、onnxscript</td><td>≥ 1.15、≥ 0.1</td><td>导出 <code>ensemble.onnx</code>（<code>[train]</code> 组件，每个模型包一次）</td></tr>
+<tr><td>PyROOT</td><td>ROOT ≥ 6.26</td><td>仅 <code>beryl-correct --mode merge</code>；随 ROOT 安装而非 pip（<code>[root]</code> 组件是空标记）</td></tr>
+</tbody>
+</table>
+
+<p>scipy 和任何 LHCb 软件都不需要：混合分布读出自己实现了误差函数，而默认输出模式只需 uproot。</p>
+
+<h2>安装</h2>
+
+<p>克隆仓库（CERN GitLab 为主站点，GitHub 为镜像），用 pip 安装并选择一个后端组件：</p>
+
+<pre class="code"><code>git clone ssh://git@gitlab.cern.ch:7999/SCNU/BERYL.git    # CERN GitLab（主）
+# git clone https://github.com/hengne/BERYL.git            # GitHub 镜像
+cd BERYL
+pip install -e ".[onnx]"          # 用 ONNX Runtime 推理（无需 torch）
+# pip install -e ".[torch]"       # 改用 torch 后端
+# pip install -e ".[train]"       # 训练与打包（torch、onnx、onnxscript）</code></pre>
+
+<p>可编辑安装（<code>-e</code>）在包的早期阶段比较方便；普通的 <code>pip install ".[onnx]"</code> 效果完全相同。安装提供三个命令——<code>beryl-correct</code>、<code>beryl-validate</code>、<code>beryl-export</code>——以及 <code>beryl</code> Python 包。模型包 <code>models/BERYL-v1.0.0</code>（约 2 MB）随仓库发布，无需另行下载；只有要使用别的模型包时才设置 <code>BERYL_MODEL_PATH</code>，例如生产中的 CVMFS 数据包（<a href="#ch14" class="xref"></a>）。</p>
+
+<div class="note"><p>若 onnxruntime 与 torch 都装了，默认的 <code>--backend auto</code> 选择 onnxruntime。两个后端在预测 log 尺度上的一致性优于 10<sup>−5</sup>（导出时核对），因此该选择对物理结果无影响。</p></div>
+
+<p>该装哪个组件？只使用修正功能——在 ntuple 上跑 <code>beryl-correct</code>——选 <code>[onnx]</code> 就对了：它只引入 onnxruntime，安装体积保持很小，且与端到端验证所用的后端一致。想要参照实现做交叉核对、或打算检查网络内部，选 <code>[torch]</code>；只有打算重训或重新打包模型包时才选 <code>[train]</code>（<a href="#ch19" class="xref"></a>）。建议装进全新的虚拟环境（或 conda 环境），使 uproot 与 awkward 的最低版本要求不会与旧分析环境冲突。在 CERN 机器上，提供 Python ≥ 3.10 的 LCG view 可作为基础环境；onnxruntime 是 LCG 软件栈的一部分，merge 模式所需的 PyROOT 也随同一 view 提供。</p>
+
+<h2>验证安装</h2>
+
+<p>一快一慢两项检查，证明安装算出的正是本手册所声称的。</p>
+
+<p><strong>快速检查——复现模型包的测试集指标。</strong><code>beryl-validate</code> 把随包模型包跑在研究格式的测试样本上，重算修正动量与真值之比的 σ68。在研究数据卷可用时运行：</p>
+
+<pre class="code"><code>beryl-validate --model models/BERYL-v1.0.0 --data /path/to/data_v4/test.npz</code></pre>
+
+<p>预期输出（46 901 个测试电子）：</p>
+
+<pre class="code"><code>BERYL-1.0.0: n=46901  sigma68(exp(log_scale - target)) = 0.04450  median = 1.00019</code></pre>
+
+<p>0.0445 这个数就是 P5-EC——模型包所实现的方案——的测试集 σ68（<a href="#ch10" class="xref"></a>）；中位数 1.0002 表明修正在千分位水平上无偏。若数字不符，说明安装有问题——不要继续。</p>
+
+<p><strong>完整检查——测试套件。</strong></p>
+
+<pre class="code"><code>python3 -m pytest tests -q</code></pre>
+
+<p>测试套件包含包的三根一致性支柱（<a href="#ch20" class="xref"></a>）：<code>test_feature_parity.py</code> 对全部 46 901 个测试电子逐位复现研究特征（float32 舍入容差）；<code>test_recipe.py</code> 用 torch 和 ONNX <em>两个</em>后端复现研究分辨率 σ68 = 0.0445；<code>test_io_root.py</code> 在 <code>tests/data/</code> 自带的 40 条目 ntuple 上检验 friend 与 merge 两种模式。特征一致性与方案复现测试需要研究 npz 文件；I/O 测试是自包含的。</p>
+
+<h2>三条命令完成第一次修正</h2>
+
+<p>取一个含有所需分支的 Z → ee ntuple（分支清单是 <code>beryl.features.REQUIRED_PARTICLE_BRANCHES</code> 与 <code>REQUIRED_EVENT_BRANCHES</code>；本分析标准 TupleTool 产出的 ntuple 都具备）。修正它、检查结果、画出第一个物理图：</p>
+
+<pre class="code"><code># 1. 修正（默认：friend 模式，树 zee/DecayTree，粒子 ep em，ONNX 后端）
+beryl-correct input.root output_beryl.root
+
+# 2. 用 uproot 查看新分支
+python3 -c "import uproot; t = uproot.open('output_beryl.root')['zee/DecayTree']; print(t.keys())"
+
+# 3. 由修正后四动量计算 m_ee
+python3 -c "
+import uproot, numpy as np
+t = uproot.open('output_beryl.root')['zee/DecayTree']
+a = t.arrays(['ep_BERYL_PX','ep_BERYL_PY','ep_BERYL_PZ','ep_BERYL_PE',
+              'em_BERYL_PX','em_BERYL_PY','em_BERYL_PZ','em_BERYL_PE'], library='np')
+px = a['ep_BERYL_PX'] + a['em_BERYL_PX']; py = a['ep_BERYL_PY'] + a['em_BERYL_PY']
+pz = a['ep_BERYL_PZ'] + a['em_BERYL_PZ']; e  = a['ep_BERYL_PE'] + a['em_BERYL_PE']
+mee = np.sqrt(np.maximum(e**2 - px**2 - py**2 - pz**2, 0.0)) / 1000.0
+print('median m_ee = %.2f GeV' % np.median(mee))"</code></pre>
+
+<p>第 1 步写出的是 <em>friend 树</em>：一个新文件，内含同名树（<code>zee/DecayTree</code>），条目数相同、顺序相同，只含新分支 <code>ep_BERYL_*</code>、<code>em_BERYL_*</code> 和版本字符串 <code>BERYL_Version</code>。输入文件不会被修改。命令会打印一份 JSON 摘要，含条目数、逐粒子的状态位计数和耗时；在笔记本电脑 CPU 上用 ONNX 后端，1 400 条目的文件约需 3 秒。</p>
+
+<p>第 2 步应列出每个粒子的 12 个分支——<code>ep_BERYL_PX, _PY, _PZ, _PE, _PT, _P, _Scale, _Sigma, _Q16, _Q84, _BremFrac</code>（均为 double）和 <code>ep_BERYL_Status</code>（int32）——外加字符串分支 <code>BERYL_Version</code>，<code>em</code> 同理。若缺任何一个，说明运行未完成；检查 JSON 摘要与日志。第 3 步把两个修正后的电子配成 Z 候选质量。在测试样本上，该分布峰值在 91 GeV 附近、σ68 为 4.58 GeV——而用默认重建分支 <code>ep_PE</code>、<code>ep_PX</code>……算得 10.53 GeV——修正动量与真值之比的中位数为 1.0002、σ68 = 0.0445（<a href="#ch20" class="xref"></a>）。如果你的快速检查结果大相径庭（峰仍在 87 GeV 附近，或比例因子全为 1），常见原因是：树的分支被另一版 TupleTool 改过名、输入样本在 Run 2 Z → ee 适用域之外，或者只是读到了一个旧的输出文件——先查 <code>&lt;P&gt;_BERYL_Status</code> 和 <code>BERYL_Version</code> 再说。</p>
+
+<p>合适的输入 ntuple 从哪来？任何含有本分析标准 TupleTool 输出的 ntuple 都可以：逐粒子的运动学、量能器概况与径迹量、电子自己的 digit 与簇，以及事件级簇列表（确切要求是 <code>REQUIRED_PARTICLE_BRANCHES</code> 与 <code>REQUIRED_EVENT_BRANCHES</code>，见 <a href="#ch15" class="xref"></a>）。若你自己制作 ntuple，务必持久化 digit 级信息——这是硬要求，也正是 µDST 和默认 Run 3 Turbo 流上缺失的那一块（<a href="#ch21" class="xref"></a>）。</p>
+
+<h2>预期结果：状态位汇总</h2>
+
+<p>并非每个电子候选都能或都应被修正，状态位会说明属于哪种情况。端到端验证在 Z → ee 样本的 22 个测试集文件上运行的正是上面的命令；<a href="#tab-status-e2e" class="xref"></a> 给出在该样本上健康运行应有的计数（<a href="#ch20" class="xref"></a>）。缺输入的行是没有可用量能器关联的候选（它们保持 Scale = 1，即默认动量）；域外的行主要是不满足 p<sub>T</sub> &gt; 20 GeV 或 E/p &gt; 0.1 训练选择的候选——已被修正，但标记为外推。而在 46 901 个真值匹配的测试电子本身上，没有任何一行带非零状态。</p>
+
+<table class="data" id="tab-status-e2e"><caption><code>beryl-correct</code> 在 22 个测试集文件上的状态位计数（29 171 个条目，58 342 个电子候选，<code>ep</code> 与 <code>em</code> 合计）。</caption>
+<thead><tr><th>状态</th><th>位</th><th>计数</th><th>比例</th></tr></thead>
+<tbody>
+<tr><td>正常</td><td>0</td><td>48 679</td><td>83.4 %</td></tr>
+<tr><td>缺输入</td><td>1</td><td>6 887</td><td>11.8 %</td></tr>
+<tr><td>域外</td><td>2</td><td>2 776</td><td>4.8 %</td></tr>
+<tr><td>截断</td><td>4</td><td>0</td><td>0.0 %</td></tr>
+</tbody>
+</table>
+
+<div class="warn"><p>ntuple 必须含有 cell 级 digit 分支（<code>&lt;P&gt;_CaloDigit_CellID/E/ADC/Fraction</code>）和事件级簇列表（<code>RecoEcalCluster_*</code>）。缺了它们算法根本无法运行——<code>beryl-correct</code> 会以 <code>KeyError</code> 中止并列出缺失分支。这是算法的硬要求，不是实现选择：修正本身就是从 cell 建出来的（<a href="#ch15" class="xref"></a>）。这些信息在 LHCb 数据层中的位置见 <a href="#ch21" class="xref"></a>。</p></div>
+
+<p>接下来，<a href="#ch17" class="xref"></a> 演示如何在 ROOT C++、PyROOT、RDataFrame 和 uproot 中读取 friend 树，如何在分析中使用不确定度（<code>Sigma</code>）与估计辐射比例（<code>BremFrac</code>），以及如何批量处理多个文件；<a href="#ch18" class="xref"></a> 是命令、API 与分支的完整参考。</p>
+
+</section>

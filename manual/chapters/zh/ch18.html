@@ -1,0 +1,246 @@
+<section class="chapter" id="ch18" data-title="参考：命令行、Python API 与输出分支">
+<h1>参考：命令行、Python API 与输出分支</h1>
+
+<table class="data" id="tab-defs"><caption>本章使用的算法代号。</caption>
+<thead><tr><th>代号</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td>P5-EC</td><td>BERYL v1.0.0 交付的方案：粒子流混合密度模型的三种子集成加按宽度分箱的后校准。测试集 σ68 = 0.0445。</td></tr>
+</tbody>
+</table>
+
+<p>本章把 BERYL v1.0.0 的全部公开接口汇于一处：三个命令行程序及其所有选项与默认值、Python 包每个公开函数与类的签名、输出分支字典、状态位、清单字段与环境变量。一切内容转写自随包源码（<code>beryl/cli.py</code>、<code>beryl/*.py</code>、<code>models/BERYL-v1.0.0/manifest.json</code>）；围绕这些条目的叙述见 <a href="#ch16" class="xref"></a> 和 <a href="#ch17" class="xref"></a>。</p>
+
+<h2>命令行</h2>
+
+<h3><code>beryl-correct</code></h3>
+
+<p>为一个 ROOT 文件写出 BERYL 修正后的电子动量，并打印 JSON 摘要（条目数、逐粒子状态计数、输出、耗时秒数、版本、模式）。失败时退出码为 1，错误信息打印到 stderr。</p>
+
+<table class="data" id="tab-cli-correct"><caption><code>beryl-correct INPUT OUTPUT</code>——选项与默认值（<code>beryl.cli.main_correct</code>）。</caption>
+<thead><tr><th>参数</th><th>默认值</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td><code>input</code>（位置参数）</td><td>—</td><td>输入 ROOT 文件。</td></tr>
+<tr><td><code>output</code>（位置参数）</td><td>—</td><td>输出 ROOT 文件。</td></tr>
+<tr><td><code>--tree</code></td><td><code>zee/DecayTree</code></td><td>文件内的树路径（目录/树名）。</td></tr>
+<tr><td><code>--particles</code></td><td><code>ep em</code></td><td>电子的分支前缀（一个或多个，空格分隔）。</td></tr>
+<tr><td><code>--mode</code></td><td><code>friend</code></td><td><code>friend</code>：只写新分支（配合 <code>TTree::AddFriend</code> 使用）；<code>merge</code>：写原始分支加新分支（需 PyROOT，ROOT ≥ 6.26）。</td></tr>
+<tr><td><code>--model</code></td><td><code>None</code></td><td>模型包目录；<code>None</code> → <code>$BERYL_MODEL_PATH</code> 或随包模型包。</td></tr>
+<tr><td><code>--backend</code></td><td><code>auto</code></td><td><code>auto</code> | <code>onnx</code> | <code>torch</code>；<code>auto</code> = onnxruntime 可导入则用之，否则 torch。</td></tr>
+<tr><td><code>--chunk</code></td><td><code>5000</code></td><td>每个处理块的条目数（整数）。</td></tr>
+</tbody>
+</table>
+
+<h3><code>beryl-validate</code></h3>
+
+<p>在 <code>data_v4</code> 格式的 npz 文件（键 <code>cell_feats, cell_mask, clus_feats, clus_mask, glob_feats, target</code>）上复现模型包的测试集指标。随包模型包在完整测试样本上打印 <code>BERYL-1.0.0: n=… sigma68(exp(log_scale - target)) = 0.04450 median = 1.00019</code>。</p>
+
+<table class="data" id="tab-cli-validate"><caption><code>beryl-validate</code>——选项与默认值（<code>beryl.cli.main_validate</code>）。</caption>
+<thead><tr><th>参数</th><th>默认值</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td><code>--model</code></td><td><code>None</code></td><td>模型包目录；<code>None</code> → 随包模型包。</td></tr>
+<tr><td><code>--data</code></td><td><code>data_v4/test.npz</code></td><td>研究格式的 npz 文件（相对工作目录）。</td></tr>
+<tr><td><code>--preds</code></td><td><code>None</code></td><td>可选的参考预测 npz（保留，目前未使用）。</td></tr>
+<tr><td><code>--backend</code></td><td><code>auto</code></td><td><code>auto</code> | <code>onnx</code> | <code>torch</code>。</td></tr>
+<tr><td><code>-n</code></td><td><code>None</code></td><td>只用前 N 行（整数；<code>None</code> = 全部）。</td></tr>
+</tbody>
+</table>
+
+<h3><code>beryl-export</code></h3>
+
+<p>由模型包的种子 <code>.pt</code> 文件（重新）生成 <code>ensemble.onnx</code>，若存在 <code>SHA256SUMS</code> 则重写之，并检查 torch/ONNX 一致性（断言混合参数差异 &lt; 10<sup>−4</sup>，原始 log 尺度中位差异 &lt; 10<sup>−5</sup>）。需要 <code>[train]</code> 组件（torch、onnx、onnxscript）和 onnxruntime。</p>
+
+<table class="data" id="tab-cli-export"><caption><code>beryl-export</code>——选项与默认值（<code>beryl.cli.main_export</code>）。</caption>
+<thead><tr><th>参数</th><th>默认值</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td><code>--model</code></td><td><em>必填</em></td><td>模型包目录。</td></tr>
+<tr><td><code>--data</code></td><td><code>data_v4/test.npz</code></td><td>一致性检查所用的 npz。</td></tr>
+<tr><td><code>--n</code></td><td><code>2000</code></td><td>检查所用的行数。</td></tr>
+<tr><td><code>--opset</code></td><td><code>18</code></td><td>导出的 ONNX opset 版本。</td></tr>
+</tbody>
+</table>
+
+<h2>Python API</h2>
+
+<p>包元数据：<code>beryl.__version__ == "1.0.0"</code>、<code>beryl.__author__</code>、<code>beryl.__email__</code>。除注明外，下列量均为 numpy 数组；形状记号中 N = 电子数，K = 混合分量数（4），S = 种子数（3）。</p>
+
+<h3><code>beryl.featurespec</code>——常数与规范哈希</h3>
+
+<table class="data" id="tab-api-spec"><caption><code>beryl.featurespec</code> 的公开名称。</caption>
+<thead><tr><th>名称</th><th>签名 / 取值</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td><code>SPEC_VERSION</code></td><td><code>"1.0"</code></td><td>特征规范版本。</td></tr>
+<tr><td><code>MAX_CELLS</code>、<code>MAX_CLUS</code></td><td><code>96</code>、<code>8</code></td><td>token 上限。</td></tr>
+<tr><td><code>CLUS_R</code></td><td><code>600.0</code></td><td>邻近簇的走廊距离 [mm]。</td></tr>
+<tr><td><code>CELL_SIZE</code>、<code>CELL_Z</code></td><td><code>(122.1, 61.24, 40.9)</code>、<code>(12650.0, 12650.0, 12658.0)</code></td><td>各区 cell 尺寸 / 平面 z [mm]。</td></tr>
+<tr><td><code>GRID_CENTER</code>、<code>Z_ECAL</code></td><td><code>31.5</code>、<code>12650.0</code></td><td>网格中心索引；参考 z [mm]。</td></tr>
+<tr><td><code>ADC_SAT</code></td><td><code>3839.0</code></td><td>ADC 饱和值。</td></tr>
+<tr><td><code>DOMAIN</code></td><td><code>{"pt_min": 20000.0, "eta_min": 2.0, "eta_max": 4.5, "eop_min": 0.1}</code></td><td>训练选择（MeV）。</td></tr>
+<tr><td><code>CELL_NAMES</code>、<code>CLUS_NAMES</code>、<code>GLOB_NAMES</code></td><td>23 / 12 / 80 个字符串的列表</td><td>按序的特征名（<a href="#ch15" class="xref"></a>）。</td></tr>
+<tr><td><code>N_CELL_F</code>、<code>N_CLUS_F</code>、<code>N_GLOB_F</code></td><td><code>23</code>、<code>12</code>、<code>80</code></td><td>特征数。</td></tr>
+<tr><td><code>STATUS_OK</code>、<code>STATUS_MISSING_INPUT</code>、<code>STATUS_OUT_OF_DOMAIN</code>、<code>STATUS_TRUNCATED</code></td><td><code>0</code>、<code>1</code>、<code>2</code>、<code>4</code></td><td>状态位（<a href="#tab-status" class="xref"></a>）。</td></tr>
+<tr><td><code>spec_hash()</code></td><td><code>() -&gt; str</code></td><td>全部规范常数的 JSON 序列化（键排序）的 SHA256 十六进制摘要。</td></tr>
+</tbody>
+</table>
+
+<h3><code>beryl.features</code>——特征计算</h3>
+
+<table class="data" id="tab-api-features"><caption><code>beryl.features</code> 的公开名称。</caption>
+<thead><tr><th>名称</th><th>签名 / 取值</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td><code>REQUIRED_PARTICLE_BRANCHES</code></td><td>60 个字符串的列表</td><td>输入树中每个粒子必须含有的分支后缀（不含 <code>&lt;P&gt;_</code> 前缀）。</td></tr>
+<tr><td><code>OPTIONAL_PARTICLE_BRANCHES</code></td><td><code>["CaloDigitTruncated", "CaloClusterTruncated", "Track_MeasTruncated"]</code></td><td>存在时用于截断状态位。</td></tr>
+<tr><td><code>REQUIRED_EVENT_BRANCHES</code></td><td>7 个字符串的列表</td><td><code>RecoEcalCluster_Seed/Size/E/ET/X/Y/ChargedAssocCount</code>。</td></tr>
+<tr><td><code>FeatureBatch</code></td><td>dataclass</td><td>字段：<code>cells (N,96,23) f32</code>、<code>mask (N,96) bool</code>、<code>clus (N,8,12) f32</code>、<code>kmask (N,8) bool</code>、<code>glob (N,80) f32</code>、<code>status (N,) i32</code>、<code>p_reco (N,4) f64</code> [MeV]、<code>p_trk (N,) f64</code>、<code>pt_trk (N,) f64</code>。</td></tr>
+<tr><td><code>compute_features</code></td><td><code>(ev: dict, prefix: str) -&gt; FeatureBatch</code></td><td>为 uproot 分块（<code>library="np"</code> 字典）的每个条目计算粒子 <code>prefix</code> 的特征（<code>"ep"</code> → 电荷 +1，其余 → −1）。每条目一行；缺输入的行得到全零特征和缺输入状态位。</td></tr>
+</tbody>
+</table>
+
+<h3><code>beryl.model</code>——网络（torch）</h3>
+
+<table class="data" id="tab-api-model"><caption><code>beryl.model</code> 的公开名称。</caption>
+<thead><tr><th>名称</th><th>签名</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td><code>DEFAULT_HPARAMS</code></td><td><code>{"d_model": 64, "n_heads": 4, "n_layers": 3, "d_ffn": 64, "d_global": 32, "d_head": 48}</code></td><td>发布模型包的超参数。</td></tr>
+<tr><td><code>FeatureNorm</code></td><td><code>(mean, std, clip=None)</code></td><td>固定的 (x − μ)/σ 归一化，可选截断（模块）。</td></tr>
+<tr><td><code>PFMDN</code></td><td><code>(nc, nk, ng, stats, K=4, d_model=64, n_heads=4, n_layers=3, d_ffn=64, d_global=32, d_head=48, dropout=0.1)</code></td><td>混合密度网络。<code>forward(cells, mask, clus, kmask, glob) -&gt; (logpi, mu, sig)</code>，各为 (N, K)。</td></tr>
+<tr><td><code>build</code></td><td><code>(stats, hparams=None, K=4) -&gt; PFMDN</code></td><td>以 <code>hparams</code> 覆盖默认值后构建。</td></tr>
+<tr><td><code>trim_type_emb</code></td><td><code>(state) -&gt; state</code></td><td>去掉旧研究检查点中第 4 行全零的类型嵌入（拷贝）。</td></tr>
+<tr><td><code>load_seed</code></td><td><code>(path, stats, hparams=None, K=4) -&gt; PFMDN</code></td><td>加载模型包 <code>seedNN.pt</code> 状态字典（strict），eval 模式、CPU；<code>path</code> 也可以是已加载的字典。</td></tr>
+</tbody>
+</table>
+
+<h3><code>beryl.mixture</code>——混合分布读出（只用 numpy）</h3>
+
+<table class="data" id="tab-api-mixture"><caption><code>beryl.mixture</code> 的公开名称。</caption>
+<thead><tr><th>名称</th><th>签名 / 取值</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td><code>GRID</code></td><td><code>np.linspace(-1.0, 3.4, 1761)</code></td><td>分位读出的默认 CDF 网格。</td></tr>
+<tr><td><code>erf</code></td><td><code>(x) -&gt; np.ndarray</code></td><td>向量化误差函数，|误差| &lt; 10<sup>−14</sup>（分段 Chebyshev 插值）。</td></tr>
+<tr><td><code>quantiles</code></td><td><code>(logpi, mu, sig, ps=(0.5, 0.16, 0.84), grid=GRID) -&gt; np.ndarray (N, len(ps))</code></td><td>混合分布 Σ<sub>k</sub> π<sub>k</sub> N(μ<sub>k</sub>, σ<sub>k</sub>) 的分位数：在 CDF 网格上二分加线性插值；float64。</td></tr>
+</tbody>
+</table>
+
+<h3><code>beryl.calibration</code>——后校准</h3>
+
+<table class="data" id="tab-api-calib"><caption><code>beryl.calibration</code> 的公开函数。</caption>
+<thead><tr><th>名称</th><th>签名</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td><code>apply</code></td><td><code>(log_scale, key, edges, corr) -&gt; np.ndarray</code></td><td><code>log_scale - corr[np.digitize(key, edges)]</code>；<code>key</code> 为预测宽度。</td></tr>
+<tr><td><code>make_table</code></td><td><code>(log_scale_raw_val, y_val, key_val, nb=10) -&gt; (edges, corr)</code></td><td>生成校准表：验证集在 <code>key_val</code> 的 <code>nb</code> 个分位区间内的 log 残差中位数；条目 ≤ 30 的区间取 0。</td></tr>
+</tbody>
+</table>
+
+<h3><code>beryl.bundle</code>——模型包</h3>
+
+<table class="data" id="tab-api-bundle"><caption><code>beryl.bundle</code> 的公开名称。</caption>
+<thead><tr><th>名称</th><th>签名</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td><code>sha256_file</code></td><td><code>(path, block=1&lt;&lt;20) -&gt; str</code></td><td>文件的 SHA256 十六进制摘要。</td></tr>
+<tr><td><code>load_manifest</code></td><td><code>(path) -&gt; dict</code></td><td>读取 <code>manifest.json</code>。</td></tr>
+<tr><td><code>verify_checksums</code></td><td><code>(path) -&gt; bool</code></td><td>核对 <code>SHA256SUMS</code> 的每一行；不一致或缺失时抛 <code>ValueError</code> 并列出文件名。</td></tr>
+<tr><td><code>Bundle</code></td><td>dataclass</td><td>字段：<code>path, manifest, stats, hparams, calibration, seeds, K</code>；属性 <code>edges</code>、<code>corr</code>（来自校准表的 float64 数组）、<code>onnx_path</code>。</td></tr>
+<tr><td><code>load_bundle</code></td><td><code>(path, load_seeds=True, verify=False) -&gt; Bundle</code></td><td>加载清单、<code>stats.npz</code>、校准表以及（若 <code>load_seeds</code>）torch 状态字典；<code>verify=True</code> 时先核对 <code>SHA256SUMS</code>。</td></tr>
+<tr><td><code>write_sha256sums</code></td><td><code>(path) -&gt; None</code></td><td>为模型包目录内每个文件（重新）写出 <code>SHA256SUMS</code>。</td></tr>
+</tbody>
+</table>
+
+<h3><code>beryl.corrector</code>——Corrector</h3>
+
+<table class="data" id="tab-api-corrector"><caption><code>beryl.corrector</code> 的公开名称。</caption>
+<thead><tr><th>名称</th><th>签名</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td><code>default_bundle_path</code></td><td><code>() -&gt; str</code></td><td><code>$BERYL_MODEL_PATH</code>，否则取包根目录旁最新的 <code>models/BERYL-v*</code> 目录；都没有则抛 <code>FileNotFoundError</code>。</td></tr>
+<tr><td><code>Corrector</code></td><td><code>(bundle: Bundle, backend: str = "auto", batch_size: int = 4096)</code></td><td>构造器；<code>auto</code> = onnxruntime 可导入则用之，否则 torch。模型包的规范哈希与已安装 <code>featurespec</code> 不一致时发出 <code>RuntimeWarning</code>。属性：<code>version</code>、<code>spec_hash</code>、<code>n_seeds</code>、<code>backend</code>、<code>batch_size</code>。</td></tr>
+<tr><td><code>Corrector.from_bundle</code></td><td><code>(path: str | None = None, backend: str = "auto") -&gt; Corrector</code></td><td>类方法；<code>path=None</code> → <code>default_bundle_path()</code>。仅在需要时加载 torch 种子。</td></tr>
+<tr><td><code>predict</code></td><td><code>(fb: FeatureBatch) -&gt; dict[str, np.ndarray]</code></td><td>键：<code>log_scale, scale, sigma, q16, q84, brem_frac, status</code>——均为 (N,)，除 <code>status</code> 为 int32 外都是 float64。缺输入行：<code>scale=1, log_scale=0</code>，其余为 NaN。</td></tr>
+<tr><td><code>correct</code></td><td><code>(fb: FeatureBatch) -&gt; dict[str, np.ndarray]</code></td><td><code>predict()</code> 再加 <code>PX, PY, PZ, PE, PT, P</code> = <code>p_reco</code> × scale [MeV]。</td></tr>
+</tbody>
+</table>
+
+<h3><code>beryl.io_root</code>——ROOT 文件 I/O</h3>
+
+<table class="data" id="tab-api-io"><caption><code>beryl.io_root</code> 的公开函数。</caption>
+<thead><tr><th>名称</th><th>签名</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td><code>version_string</code></td><td><code>(corrector) -&gt; str</code></td><td><code>"BERYL-&lt;version&gt; spec &lt;SPEC_VERSION&gt; &lt;spec_hash[:12]&gt;"</code>。</td></tr>
+<tr><td><code>correct_file</code></td><td><code>(input_path, output_path, tree="zee/DecayTree", particles=("ep", "em"), mode="friend", corrector=None, chunk=5000, branch_prefix="BERYL") -&gt; dict</code></td><td><code>beryl-correct</code> 背后的完整循环。返回摘要字典（<code>n_entries</code>、<code>status_counts</code>、<code>output</code>、<code>elapsed_s</code>、<code>version</code>、<code>mode</code>）。分支缺失时抛 <code>KeyError</code> 并列出；<code>mode="merge"</code> 在 <code>import ROOT</code> 失败时抛出明确错误。</td></tr>
+</tbody>
+</table>
+
+<h3><code>beryl.validate</code> 与 <code>beryl.export_onnx</code></h3>
+
+<table class="data" id="tab-api-validate"><caption><code>beryl.validate</code> 与 <code>beryl.export_onnx</code> 的公开函数。</caption>
+<thead><tr><th>名称</th><th>签名</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td><code>validate.sigma68</code></td><td><code>(x) -&gt; float</code></td><td>15.865–84.135 百分位区间的一半。</td></tr>
+<tr><td><code>validate.validate_bundle</code></td><td><code>(model=None, data="data_v4/test.npz", backend="auto", n=None, batch=4096, verbose=True) -&gt; dict</code></td><td>在研究 npz 上运行模型包；返回 exp(log 尺度 − 目标） 的 <code>{"n", "sigma68", "median", "version"}</code>。</td></tr>
+<tr><td><code>export_onnx.export</code></td><td><code>(bundle_path, out=None, opset=18, verbose=True) -&gt; str</code></td><td>写出 <code>ensemble.onnx</code>（批次轴动态；优先 dynamo 导出器，退回传统导出器）。</td></tr>
+<tr><td><code>export_onnx.check_agreement</code></td><td><code>(bundle_path, data="data_v4/test.npz", n=2000, bs=500) -&gt; dict</code></td><td>输出与原始 log 尺度的 |torch − onnx| 最大值 / 中位值。</td></tr>
+<tr><td><code>export_onnx.build_ensemble</code></td><td><code>(bundle) -&gt; EnsembleWrapper</code></td><td>S 个种子的集成作为单个 torch 模块（输出在前导 S 轴上堆叠）。</td></tr>
+</tbody>
+</table>
+
+<h2>输出分支字典</h2>
+
+<p>按粒子前缀 <code>&lt;P&gt;</code>（如 <code>ep</code>、<code>em</code>）写出，friend 与 merge 两种模式相同。四动量 = 默认重建四动量 × Scale——方向不变。</p>
+
+<table class="data" id="tab-branches"><caption><code>beryl-correct</code> / <code>correct_file</code> 写出的分支。</caption>
+<thead><tr><th>分支</th><th>类型</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td><code>&lt;P&gt;_BERYL_PX</code>、<code>_PY</code>、<code>_PZ</code>、<code>_PE</code></td><td>double</td><td>修正后四动量 [MeV]。</td></tr>
+<tr><td><code>&lt;P&gt;_BERYL_PT</code>、<code>_P</code></td><td>double</td><td>修正后横向动量与总动量 [MeV]。</td></tr>
+<tr><td><code>&lt;P&gt;_BERYL_Scale</code></td><td>double</td><td>乘性修正 F = exp（log(p<sub>true</sub>/p<sub>reco</sub>) 的校准后集成中位数）；缺输入行为 1。</td></tr>
+<tr><td><code>&lt;P&gt;_BERYL_Sigma</code></td><td>double</td><td>预测混合分布在 log 空间的 16–84 % 半宽（逐电子不确定度）；缺输入行为 NaN。</td></tr>
+<tr><td><code>&lt;P&gt;_BERYL_Q16</code>、<code>_Q84</code></td><td>double</td><td>预测混合分布 16 % / 84 % 分位处的比例因子，含校准偏移（非对称误差）；缺输入行为 NaN。</td></tr>
+<tr><td><code>&lt;P&gt;_BERYL_BremFrac</code></td><td>double</td><td>估计的磁铁前辐射动量份额，1 − p<sub>trk</sub>/(|p<sub>reco</sub>|·Scale)；缺输入行为 NaN。</td></tr>
+<tr><td><code>&lt;P&gt;_BERYL_Status</code></td><td>int32</td><td>状态位（<a href="#tab-status" class="xref"></a>）。</td></tr>
+<tr><td><code>BERYL_Version</code></td><td>string</td><td>逐条目的版本字符串，如 <code>BERYL-1.0.0 spec 1.0 d332edbe7dd0</code>（模型包版本、规范版本、规范哈希前缀）。</td></tr>
+</tbody>
+</table>
+
+<h2>状态位</h2>
+
+<table class="data" id="tab-status"><caption><code>&lt;P&gt;_BERYL_Status</code> 的状态位（int32，按位或；用 <code>&amp;</code> 判断）。</caption>
+<thead><tr><th>取值</th><th>常量</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td>0</td><td><code>STATUS_OK</code></td><td>正常预测。</td></tr>
+<tr><td>1</td><td><code>STATUS_MISSING_INPUT</code></td><td>无量能器关联 / 无主簇 / 簇索引非法 / 无 digit / ΔR = 0.2 内无 cell。不修正：Scale = 1；Sigma、Q16、Q84、BremFrac = NaN。</td></tr>
+<tr><td>2</td><td><code>STATUS_OUT_OF_DOMAIN</code></td><td>已修正，但在训练选择（p<sub>T</sub> &gt; 20 GeV、2 &lt; η &lt; 4.5、E/p &gt; 0.1）之外：外推。</td></tr>
+<tr><td>4</td><td><code>STATUS_TRUNCATED</code></td><td><code>CaloDigitTruncated</code>、<code>CaloClusterTruncated</code> 或 <code>Track_MeasTruncated</code> 为真。</td></tr>
+</tbody>
+</table>
+
+<h2>清单字段</h2>
+
+<table class="data" id="tab-manifest"><caption><code>manifest.json</code> 的字段（随包 BERYL-v1.0.0 的取值）。</caption>
+<thead><tr><th>字段</th><th>类型</th><th>含义 / 取值</th></tr></thead>
+<tbody>
+<tr><td><code>name</code></td><td>str</td><td><code>"BERYL"</code></td></tr>
+<tr><td><code>version</code></td><td>str</td><td>模型包版本，<code>"1.0.0"</code></td></tr>
+<tr><td><code>spec_version</code></td><td>str</td><td>特征规范版本，<code>"1.0"</code></td></tr>
+<tr><td><code>spec_hash</code></td><td>str</td><td>训练用特征规范的 SHA256，<code>d332edbe7dd0…</code>；加载时核对（警告）。</td></tr>
+<tr><td><code>anchor</code></td><td>str</td><td>修正锚点，<code>"reco"</code></td></tr>
+<tr><td><code>K</code></td><td>int</td><td>混合分量数，4</td></tr>
+<tr><td><code>hparams</code></td><td>dict</td><td><code>d_model, n_heads, n_layers, d_ffn, d_global, d_head</code></td></tr>
+<tr><td><code>seeds</code></td><td>list[str]</td><td>种子检查点文件名</td></tr>
+<tr><td><code>onnx</code></td><td>str</td><td>ONNX 集成文件名，<code>"ensemble.onnx"</code></td></tr>
+<tr><td><code>calibration</code></td><td>str</td><td>校准文件名，<code>"calibration.json"</code></td></tr>
+<tr><td><code>readout</code></td><td>str</td><td><code>"median"</code></td></tr>
+<tr><td><code>ensemble</code></td><td>str</td><td><code>"mean_of_log_scale"</code></td></tr>
+<tr><td><code>training</code></td><td>dict</td><td>自由格式：目标、数据、损失、n_params_per_seed 96 174、epochs 50、batch 1024、lr 3×10<sup>−4</sup>、weight_decay 10<sup>−4</sup>、种子、best_val_nll</td></tr>
+<tr><td><code>metrics_test</code></td><td>dict</td><td>n_test 46 901；σ68：reco 0.1375、单种子 0.0458、集成 0.0447、集成 + 校准 0.0445；比值中位数 1.0002；指标定义</td></tr>
+<tr><td><code>created</code></td><td>str</td><td>创建时间戳（UTC）</td></tr>
+<tr><td><code>author</code></td><td>str</td><td>作者</td></tr>
+</tbody>
+</table>
+
+<h2>环境变量</h2>
+
+<table class="data" id="tab-env"><caption>BERYL 读取的环境变量。</caption>
+<thead><tr><th>变量</th><th>含义</th></tr></thead>
+<tbody>
+<tr><td><code>BERYL_MODEL_PATH</code></td><td>在既未给 <code>--model</code> 也未给 <code>path</code> 参数时使用的模型包目录。生产中把它指向 CVMFS 上带版本的数据包目录。未设置时使用随包发布的最新的 <code>models/BERYL-v*</code>。这是包读取的唯一环境变量。</td></tr>
+</tbody>
+</table>
+
+</section>
