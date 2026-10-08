@@ -17,7 +17,7 @@ and the assembled products.
   test sample) and the algorithm-code registry.
 - `OUTLINE.md`, `WRITING_GUIDE.md`, `FIGURE_CONVENTIONS.md`, `agent_briefing.md` — the binding structure and
   writing conventions of the manual.
-- `dist/` — the assembled manual:
+- `products/` — the assembled manual:
   `BERYL_Technical_Manual_v1.0_zh.{html,pdf}` (200 pages) and
   `BERYL_Technical_Manual_v1.0_en.{html,pdf}` (227 pages).
 
